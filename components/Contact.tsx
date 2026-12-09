@@ -22,7 +22,13 @@ export default function Contact({ locale }: { locale: Locale }) {
   ].filter((s) => s.href.trim() !== "");
 
   return (
-    <Section id="contact" eyebrow={tr(copy.eyebrow, locale)} title={tr(copy.title, locale)} intro={<p>{tr(copy.intro, locale)}</p>}>
+    <Section
+      id="contact"
+      eyebrow={tr(copy.eyebrow, locale)}
+      title={tr(copy.title, locale)}
+      intro={<p>{tr(copy.intro, locale)}</p>}
+      className="pb-36 sm:pb-44 md:pb-52"
+    >
       <Reveal>
         <a
           href={`mailto:${profile.email}`}

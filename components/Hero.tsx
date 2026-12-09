@@ -2,6 +2,7 @@ import { Fragment, type CSSProperties } from "react";
 import { ArrowDown } from "lucide-react";
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
+import HeroCat from "@/components/mascot/HeroCat";
 import { profile } from "@/data/profile";
 import { heroCopy } from "@/data/hero";
 import { shellCopy } from "@/data/nav";
@@ -12,11 +13,10 @@ import { cn } from "@/lib/cn";
 /*
  * Home hero: the first page of the ledger.
  *
- * Server component, no client JS. The single load moment is CSS-only
- * (`motion-safe:animate-hero-*`, keyframes in app/globals.css): the name
- * rises out of its baseline, the ledger rule draws, the rest settles in.
- * Without JS the CSS still runs and ends fully visible; under reduced
- * motion nothing animates at all.
+ * Server component with a lightweight client mascot (HeroCat). The load moment
+ * is CSS-only (`motion-safe:animate-hero-*`, keyframes in app/globals.css):
+ * the name rises out of its baseline, the ledger rule draws, the rest settles
+ * in. Without JS everything stays visible; under reduced motion nothing moves.
  */
 
 /** Optical sizes: each mark gets a height that makes it read at the same weight as its neighbours. */
@@ -42,7 +42,7 @@ export default function Hero({ locale }: { locale: Locale }) {
       id="intro"
       data-testid="hero"
       aria-labelledby="hero-title"
-      className="relative flex min-h-[calc(100svh-4rem)] flex-col md:min-h-[min(calc(100svh-4.5rem),62rem)]"
+      className="relative flex min-h-[calc(100svh-4rem)] flex-col overflow-x-clip md:min-h-[min(calc(100svh-4.5rem),62rem)]"
     >
       <Container className="flex flex-1 flex-col">
         <div className="flex flex-1 flex-col justify-center pb-10 pt-8 md:pb-14 md:pt-12">
@@ -71,18 +71,21 @@ export default function Hero({ locale }: { locale: Locale }) {
 
           <div className="mt-7 grid gap-y-8 md:mt-9 lg:grid-cols-12 lg:items-end lg:gap-x-10">
             <div className="motion-safe:animate-hero-fade lg:col-span-7" style={delay(420)}>
-              <p className="font-serif text-[clamp(2.125rem,1.6rem+2.1vw,3.5rem)] leading-[1.02] tracking-[-0.012em] text-ink">
-                {craft ? (
-                  <>
-                    <span className="block">{role}</span>{" "}
-                    <span className="block">
-                      <span className={cn("italic text-accent", conj !== "&" && "mr-[0.08em]")}>{conj}</span> {craft}
-                    </span>
-                  </>
-                ) : (
-                  title
-                )}
-              </p>
+              <div className="flex items-end justify-between gap-2 sm:gap-5">
+                <p className="font-serif text-[clamp(2rem,1.5rem+2.1vw,3.5rem)] leading-[1.02] tracking-[-0.012em] text-ink">
+                  {craft ? (
+                    <>
+                      <span className="block">{role}</span>{" "}
+                      <span className="block">
+                        <span className={cn("italic text-accent", conj !== "&" && "mr-[0.08em]")}>{conj}</span> {craft}
+                      </span>
+                    </>
+                  ) : (
+                    title
+                  )}
+                </p>
+                <HeroCat />
+              </div>
               <p className="mt-4 max-w-[40ch] text-pretty text-lead text-muted md:mt-5">{tr(profile.tagline, locale)}</p>
             </div>
 
