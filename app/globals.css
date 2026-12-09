@@ -97,6 +97,39 @@
       transform: translateY(10px);
     }
   }
+
+  --animate-cat-tail: cat-tail-sway 4.4s ease-in-out infinite;
+  --animate-cat-breath: cat-breath 4.8s ease-in-out infinite;
+  --animate-cat-dot: cat-dot-pulse 3.2s ease-in-out infinite;
+
+  @keyframes cat-tail-sway {
+    0%, 100% {
+      transform: rotate(-7deg);
+    }
+    50% {
+      transform: rotate(7deg);
+    }
+  }
+
+  @keyframes cat-breath {
+    0%, 100% {
+      transform: translateY(0px) scaleY(1);
+    }
+    50% {
+      transform: translateY(-1.5px) scaleY(1.012);
+    }
+  }
+
+  @keyframes cat-dot-pulse {
+    0%, 100% {
+      transform: scale(1);
+      opacity: 0.92;
+    }
+    50% {
+      transform: scale(1.14);
+      opacity: 1;
+    }
+  }
 }
 
 /* Font families point at the next/font CSS variables set on <html>. */

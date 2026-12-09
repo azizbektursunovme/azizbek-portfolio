@@ -1,5 +1,6 @@
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import Container from "@/components/ui/Container";
+import FooterCat from "@/components/mascot/FooterCat";
 import { navItems, shellCopy } from "@/data/nav";
 import { profile } from "@/data/profile";
 import type { Locale } from "@/data/types";
@@ -24,8 +25,9 @@ export default function Footer({ lang }: { lang: Locale }) {
 
   return (
     // Inverse panel: an ink slab on the light page, an elevated dark surface under a hairline on the dark page.
-    <footer id="site-footer" data-surface="ink" className="bg-surface-inverse text-on-inverse dark:border-t dark:border-rule">
-      <Container className="pb-8 pt-14 md:pt-20">
+    <footer id="site-footer" data-surface="ink" className="relative z-20 bg-surface-inverse text-on-inverse dark:border-t dark:border-rule">
+      <Container className="relative pb-8 pt-14 md:pt-20">
+        <FooterCat lang={lang} />
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-12 lg:gap-x-10">
           <div className="lg:col-span-3">
             <ColumnTitle>{tr(shellCopy.elsewhere, lang)}</ColumnTitle>
