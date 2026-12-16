@@ -33,6 +33,7 @@ export default function CopyEmail({ email, label, copiedLabel }: CopyEmailProps)
       return;
     }
     setCopied(true);
+    document.dispatchEvent(new Event("portfolio:email-copied"));
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 2400);
   }
