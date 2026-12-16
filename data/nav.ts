@@ -34,4 +34,10 @@ export const shellCopy = {
   /** Theme toggle labels: they name the action, not the current state. */
   themeToLight: { en: "Switch to light theme", ru: "Включить светлую тему", uz: "Yorugʻ rejimga oʻtish" } as Localized,
   themeToDark: { en: "Switch to dark theme", ru: "Включить тёмную тему", uz: "Tungi rejimga oʻtish" } as Localized,
+  /** Accessible label for the interactive footer panther button. */
+  pantherReplay: {
+    en: "Trigger the panther reaction",
+    ru: "Повторить реакцию пантеры",
+    uz: "Pantera reaksiyasini takrorlash",
+  } as Localized,
 };
