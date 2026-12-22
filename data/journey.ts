@@ -11,12 +11,14 @@ export interface JourneyStop {
   line: Localized;
   /** Replaces `line` at the far end of the last world. */
   coda?: Localized;
-  projects: { slug: string; image: string; glow: string }[];
+  /** `small`: the same picture 900 px wide, for ordinary devices. */
+  projects: { slug: string; image: string; small: string; glow: string }[];
 }
 
 const shot = (slug: string) => `/work/${slug}/desktop-full.webp`;
 /** Projects with several screenshots, stacked into one strip the screen can scroll through. */
 const strip = (slug: string) => `/journey/${slug}.webp`;
+const small = (slug: string) => `/journey/s/${slug}.webp`;
 
 export const journeyStops: [JourneyStop, JourneyStop, JourneyStop] = [
   {
@@ -29,9 +31,9 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop] = [
       uz: "Yalanglikda uchta blok yonib turibdi. Ustiga bosing.",
     },
     projects: [
-      { slug: "jjr-transportation", image: shot("jjr-transportation"), glow: "#ff6a3d" },
-      { slug: "hirara", image: strip("hirara"), glow: "#35d0c0" },
-      { slug: "davr-group", image: shot("davr-group"), glow: "#f2c14e" },
+      { slug: "jjr-transportation", image: shot("jjr-transportation"), small: small("jjr-transportation"), glow: "#ff6a3d" },
+      { slug: "hirara", image: strip("hirara"), small: small("hirara"), glow: "#35d0c0" },
+      { slug: "davr-group", image: shot("davr-group"), small: small("davr-group"), glow: "#f2c14e" },
     ],
   },
   {
@@ -44,9 +46,9 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop] = [
       uz: "Hamma ketgan. Ekranlar esa hali yoniq.",
     },
     projects: [
-      { slug: "fragrise", image: shot("fragrise"), glow: "#bfe4ff" },
-      { slug: "8iz", image: strip("8iz"), glow: "#bfe4ff" },
-      { slug: "convertboost-ai", image: shot("convertboost-ai"), glow: "#bfe4ff" },
+      { slug: "fragrise", image: shot("fragrise"), small: small("fragrise"), glow: "#bfe4ff" },
+      { slug: "8iz", image: strip("8iz"), small: small("8iz"), glow: "#bfe4ff" },
+      { slug: "convertboost-ai", image: shot("convertboost-ai"), small: small("convertboost-ai"), glow: "#bfe4ff" },
     ],
   },
   {
@@ -64,9 +66,9 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop] = [
       uz: "Signal Toshkentdan kelyapti.",
     },
     projects: [
-      { slug: "workers", image: shot("workers"), glow: "#ff7a5c" },
-      { slug: "motionforge", image: shot("motionforge"), glow: "#4fd6cc" },
-      { slug: "silk-road", image: shot("silk-road"), glow: "#f2c14e" },
+      { slug: "workers", image: shot("workers"), small: small("workers"), glow: "#ff7a5c" },
+      { slug: "motionforge", image: shot("motionforge"), small: small("motionforge"), glow: "#4fd6cc" },
+      { slug: "silk-road", image: shot("silk-road"), small: small("silk-road"), glow: "#f2c14e" },
     ],
   },
 ];
@@ -90,6 +92,11 @@ export const journeyCopy = {
   caseStudy: { en: "Read the case", ru: "Читать кейс", uz: "Loyiha haqida" },
   live: { en: "Open the live site", ru: "Открыть сайт", uz: "Saytni ochish" },
   soon: { en: "Launching soon", ru: "Скоро запуск", uz: "Tez orada ishga tushadi" },
+  heavy: {
+    en: "The 3D walk is running slowly on this device.",
+    ru: "На этом устройстве 3D-прогулка идёт медленно.",
+    uz: "3D sayohat bu qurilmada sekin ishlayapti.",
+  },
   start: { en: "Start the 3D walk", ru: "Начать 3D-прогулку", uz: "3D sayohatni boshlash" },
   calm: {
     en: "Your device asks for less motion, so the walk waits for you.",

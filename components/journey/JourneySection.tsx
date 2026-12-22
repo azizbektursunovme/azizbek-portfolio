@@ -4,13 +4,16 @@ import { getProject } from "@/data/projects";
 import { profile } from "@/data/profile";
 import type { Locale } from "@/data/types";
 import { projectTitle, tr } from "@/lib/localize";
+import { readRenderer, SOFTWARE } from "./quality";
 
 /*
- * Runs while the page is still being parsed: without WebGL2 the tall track is
- * never shown, so nothing below it jumps, and with it the header starts in its
- * walk style. Client-side navigation is covered in Journey itself.
+ * Runs while the page is still being parsed: the tall track is only laid out
+ * where the walk will really run, so nothing below it jumps, and with it the
+ * header starts in its walk style. Machines that draw WebGL on the processor go
+ * straight to the hero, as do those where an earlier try was hopeless.
+ * Client-side navigation is covered in Journey itself.
  */
-const PROBE = `(function(){try{var g=document.createElement("canvas").getContext("webgl2");if(g){var d=document.documentElement;d.classList.add("webgl");location.hash||scrollY||d.setAttribute("data-journey","");var x=g.getExtension("WEBGL_lose_context");x&&x.loseContext()}}catch(e){}})()`;
+const PROBE = `(function(){var d=document.documentElement,n=(${readRenderer.toString()})(),q=/[?&]3d=(\\w+)/.exec(location.search),s="";d.dataset.gpu=n||"";try{s=sessionStorage.getItem("walk")||""}catch(e){}if(n===null||(q?q[1]==="0":s==="off"||${SOFTWARE}.test(n)))return;d.classList.add("webgl");location.hash||scrollY||d.setAttribute("data-journey","")})()`;
 
 /** Server side of the 3D walk: resolves copy and project facts, ships no project data beyond these. */
 export default function JourneySection({ locale }: { locale: Locale }) {
@@ -21,12 +24,13 @@ export default function JourneySection({ locale }: { locale: Locale }) {
     action: tr(s.action, locale),
     line: tr(s.line, locale),
     coda: s.coda && tr(s.coda, locale),
-    projects: s.projects.map(({ slug, image, glow }): JourneyProject => {
+    projects: s.projects.map(({ slug, image, small, glow }): JourneyProject => {
       const p = getProject(slug);
       if (!p) throw new Error(`Journey: unknown project "${slug}"`);
       return {
         slug,
         image,
+        small,
         glow,
         title: projectTitle(p, locale),
         role: tr(p.role, locale),

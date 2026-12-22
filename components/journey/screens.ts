@@ -10,19 +10,30 @@ import type { Pose } from "./util";
 export interface ScreenSource {
   slug: string;
   image: string;
+  /** The same capture, 900 px wide, for ordinary devices. */
+  small?: string;
   video?: string;
   /** width / height of the visible window */
   aspect: number;
 }
 
-const loader = new THREE.TextureLoader();
+/** Set once, from the quality tier. */
+export const screenOptions = { small: true };
+
+/*
+ * A tall capture takes 100 ms and more to decode and upload in one go. So it is
+ * decoded on the browser's image threads, then waits here until the engine has
+ * a frame to spare for it.
+ */
+const arrived: { owner: LiveScreen; show(): THREE.Texture }[] = [];
+export function nextTexture() { return arrived.shift()?.show(); }
 
 const vert = /* glsl */ `
 varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
 void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=-mv.xyz; vFog=-mv.z; gl_Position=projectionMatrix*mv; }`;
 
 const frag = /* glsl */ `
-uniform sampler2D uMap; uniform float uTime,uScroll,uWindow,uOn,uGain,uStatic,uCrt; uniform vec3 uFogC; uniform float uFogD;
+uniform sampler2D uMap; uniform float uTime,uScroll,uWindow,uOn,uGain,uStatic,uCrt,uFlip; uniform vec3 uFogC; uniform float uFogD;
 varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){
@@ -32,7 +43,7 @@ void main(){
   float open=smoothstep(0.,.55,uOn); float y=abs(uv.y-.5)*2.;
   float jump=uStatic*(h(vec2(floor(uv.y*38.),floor(uTime*18.)))-.5)*.09;
   vec2 s=vec2(uv.x+jump, 1.-uScroll-(1.-uv.y)*uWindow);
-  vec3 c=texture2D(uMap,s).rgb;
+  vec3 c=texture2D(uMap,vec2(s.x,mix(s.y,1.-s.y,uFlip))).rgb;
   c=mix(c,vec3(n)*vec3(.75,.85,1.),clamp(uStatic,0.,1.)*.85);
   float line=1.-smoothstep(open,open+.03,y);
   c=c*line+vec3(1.,.97,.9)*(1.-smoothstep(.0,.05,abs(y-open)))*(1.-uOn)*step(.01,uOn)*2.;
@@ -47,6 +58,7 @@ export class LiveScreen {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private video?: HTMLVideoElement;
   private requested = false;
+  private gone = new AbortController();
   private pageAspect = 1;
   on = 0;
   target = 0;
@@ -73,6 +85,7 @@ export class LiveScreen {
         uGain: { value: opts.gain ?? 1 },
         uStatic: { value: 0 },
         uCrt: { value: opts.crt ?? 0 },
+        uFlip: { value: 0 },
         uFogC: { value: fog.color },
         uFogD: { value: fog.density },
       },
@@ -92,6 +105,7 @@ export class LiveScreen {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
       this.pageAspect = w / h;
+      u.uFlip.value = 0;
       u.uWindow.value = Math.min(1, this.pageAspect / this.src.aspect);
       u.uMap.value = tex;
     };
@@ -101,11 +115,26 @@ export class LiveScreen {
       this.video = v;
       v.addEventListener("loadeddata", () => fit(new THREE.VideoTexture(v), v.videoWidth, v.videoHeight), { once: true });
     }
-    loader.load(this.src.image, (t) => {
-      if (this.video && this.video.readyState >= 2) return t.dispose();
-      const im = t.image as HTMLImageElement;
-      fit(t, im.width, im.height);
-    });
+    const url = (screenOptions.small && this.src.small) || this.src.image;
+    fetch(url, { signal: this.gone.signal })
+      .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
+      .then((b) => createImageBitmap(b))
+      .then((bmp) => {
+        if (this.gone.signal.aborted) return bmp.close();
+        arrived.push({
+          owner: this,
+          show: () => {
+            const t = new THREE.Texture(bmp);
+            // Bitmaps keep their first row on top, so the shader turns them over.
+            t.flipY = false;
+            t.needsUpdate = true;
+            t.addEventListener("dispose", () => bmp.close());
+            if (!(this.video && this.video.readyState >= 2)) { fit(t, bmp.width, bmp.height); u.uFlip.value = 1; }
+            return t;
+          },
+        });
+      })
+      .catch((err: unknown) => { if (!this.gone.signal.aborted) console.warn("Journey: a project picture did not load", err); });
   }
 
   update(time: number, dt: number, visible: boolean) {
@@ -154,6 +183,8 @@ export class LiveScreen {
   }
 
   dispose() {
+    this.gone.abort();
+    for (let i = arrived.length - 1; i >= 0; i--) if (arrived[i].owner === this) arrived.splice(i, 1);
     this.video?.pause();
     this.video?.removeAttribute("src");
     this.video?.load();

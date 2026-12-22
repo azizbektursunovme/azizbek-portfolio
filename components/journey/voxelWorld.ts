@@ -4,7 +4,8 @@ import { LiveScreen, type ScreenSource } from "./screens";
 import { makeMotes, makePortalSurface, makeSky } from "./parts";
 import { TILE, tileArray, tileCube, tileMaterial } from "./voxelTiles";
 import { buildTerrain, GLADE_Z, pathX, PORTAL_Z, WATER } from "./voxelTerrain";
-import { backOut, canvas, clamp, damp, lerp, rng, smooth, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import type { Quality } from "./quality";
+import { backOut, canvas, chunked, clamp, damp, lerp, rng, sliced, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
 
 export interface PortalInfo {
   /** Threshold frame: camera poses relative to this carry over into the next world. */
@@ -23,7 +24,8 @@ const PICK = [
   "......|......", "......|......", "......|......", "......|......", "......|......", ".....+++.....",
 ];
 
-export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource], ores: [string, string, string], detail: number, narrow = false) {
+export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource], ores: [string, string, string], quality: Quality, narrow = false): Building<World & { portal: PortalInfo }> {
+  const { detail } = quality;
   // Upright phones see a narrow slice, so the three blocks stand closer and smaller.
   const spread = narrow ? 4 : 6;
   const size = narrow ? 0.76 : 1;
@@ -39,7 +41,7 @@ export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   scene.add(new THREE.HemisphereLight("#cfe0ff", "#a07a4e", 1.75));
   const sun = new THREE.DirectionalLight("#ffc987", 4.6);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(detail > 0.6 ? 4096 : 2048);
+  sun.shadow.mapSize.setScalar(quality.shadow);
   const sc = sun.shadow.camera;
   Object.assign(sc, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 190 });
   sun.shadow.bias = -0.0006;
@@ -53,13 +55,16 @@ export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const tiles = tileArray(ores);
   const solidMat = tileMaterial(tiles, { time });
   const leafMat = tileMaterial(tiles, { cutout: true, time });
-  const terrain = buildTerrain(detail, spread);
+  yield;
+  const terrain = yield* buildTerrain(detail, spread);
   const ground = new THREE.Mesh(terrain.solid, solidMat);
   ground.castShadow = ground.receiveShadow = true;
   const leaves = new THREE.Mesh(terrain.leaves, leafMat);
   leaves.castShadow = leaves.receiveShadow = true;
-  scene.add(ground, leaves);
+  yield;
+  scene.add(yield* sliced(ground, 22), yield* sliced(leaves, 22));
 
+  yield;
   // ---- stream ----
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(96, 34).rotateX(-Math.PI / 2),
@@ -126,10 +131,10 @@ export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     mat.onBeforeCompile = (s, r) => { prev.call(mat, s, r); s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal=normalize(vNormal);"); };
     inst.material = mat;
     inst.receiveShadow = true;
-    inst.frustumCulled = false;
-    scene.add(inst);
+    scene.add(yield* chunked(inst, 22));
   }
 
+  yield;
   // ---- blocky clouds ----
   const clouds = new THREE.Group();
   {
@@ -147,6 +152,7 @@ export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     scene.add(clouds);
   }
 
+  yield;
   // ---- lamp foxes: long-eared critters with a glowing tail ----
   const critters: { g: THREE.Group; head: THREE.Object3D; tail: THREE.Object3D; seed: number }[] = [];
   for (const [x, z, a] of [[4.5, -9, -2.2], [-5.5, -40, 2.2], [7, -84, -2.4], [-6, -92, 1.6], [10.5, -56, -1.9]] as const) {
@@ -357,7 +363,9 @@ export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     }
     dispose() { this.screen.dispose(); }
   }
-  const blocks = [0, 1, 2].map((i) => new Block(i));
+  const blocks: Block[] = [];
+  for (const i of [0, 1, 2]) { yield; blocks.push(new Block(i)); }
+  yield;
 
   // ---- the hand and its pickaxe ----
   const hand = new THREE.Group();
@@ -382,6 +390,7 @@ export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     scene.add(hand);
   }
 
+  yield;
   // ---- portal ----
   const px0 = Math.round(pathX(PORTAL_Z)) + 0.5;
   const origin = new THREE.Vector3(px0, 12, PORTAL_Z);
@@ -404,7 +413,8 @@ export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const portalLight = new THREE.PointLight("#4fe0cf", 90, 22, 1.7);
   portalLight.position.copy(origin).add(new THREE.Vector3(0, 3, 3));
   scene.add(portalLight);
-  const portal: PortalInfo = { origin, surface, from: 0.62 };
+  // The veil starts to open at 0.8; before that the next world would be drawn for nobody.
+  const portal: PortalInfo = { origin, surface, from: 0.79 };
 
   // ---- walk ----
   const zAt = (t: number) => (t < 0.3 ? lerp(12, -47, t / 0.3) : t < 0.66 ? lerp(-47, -53.5, smooth(0.3, 0.66, t)) : lerp(-53.5, PORTAL_Z, Math.pow((t - 0.66) / 0.34, 1.35)));

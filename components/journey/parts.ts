@@ -112,7 +112,6 @@ export function makeMotes(o: {
  */
 export function makePortalSurface(w: number, h: number, style: 0 | 1) {
   const m = new THREE.ShaderMaterial({
-    transparent: true,
     side: THREE.DoubleSide,
     uniforms: {
       uNext: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uOpen: { value: 0 },
@@ -146,5 +145,7 @@ export function makePortalSurface(w: number, h: number, style: 0 | 1) {
       }`,
   });
   const mesh = new THREE.Mesh(style ? new THREE.PlaneGeometry(w, h) : new THREE.CircleGeometry(w / 2, 48), m);
+  // Drawn first: whatever the opening hides is then never shaded.
+  mesh.renderOrder = -20;
   return mesh as unknown as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 }

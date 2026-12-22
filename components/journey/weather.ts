@@ -1,15 +1,18 @@
 import * as THREE from "three";
-import { canvas, rng } from "./util";
+import { canvas, rng, type Building } from "./util";
 
 /*
  * Surfaces of the overgrown city. Everything is computed in world space on the
  * GPU (stains, cracks, moss, relief), so it stays sharp at any resolution and
  * costs no downloads.
  */
-export const NOISE = /* glsl */ `
+/** Noise octaves; fewer on weaker devices. Set once, before any surface is made. */
+export const surface = { octaves: 5 };
+
+const noise = (n: number) => /* glsl */ `
 float wh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float wn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y); }
-float wf(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*wn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
+float wf(vec2 p){ float s=0.,a=.5; for(int i=0;i<${n};i++){ s+=a*wn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s*${((1 - 1 / 32) / (1 - 0.5 ** n)).toFixed(4)}; }
 float crack(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec2 o=vec2(wh(i+g),wh(i+g+71.)); float d=length(g+o-f); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return b-a; }
 `;
 
@@ -47,7 +50,7 @@ export function weathered(o: WeatherOpts) {
         #endif
         vWP=(modelMatrix*wp).xyz; vWN=normalize(mat3(modelMatrix)*wn_); }`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying float vId; uniform vec3 uC1,uC2; uniform vec4 uK; ${Object.entries(o.uniforms ?? {}).map(([k, v]) => `uniform ${v.value instanceof THREE.Texture ? "sampler2D" : v.value instanceof THREE.Matrix4 ? "mat4" : "float"} ${k};`).join("")}\n${NOISE}\nfloat gH=0.; float gR=0.; float gM=0.; vec3 gE=vec3(0.);`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying float vId; uniform vec3 uC1,uC2; uniform vec4 uK; ${Object.entries(o.uniforms ?? {}).map(([k, v]) => `uniform ${v.value instanceof THREE.Texture ? "sampler2D" : v.value instanceof THREE.Matrix4 ? "mat4" : "float"} ${k};`).join("")}\n${noise(surface.octaves)}\nfloat gH=0.; float gR=0.; float gM=0.; vec3 gE=vec3(0.);`)
       .replace("#include <map_fragment>", `
         { vec3 P=vWP; vec3 N=normalize(vWN); vec3 A=abs(N);
           vec2 U=A.y>.6?P.xz:(A.x>A.z?P.zy:P.xy);
@@ -68,13 +71,13 @@ export function weathered(o: WeatherOpts) {
           vec3 gr=sign(dt)*(dFdx(hs)*r1+dFdy(hs)*r2); float fade=1.-smoothstep(12.,45.,length(vViewPosition)); normal=normalize(abs(dt)*normal-gr*fade); }`)
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=gE;");
   };
-  const key = JSON.stringify([o.extra, Object.keys(o.uniforms ?? {})]);
+  const key = JSON.stringify([surface.octaves, o.extra, Object.keys(o.uniforms ?? {})]);
   m.customProgramCacheKey = () => key;
   return m;
 }
 
 /** Leaf-cluster atlas (2×2): ivy, small round leaves, grass, fern. Colour + alpha. */
-export function foliageAtlas() {
+export function* foliageAtlas(): Building<THREE.DataTexture> {
   const H = 512, W = H * 3, S = H * 2;
   const { g } = canvas(W, S);
   const r = rng(91);
@@ -118,6 +121,7 @@ export function foliageAtlas() {
       leaf(H / 2 + Math.cos(a) * d, H / 2 + Math.sin(a) * d - 40, L, L * 0.62, (r() - 0.5) * 1.5, 84 + r() * 22, 13 + k * 17 + r() * 5, 0);
     }
   });
+  yield;
   cell(1, 0, () => {
     for (let i = 0; i < 120; i++) {
       const a = r() * 6.28, d = Math.sqrt(r()) * H * 0.4, k = i / 120;
@@ -125,6 +129,7 @@ export function foliageAtlas() {
       leaf(H / 2 + Math.cos(a) * d, H / 2 + Math.sin(a) * d - 14, L, L * 0.42, r() * 6.28, 72 + r() * 20, 15 + k * 17 + r() * 6, 1);
     }
   });
+  yield;
   cell(0, 1, () => {
     for (let i = 0; i < 74; i++) {
       const x = H * (0.1 + r() * 0.8), h = H * (0.35 + r() * 0.6), lean = (r() - 0.5) * H * 0.42, w = 4 + r() * 6;
@@ -140,6 +145,7 @@ export function foliageAtlas() {
       g.fill();
     }
   });
+  yield;
   cell(1, 1, () => {
     for (let f = 0; f < 7; f++) {
       const a = -Math.PI / 2 + (f - 3) * 0.36 + (r() - 0.5) * 0.12;
@@ -154,6 +160,7 @@ export function foliageAtlas() {
     }
   });
   // Tall seeding grass, drier.
+  yield;
   cell(2, 1, () => {
     for (let i = 0; i < 46; i++) {
       const x = H * (0.12 + r() * 0.76), h = H * (0.45 + r() * 0.5), lean = (r() - 0.5) * H * 0.4, hue = 48 + r() * 26, l = 26 + r() * 18;
@@ -168,6 +175,7 @@ export function foliageAtlas() {
     }
   });
   // Low weeds with small white umbels.
+  yield;
   cell(2, 0, () => {
     for (let i = 0; i < 60; i++) leaf(H * (0.15 + r() * 0.7), H * (0.62 + r() * 0.36), 60 + r() * 40, 15, Math.PI + (r() - 0.5) * 1.9, 84 + r() * 16, 17 + r() * 13, 1);
     for (let i = 0; i < 13; i++) {
@@ -179,7 +187,9 @@ export function foliageAtlas() {
     }
   });
   // Bleed colour under transparent pixels so mipmaps keep clean edges.
+  yield;
   const im = g.getImageData(0, 0, W, S);
+  yield;
   for (let i = 0; i < im.data.length; i += 4) if (im.data[i + 3] < 8) { im.data[i] = 46; im.data[i + 1] = 62; im.data[i + 2] = 18; }
   const t = new THREE.DataTexture(new Uint8Array(im.data.buffer), W, S);
   t.colorSpace = THREE.SRGBColorSpace;

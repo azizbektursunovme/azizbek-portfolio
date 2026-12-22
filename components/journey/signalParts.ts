@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { merge } from "./cityParts";
-import { canvas, rng } from "./util";
+import { canvas, chunked, rng, type Building } from "./util";
 
 /* Pieces of the world inside the television: keycaps, cabinets, printed tape. */
 
@@ -71,10 +71,11 @@ export function legends() {
 }
 
 /** Keyboard floor: instanced caps in three widths that dip under the walker and ripple on their own. */
-export function keyboard(rows: number, cols: number, unit: number, z0: number, seg: number, uniforms: { uFoot: { value: THREE.Vector3 }; uTime: { value: number }; uPulse: { value: THREE.Vector4 } }) {
+export function* keyboard(rows: number, cols: number, unit: number, z0: number, seg: number, uniforms: { uFoot: { value: THREE.Vector3 }; uTime: { value: number }; uPulse: { value: THREE.Vector4 } }): Building<THREE.Group> {
   const r = rng(12);
   const pal = ["#e5583a", "#1f9c96", "#f0b63c", "#efe6d2", "#3b3346", "#2b2633", "#4d4459", "#2b2633", "#3b3346", "#c94f86"];
   const sheet = legends();
+  yield;
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.02 });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, { uSheet: { value: sheet } });
@@ -104,17 +105,18 @@ export function keyboard(rows: number, cols: number, unit: number, z0: number, s
     }
   }
   const g = new THREE.Group();
-  lists.forEach((l, i) => {
+  for (const [i, l] of lists.entries()) {
+    yield;
     const geo = keycap(widths[i], unit, seg);
     geo.setAttribute("legend", new THREE.InstancedBufferAttribute(new Float32Array(l.l), 1));
     const m = new THREE.InstancedMesh(geo, mat, l.m.length);
     l.m.forEach((x, k) => { m.setMatrixAt(k, x); m.setColorAt(k, l.c[k]); });
     m.receiveShadow = true;
     m.castShadow = false;
-    m.computeBoundingSphere();
-    g.add(m);
-  });
-  return g;
+    // Beyond 16 m a key is a few pixels tall; a plainer cap does.
+    g.add(yield* chunked(m, unit * 8, seg > 2 ? { geometry: keycap(widths[i], unit, 2), from: 16 } : undefined));
+  }
+  return Object.assign(g, { userData: { sheet } });
 }
 
 /** Chunky television cabinet around a w×h picture: shell, soft bezel, controls, bulged glass. */

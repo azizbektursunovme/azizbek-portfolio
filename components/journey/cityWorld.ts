@@ -3,7 +3,8 @@ import { LiveScreen, type ScreenSource } from "./screens";
 import { makeMotes, makePortalSurface, makeSky } from "./parts";
 import { bay, box, CELL_H, CELL_W, dome, merge, tram, tree } from "./cityParts";
 import { Foliage, foliageAtlas, foliageMaterial, weathered } from "./weather";
-import { canvas, clamp, damp, fbm, lerp, noise2, rng, smooth, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import { canvas, chunked, clamp, damp, fbm, lerp, noise2, rng, sliced, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import type { Quality } from "./quality";
 import { Mirror } from "./mirror";
 import { HATCH, SEDAN, VAN, vehicle } from "./vehicles";
 import type { PortalInfo } from "./voxelWorld";
@@ -31,7 +32,10 @@ const BLOCKS: Block[] = [
 ];
 const FACE = 13;
 
-export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource], name: string, detail: number, withPortal: boolean) {
+type City = World & { portal?: PortalInfo; shake: () => number; setHover: (s: string | null) => void };
+
+export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource], name: string, quality: Quality, withPortal: boolean): Building<City> {
+  const { detail } = quality;
   const scene = new THREE.Scene();
   const fogC = new THREE.Color("#b4c8d6");
   const fog = new THREE.FogExp2(fogC, 0.0062);
@@ -47,7 +51,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
   scene.add(bounce);
   const sun = new THREE.DirectionalLight("#fff0d6", 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(detail > 0.6 ? 4096 : 2048);
+  sun.shadow.mapSize.setScalar(quality.shadow);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 46, bottom: -40, near: 1, far: 210 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.05;
@@ -59,8 +63,8 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
 
   // ---------- ground ----------
   // Phones skip the mirrored pass; their puddles show plain sky.
-  const light = detail < 0.5;
-  const mirror = new Mirror(detail > 0.6 ? 1024 : 512);
+  const light = !quality.mirror;
+  const mirror = new Mirror(quality.mirror || 1);
   const POOLS = [[0.9, -9.5, 2.1, 1.5], [-1.9, -33, 1.7, 2.3], [1.1, -46, 2.3, 1.5], [-2.4, -67, 1.7, 2.8], [-0.6, -101, 2.4, 1.9]];
   const asphalt = weathered({
     color: "#7d7a72", color2: "#64625c", rough: 0.95, bump: 2.2, moss: 0.28,
@@ -83,11 +87,18 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
     const d = Math.abs(x - xAt(z));
     return smooth(2.2, 6.5, d) * (0.1 + fbm(x * 0.22 + 5, z * 0.2, 3) * 0.62) * (1 - smooth(11.6, 12.8, Math.abs(x)) * 0.8) * (1 - smooth(END + 7, END + 2, z));
   };
-  const land = new THREE.PlaneGeometry(90, 200, 150, 330).rotateX(-Math.PI / 2).translate(0, 0, -76);
-  for (let i = 0; i < land.attributes.position.count; i++) land.attributes.position.setY(i, groundY(land.attributes.position.getX(i), land.attributes.position.getZ(i)));
+  const land = new THREE.PlaneGeometry(90, 200, ...(quality.tier === "high" ? [150, 330] : [120, 220])).rotateX(-Math.PI / 2).translate(0, 0, -76);
+  yield;
+  for (let i = 0; i < land.attributes.position.count; i++) {
+    if (i % 6000 === 5999) yield;
+    land.attributes.position.setY(i, groundY(land.attributes.position.getX(i), land.attributes.position.getZ(i)));
+  }
+  yield;
   land.computeVertexNormals();
-  const road = new THREE.Mesh(land, asphalt);
-  road.receiveShadow = true;
+  yield;
+  const lane = new THREE.Mesh(land, asphalt);
+  lane.receiveShadow = true;
+  const road = yield* sliced(lane, 40);
   scene.add(road);
   const paving = weathered({
     color: "#a59b88", color2: "#8a8475", rough: 0.92, bump: 1.4, moss: 0.72,
@@ -135,27 +146,34 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
         if (!has(c, f + 1)) roofs.push(new THREE.Matrix4().compose(new THREE.Vector3(b.side * (FACE + 5.4), y + CELL_H / 2, z), rot, new THREE.Vector3(1, b.floors - 1 === f ? 1 : 0.5, 1)));
       }
   }
-  const inst = (g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], cast = true) => {
+  // Phones pay more for a draw call than for a few hidden triangles.
+  const span = quality.tier === "low" ? 75 : 40;
+  /** One instanced mesh per stretch of the avenue, so what is behind the visitor costs nothing. */
+  function* inst(g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], cast = true) {
     const mesh = new THREE.InstancedMesh(g, m, list.length);
     list.forEach((x, i) => mesh.setMatrixAt(i, x));
     mesh.castShadow = cast;
     mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    scene.add(mesh);
-    return mesh;
-  };
+    // Small parts stay out of the puddle mirror (layer 0 only).
+    if (!cast) mesh.layers.set(1);
+    yield;
+    scene.add(yield* chunked(mesh, span));
+  }
+  yield;
   for (const k of kinds) {
     const g = bay(k);
-    inst(g.wall, concrete, mats[k]);
-    inst(g.glass, pane, mats[k], false);
-    inst(g.frame, joinery, mats[k], false);
-    if (g.screen) inst(g.screen, pale, mats[k]);
+    yield* inst(g.wall, concrete, mats[k]);
+    yield* inst(g.glass, pane, mats[k], false);
+    yield* inst(g.frame, joinery, mats[k], false);
+    if (g.screen) yield* inst(g.screen, pale, mats[k]);
   }
-  inst(new THREE.BoxGeometry(CELL_W, CELL_H, DEPTH), concrete, rooms);
-  inst(box(CELL_W + 0.1, 0.62, DEPTH + 1.8, 0, 0.25, 0), concrete, roofs);
+  yield* inst(new THREE.BoxGeometry(CELL_W, CELL_H, DEPTH), concrete, rooms);
+  yield* inst(box(CELL_W + 0.1, 0.62, DEPTH + 1.8, 0, 0.25, 0), concrete, roofs);
 
   // ---------- greenery ----------
-  const atlas = foliageAtlas();
+  yield;
+  const atlas = yield* foliageAtlas();
+  yield;
   const leafMat = foliageMaterial(atlas, time, sunDir, 0.035);
   const grassMat = foliageMaterial(atlas, time, sunDir, 0.07);
   const ivy = new Foliage(), grass = new Foliage(), crowns = new Foliage();
@@ -164,6 +182,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
     const len = b.cols * CELL_W, high = b.floors * CELL_H;
     const n = Math.round(len * high * 1.15 * lerp(0.55, 1.1, detail));
     for (let i = 0; i < n; i++) {
+      if (i % 400 === 399) yield;
       const u = r() * len, h = Math.pow(r(), 1.25) * high;
       const c = Math.floor(u / CELL_W), f = Math.floor(h / CELL_H);
       if (!has(c, f)) continue;
@@ -180,6 +199,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
   // Creeper on the end wall next to the mural, and grass everywhere the road cracked.
   const grassN = Math.round(46000 * lerp(0.22, 1, detail));
   for (let i = 0; i < grassN; i++) {
+    if (i % 1500 === 0) yield;
     // Denser where the visitor walks past, thinner toward the far end.
     const z = 11 - Math.pow(r(), 0.92) * 142;
     const s = r() < 0.5 ? -1 : 1;
@@ -199,6 +219,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
   }
   // Shrubs swallow the kerbs and the feet of the walls.
   for (let i = 0; i < 74; i++) {
+    if (i % 12 === 0) yield;
     const s = i % 2 ? 1 : -1;
     const x = s * (i % 5 ? rnd(8.4, 12.6) : rnd(5.4, 7.4)), z = 8 - (i / 74) * 124 + rnd(-1.5, 1.5);
     const size = rnd(0.55, 1.35) * (Math.abs(x) < 8 ? 0.75 : 1);
@@ -229,9 +250,11 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
   };
   plant(-8.4, -9, 10.5, 3);
   plant(8.8, -17, 12.5, 11);
+  yield;
   plant(9.2, -36, 9, 5);
   plant(-9.6, -45, 11, 8);
   plant(-5.6, -58, 7, 21);
+  yield;
   plant(8.2, -84, 12, 14);
   plant(-9, -94, 12, 17);
   plant(6.8, -104, 9, 23);
@@ -258,12 +281,14 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
       parts.push(new THREE.TubeGeometry(c, 10, 0.05, 6), new THREE.SphereGeometry(0.3, 12, 8, 0, 6.3, 0, 1.6).scale(1.5, 0.6, 0.8).translate(s * 1.65, 7.95, 0));
     }
     const list = [[-6.95, -4, 0], [6.95, -26, 0.03], [-6.95, -39, -0.05], [6.95, -61, 0.13], [-6.95, -82, 0.02], [6.95, -98, -0.04]].map(([x, z, tilt]) => new THREE.Matrix4().compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, x > 0 ? 0.1 : -0.1, tilt * 0.8)), v1));
-    inst(merge(parts), steel, list);
+    yield* inst(merge(parts), steel, list);
   }
 
   // ---------- abandoned cars ----------
   {
-    const shapes = [SEDAN, HATCH, VAN].map((s) => vehicle(s, !light));
+    const shapes: ReturnType<typeof vehicle>[] = [];
+    for (const s of [SEDAN, HATCH, VAN]) { yield; shapes.push(vehicle(s, quality.tier === "high")); }
+    yield;
     const paints = ["#8fa3a6", "#a9543c", "#cfc8b6", "#5f7788", "#b39a5e", "#7d8f7a"];
     const glassM = weathered({ color: "#39444a", color2: "#1c2326", rough: 0.1, bump: 0.12, env: 1.5, extra: `float d_=smoothstep(.35,.8,fine*.7+big*.3); col=mix(col,vec3(.33,.31,.25),d_*.55); rg+=d_*.55; float w_=crack(U*2.2+vId*9.); col+=vec3(.25)*(1.-smoothstep(.004,.02,w_))*smoothstep(.6,.7,big);` });
     const rubber = weathered({ color: "#2c2a27", color2: "#1d1c1a", rough: 0.92, bump: 0.6, moss: 0.25 });
@@ -283,7 +308,11 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
       });
       for (const [geo, mat] of [[c.paint, body], [c.glass, glassM], [c.dark, rubber], [c.metal, chrome], [c.lamps, lampM], [c.tail, tailM]] as const) {
         const m = new THREE.Mesh(geo, mat);
-        m.castShadow = m.receiveShadow = true;
+        const big = geo === c.paint || geo === c.dark;
+        m.castShadow = big;
+        m.receiveShadow = true;
+        // Lamps, trim and glass are not missed in a puddle or a shadow.
+        if (!big) m.layers.set(1);
         g.add(m);
       }
       g.position.set(x, groundY(x, z) - 0.12, z);
@@ -305,6 +334,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
     });
   }
 
+  yield;
   // ---------- the last tram ----------
   {
     const t = tram();
@@ -339,7 +369,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
         q.setFromEuler(e.set(r() * 6, r() * 6, r() * 6));
         list.push(new THREE.Matrix4().compose(new THREE.Vector3(cx + Math.cos(a) * d * 0.7, 0.15 + (1 - d / spread) * 1.5 * r(), cz + Math.sin(a) * d), q, new THREE.Vector3(s * rnd(0.7, 2.2), s * 0.6, s)));
       }
-    inst(new THREE.BoxGeometry(1, 1, 1), concrete, list);
+    yield* inst(new THREE.BoxGeometry(1, 1, 1), concrete, list);
   }
 
   // Broken floor slabs and bent reinforcement along the torn edges.
@@ -347,6 +377,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
     const slabs: THREE.Matrix4[] = [], rods: THREE.BufferGeometry[] = [];
     for (const { b, has } of placed) {
       if (!b.ruin) continue;
+      yield;
       for (let c = 0; c < b.cols; c++)
         for (let f = 0; f <= b.floors; f++) {
           if (has(c, f) || !(has(c, f - 1) || has(c + 1, f) || has(c - 1, f))) continue;
@@ -362,12 +393,14 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
           }
         }
     }
-    inst(new THREE.BoxGeometry(1, 1, 1), concrete, slabs);
+    yield* inst(new THREE.BoxGeometry(1, 1, 1), concrete, slabs);
+    yield;
     const m = new THREE.Mesh(merge(rods), rail);
     m.castShadow = true;
     scene.add(m);
   }
 
+  yield;
   // ---------- towers in the haze ----------
   {
     const far = weathered({ color: "#8d99a1", color2: "#737f88", rough: 0.8, bump: 0, streak: 0.5, extra: `vec2 c_=vec2((A.x>A.z?P.z:P.x)/2.6,P.y/3.4); vec2 f_=abs(fract(c_)-.5); float win=(1.-smoothstep(.3,.33,f_.x))*(1.-smoothstep(.26,.3,f_.y))*step(A.y,.5); col=mix(col,mix(vec3(.12,.16,.19),vec3(.32,.42,.5),wh(floor(c_))),win*.85);` });
@@ -401,7 +434,9 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
     scene.add(g, base);
   }
 
+  yield;
   // ---------- painted wall with the name ----------
+  let mural: THREE.Texture | undefined;
   {
     const { c, g } = canvas(1024, 2048);
     g.fillStyle = "#000";
@@ -424,12 +459,14 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
     for (const k of [0, Math.PI / 4]) { g.save(); g.translate(512, 300); g.rotate(k); g.strokeRect(-130, -130, 260, 260); g.restore(); }
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = 8;
+    mural = tex;
     const wall = weathered({ color: "#c3b59b", color2: "#a3967f", bump: 1, streak: 1, moss: 0.2, uniforms: { uMap: { value: tex } }, extra: `vec2 mu=vec2((P.x-14.4)/11.,(P.y-3.)/22.); float ink=texture2D(uMap,mu).r*step(0.,mu.x)*step(mu.x,1.)*step(0.,mu.y)*step(mu.y,1.); float worn=smoothstep(.3,.5,fine*.7+big*.5); vec3 bg=mix(vec3(.05,.27,.29),vec3(.07,.36,.36),fine); float field=step(.02,mu.x)*step(mu.x,.98)*step(.3,mu.y)*step(mu.y,.98); col=mix(col,bg,field*worn*.9); col=mix(col,vec3(.93,.83,.62),ink*worn*.95);` });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 30.5).translate(FACE + 1.45 + 5.5, 15.4, -85.94), wall);
     m.receiveShadow = true;
     scene.add(m);
   }
 
+  yield;
   // ---------- project screens under the ivy ----------
   const housing = weathered({ color: "#2f3230", color2: "#1f2120", rough: 0.6, metal: 0.5, rust: 0.55, bump: 0.5, moss: 0.4 });
   let shake = 0;
@@ -538,12 +575,15 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
       }
     }
   }
-  const signs = [
-    new Sign(src[0], new THREE.Vector3(-7.4, 4.5, -29.5), 0.62, 6.4, [0.07, 0.31], true, 0.2),
-    new Sign(src[1], new THREE.Vector3(7.9, 3.4, -50), -0.66, 5.4, [0.26, 0.5], true, 1.1),
-    new Sign(src[2], new THREE.Vector3(-8.3, 6.2, -80), 0.6, 7.6, [0.5, 0.74], false, 2),
-  ];
+  const signs: Sign[] = [];
+  signs.push(new Sign(src[0], new THREE.Vector3(-7.4, 4.5, -29.5), 0.62, 6.4, [0.07, 0.31], true, 0.2));
+  yield;
+  signs.push(new Sign(src[1], new THREE.Vector3(7.9, 3.4, -50), -0.66, 5.4, [0.26, 0.5], true, 1.1));
+  yield;
+  signs.push(new Sign(src[2], new THREE.Vector3(-8.3, 6.2, -80), 0.6, 7.6, [0.5, 0.74], false, 2));
+  yield;
 
+  yield;
   // ---------- the wall of televisions ----------
   const origin = new THREE.Vector3(0, 0, END);
   const TV_W = 2.5, TV_H = 1.9;
@@ -596,10 +636,12 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
   tvLight.position.set(0, 2.2, END + 2.6);
   scene.add(tvLight);
 
+  yield;
   const meadow = grass.build(grassMat);
   meadow.layers.set(1);
   meadow.castShadow = detail > 0.6;
-  scene.add(ivy.build(leafMat), meadow, crowns.build(leafMat));
+  yield;
+  scene.add(yield* chunked(meadow, 12), yield* chunked(ivy.build(leafMat), 40), yield* chunked(crowns.build(leafMat), 40));
 
   // ---------- birds ----------
   const birds = new THREE.InstancedMesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0.18, 0.95, 0, -0.12, 0, 0, -0.16, 0, 0, 0.18, 0, 0, -0.16, -0.95, 0, -0.12], 3)), new THREE.MeshBasicMaterial({ color: "#2a2820", side: THREE.DoubleSide }), 22);
@@ -640,10 +682,10 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
     out.look.set(lerp(out.pos.x, lx, calm), lerp(EYE, ly, calm), lz);
   };
 
-  const world: World & { portal?: PortalInfo; shake: () => number; setHover: (s: string | null) => void } = {
+  const world: City = {
     scene, pose, screens: signs, sun: sunDir,
     envFrom: makeSky(skyOpts), envIntensity: 0.8,
-    portal: withPortal ? { origin, surface, from: 0.7 } : undefined,
+    portal: withPortal ? { origin, surface, from: 0.83 } : undefined,
     grade: { lift: new THREE.Color(0.006, 0.012, 0.014), gain: new THREE.Color(1.0, 1.0, 0.985), saturation: 1.02, contrast: 1.12, exposure: 1.02, vignette: 0.24, grain: 0.012, bloom: 0.1, rays: 0, crt: 0, ao: 0.75 },
     prepass(rd, eye) {
       const z = eye.position.z;
@@ -680,7 +722,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
       u.uOpen.value = withPortal ? smooth(0.84, 0.95, f.t) : 0;
       tvLight.intensity = 46 + 16 * Math.sin(f.time * 17) * Math.sin(f.time * 7.3);
     },
-    dispose() { signs.forEach((s) => s.dispose()); atlas.dispose(); mirror.dispose(); },
+    dispose() { signs.forEach((s) => s.dispose()); atlas.dispose(); mirror.dispose(); mural?.dispose(); },
   };
   return world;
 }

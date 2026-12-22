@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { fbm, noise2, rng, smooth } from "./util";
+import { fbm, noise2, rng, smooth, type Building } from "./util";
 import { TILE } from "./voxelTiles";
 
 /*
@@ -36,8 +36,21 @@ export interface Terrain {
   spots: THREE.Vector3[];
 }
 
+/** A growing typed array: vertex data goes straight in, without millions of boxed numbers. */
+class Floats {
+  private a = new Float32Array(1 << 17);
+  n = 0;
+  add(x: number, y?: number, z?: number) {
+    if (this.n + 3 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
+    this.a[this.n++] = x;
+    if (y !== undefined) this.a[this.n++] = y;
+    if (z !== undefined) this.a[this.n++] = z;
+  }
+  attribute(size: number) { return new THREE.BufferAttribute(this.a.slice(0, this.n), size); }
+}
+
 /** `spread`: distance from the middle block to the outer ones. */
-export function buildTerrain(detail: number, spread: number): Terrain {
+export function* buildTerrain(detail: number, spread: number): Building<Terrain> {
   const vox = new Uint8Array(W * H * D);
   const at = (x: number, y: number, z: number) => (x < 0 || z < 0 || x >= W || z >= D || y >= H ? 0 : y < 0 ? 3 : vox[(y * D + z) * W + x]);
   const set = (wx: number, y: number, wz: number, b: Block, force = true) => {
@@ -60,7 +73,8 @@ export function buildTerrain(detail: number, spread: number): Terrain {
     h = h * (1 - bed) + 4 * bed;
     return Math.max(3, Math.min(H - 10, Math.floor(h)));
   };
-  for (let z = 0; z < D; z++)
+  for (let z = 0; z < D; z++) {
+    if (z % 12 === 0) yield;
     for (let x = 0; x < W; x++) {
       const wx = x + OX, wz = z + OZ;
       const h = ground(wx, wz);
@@ -76,6 +90,8 @@ export function buildTerrain(detail: number, spread: number): Terrain {
         vox[(y * D + z) * W + x] = b;
       }
     }
+  }
+  yield;
   const top = (wx: number, wz: number) => heights[Math.floor(wz - OZ) * W + Math.floor(wx - OX)] ?? 8;
 
   // Bridge.
@@ -122,6 +138,7 @@ export function buildTerrain(detail: number, spread: number): Terrain {
   };
   // Blossom avenue around the glade, oaks elsewhere.
   for (let i = 0; i < 230; i++) {
+    if (i % 40 === 39) yield;
     const z = 6 - r() * 142;
     const side = r() < 0.5 ? -1 : 1;
     const nearGlade = Math.abs(z - GLADE_Z) < 21;
@@ -158,15 +175,23 @@ export function buildTerrain(detail: number, spread: number): Terrain {
 
   // ---- meshing ----
   const N: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  const make = () => ({ p: [] as number[], n: [] as number[], u: [] as number[], c: [] as number[], l: [] as number[], g: [] as number[], i: [] as number[] });
+  const make = () => ({ p: new Floats(), n: new Floats(), u: new Floats(), c: new Floats(), l: new Floats(), g: new Floats(), i: [] as number[] });
   const solid = make(), leafy = make();
   const opaque = (b: number) => b !== 0;
   for (let y = 0; y < H; y++)
-    for (let z = 0; z < D; z++)
+    for (let z = 0; z < D; z++) {
+      if (z % 44 === 0) yield;
       for (let x = 0; x < W; x++) {
-        const b = at(x, y, z);
+        const c = (y * D + z) * W + x;
+        const b = vox[c];
         if (!b) continue;
         const isLeaf = b === 8 || b === 9;
+        // Most cells are buried on all sides; leave them before any real work.
+        if (!isLeaf && x > 0 && x < W - 1 && y > 0 && y < H - 1 && z > 0 && z < D - 1) {
+          const buried = (n: number) => n !== 0 && n !== 8 && n !== 9;
+          if (buried(vox[c + 1]) && buried(vox[c - 1]) && buried(vox[c + W]) && buried(vox[c - W]) && buried(vox[c + W * D]) && buried(vox[c - W * D])) continue;
+        }
+        const leafTint = isLeaf ? 0.9 + noise2(x * 0.3, z * 0.3 + y) * 0.25 : 1;
         const out = isLeaf ? leafy : solid;
         for (let f = 0; f < 6; f++) {
           const [nx, ny, nz] = N[f];
@@ -177,40 +202,42 @@ export function buildTerrain(detail: number, spread: number): Terrain {
           if (!isLeaf && nz === -1 && wz < -20 && y < 7) continue;
           const face = FACES[b];
           const layer = ny > 0 ? face[0] : ny < 0 ? face[2] : face[1];
-          const base = out.p.length / 3;
+          const base = out.p.n / 3;
           const ao: number[] = [];
+          const tint = isLeaf ? leafTint : layer === TILE.grassTop ? 0.86 + noise2(x * 0.09, z * 0.09) * 0.3 : 1;
           for (let k = 0; k < 4; k++) {
             // Corner in the face plane: (s,t) in {-1,1}.
             const s = k === 1 || k === 2 ? 1 : -1;
             const t = k >= 2 ? 1 : -1;
             let vx = 0, vy = 0, vz = 0;
             if (nx) { vy = t; vz = -s * nx; } else if (ny) { vx = s; vz = -t * ny; } else { vx = s * nz; vy = t; }
-            out.p.push(x + OX + 0.5 + (nx + vx) / 2, y + 0.5 + (ny + vy) / 2, wz + (nz + vz) / 2);
-            out.n.push(nx, ny, nz);
-            out.u.push((s + 1) / 2, (t + 1) / 2);
+            out.p.add(x + OX + 0.5 + (nx + vx) / 2, y + 0.5 + (ny + vy) / 2, wz + (nz + vz) / 2);
+            out.n.add(nx, ny, nz);
+            out.u.add((s + 1) / 2, (t + 1) / 2);
             const bx = x + nx, by = y + ny, bz = z + nz;
             const s1 = opaque(nx ? at(bx, by + vy, bz) : at(bx + vx, by, bz)) ? 1 : 0;
             const s2 = opaque(nx || ny ? at(bx, by, bz + vz) : at(bx, by + vy, bz)) ? 1 : 0;
             const cn = opaque(at(bx + vx, by + vy, bz + vz)) ? 1 : 0;
             const a = [1, 0.8, 0.62, 0.46][s1 && s2 ? 3 : s1 + s2 + cn];
             ao.push(a);
-            const tint = isLeaf ? 0.9 + noise2(x * 0.3, z * 0.3 + y) * 0.25 : layer === TILE.grassTop ? 0.86 + noise2(x * 0.09, z * 0.09) * 0.3 : 1;
-            out.c.push(a * tint, a * tint, a * (isLeaf ? 1 : tint));
-            out.l.push(layer);
-            out.g.push(b === 13 ? 5.5 : b === 9 ? 0.05 : 0);
+            out.c.add(a * tint, a * tint, a * (isLeaf ? 1 : tint));
+            out.l.add(layer);
+            out.g.add(b === 13 ? 5.5 : b === 9 ? 0.05 : 0);
           }
           if (ao[0] + ao[2] > ao[1] + ao[3]) out.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
           else out.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
         }
       }
+    }
+  yield;
   const geo = (o: ReturnType<typeof make>) => {
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(o.p, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(o.n, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(o.u, 2));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(o.c, 3));
-    g.setAttribute("layer", new THREE.Float32BufferAttribute(o.l, 1));
-    g.setAttribute("glow", new THREE.Float32BufferAttribute(o.g, 1));
+    g.setAttribute("position", o.p.attribute(3));
+    g.setAttribute("normal", o.n.attribute(3));
+    g.setAttribute("uv", o.u.attribute(2));
+    g.setAttribute("color", o.c.attribute(3));
+    g.setAttribute("layer", o.l.attribute(1));
+    g.setAttribute("glow", o.g.attribute(1));
     g.setIndex(o.i);
     return g;
   };
@@ -223,5 +250,8 @@ export function buildTerrain(detail: number, spread: number): Terrain {
     const xi = Math.floor(x - OX), zi = Math.floor(z - OZ);
     if (at(xi, y, zi) === 1 && !at(xi, y + 1, zi)) spots.push(new THREE.Vector3(Math.floor(x) + 0.2 + r() * 0.6, y + 1, Math.floor(z) + 0.2 + r() * 0.6));
   }
-  return { solid: geo(solid), leaves: geo(leafy), ground: (x, z) => top(x, z) + 1, lanterns, spots };
+  yield;
+  const ground3 = geo(solid);
+  yield;
+  return { solid: ground3, leaves: geo(leafy), ground: (x, z) => top(x, z) + 1, lanterns, spots };
 }

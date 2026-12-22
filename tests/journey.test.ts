@@ -10,7 +10,7 @@ describe("3D walk data", () => {
     expect(new Set(all.map((p) => p.slug)).size).toBe(all.length);
     for (const p of all) {
       expect(getProject(p.slug), p.slug).toBeDefined();
-      expect(existsSync(join(process.cwd(), "public", p.image)), p.image).toBe(true);
+      for (const f of [p.image, p.small]) expect(existsSync(join(process.cwd(), "public", f)), f).toBe(true);
     }
   });
   it("is written in all three languages with Uzbek letters spelled right", () => {

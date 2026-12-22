@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 /*
  * The 3D walk ("walk" project in playwright.config.ts). Software WebGL draws
- * slowly, so these specs check behaviour, not smoothness.
+ * slowly, so these specs check behaviour, not smoothness. The site itself skips
+ * the walk on software WebGL; ?3d=1 insists on it.
  */
 test.use({ viewport: { width: 640, height: 400 } });
 test.describe.configure({ timeout: 90_000 });
@@ -17,7 +18,7 @@ const walkTo = (page: Page, p: number) =>
 test("three taps break a block, then it opens its project", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/en");
+  await page.goto("/en?3d=1");
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   // The name is held back until the walk is over.
   const name = page.locator("header [data-wordmark]");
@@ -49,7 +50,7 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
 });
 
 test("8iz is shown as launching soon, without a live link", async ({ page }) => {
-  await page.goto("/en");
+  await page.goto("/en?3d=1");
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   const iz = page.locator("[data-testid=journey] button[data-show]").nth(4);
   await walkTo(page, 0.484);
@@ -61,7 +62,7 @@ test("8iz is shown as launching soon, without a live link", async ({ page }) => 
 });
 
 test("the world keys hop to the television world, where a dial tunes a project in", async ({ page }) => {
-  await page.goto("/en");
+  await page.goto("/en?3d=1");
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   const hop = page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "Behind the Glass" });
   await hop.click();
@@ -76,10 +77,72 @@ test("the world keys hop to the television world, where a dial tunes a project i
 test.describe("reduced motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
   test("the walk waits for a click and stays one screen tall", async ({ page }) => {
-    await page.goto("/uz");
+    await page.goto("/uz?3d=1");
     await expect(stage(page)).toHaveAttribute("data-phase", "idle");
     await expect(page.getByRole("button", { name: "3D sayohatni boshlash" })).toBeVisible();
     const h = await stage(page).evaluate((el) => el.getBoundingClientRect().height);
     expect(h).toBeLessThanOrEqual(401);
+  });
+});
+
+test("a machine that draws WebGL on its processor goes straight to the hero", async ({ page }) => {
+  await page.goto("/en");
+  await expect(page.locator("#hero-title")).toBeInViewport();
+  await expect(stage(page)).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-journey");
+});
+
+test("the walk can be skipped while it is still loading", async ({ page }) => {
+  // Hold the 3D code back, as a slow connection would.
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    const late = await page.evaluate(() => document.documentElement.classList.contains("js") && !!document.querySelector('[data-phase="loading"]')).catch(() => false);
+    if (late) await new Promise((r) => setTimeout(r, 4000));
+    await route.continue().catch(() => {});
+  });
+  await page.goto("/en?3d=1");
+  await expect(stage(page)).toHaveAttribute("data-phase", "loading");
+  await page.getByRole("link", { name: "Skip the walk" }).click();
+  await expect(page.locator("#hero-title")).toBeInViewport({ timeout: 1500 });
+});
+
+test("3D code that never arrives leaves the page usable", async ({ page }) => {
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    const loading = await page.evaluate(() => !!document.querySelector('[data-phase="loading"]')).catch(() => false);
+    return loading ? route.abort() : route.continue();
+  });
+  await page.goto("/en?3d=1");
+  await expect(stage(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator("#hero-title")).toBeInViewport();
+});
+
+test("a lost graphics context is rebuilt once, then the page falls back to the hero", async ({ page }) => {
+  await page.goto("/en?3d=1");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  const lose = () => page.evaluate(() => document.querySelector<HTMLCanvasElement>("[data-testid=journey] canvas")!.getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext());
+  await lose();
+  await expect(stage(page)).toHaveAttribute("data-phase", "loading");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await lose();
+  await expect(stage(page)).toHaveCount(0);
+  await expect(page.locator("#hero-title")).toBeInViewport();
+});
+
+test.describe("coming back from a case", () => {
+  test.use({ viewport: { width: 800, height: 450 } });
+  test("Back returns to the same spot without building the world again", async ({ page }) => {
+    await page.goto("/en?3d=mid");
+    await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+    await walkTo(page, 0.134);
+    const hirara = page.locator("[data-testid=journey] button[data-show]").nth(1);
+    await expect(hirara).toHaveAttribute("data-show", "true", { timeout: 40_000 });
+    for (let i = 0; i < 4; i++) await hirara.dispatchEvent("click");
+    const at = await page.evaluate(() => window.scrollY);
+    await page.getByRole("dialog", { name: "Hirara" }).getByRole("link", { name: "Read the case" }).click();
+    await expect(page).toHaveURL(/\/en\/work\/hirara/);
+    await page.goBack();
+    await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 5_000 });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(at);
+    await expect(hirara).toHaveAccessibleName(/^Hirara/);
+    expect(await page.evaluate(() => performance.getEntriesByName("journey:built:0").length)).toBe(1);
   });
 });

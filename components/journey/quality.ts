@@ -1,0 +1,97 @@
+/*
+ * How much the device can carry. The probe runs once, before three.js is even
+ * downloaded; the engine then measures real frames and moves down (or back up)
+ * from here.
+ */
+export type Tier = "low" | "mid" | "high";
+
+export interface Quality {
+  tier: Tier;
+  /** Density of grass, leaves and particles. */
+  detail: number;
+  /** Most pixels per frame the 3D is ever drawn with, and the fewest it may fall to. */
+  maxPixels: number;
+  minPixels: number;
+  dpr: number;
+  samples: number;
+  shadow: number;
+  /** Noise octaves of the weathered surfaces. */
+  octaves: number;
+  ao: number;
+  rays: number;
+  bloomShift: number;
+  mirror: number;
+  /** Full-width project captures, or the 900 px ones. */
+  fullScreens: boolean;
+  /** Worlds kept in memory at once. */
+  worlds: number;
+}
+
+export const QUALITY: Record<Tier, Quality> = {
+  high: { tier: "high", detail: 1, maxPixels: 3840 * 2160, minPixels: 900 * 560, dpr: 2, samples: 4, shadow: 4096, octaves: 5, ao: 10, rays: 28, bloomShift: 1, mirror: 1024, fullScreens: true, worlds: 3 },
+  mid: { tier: "mid", detail: 0.6, maxPixels: 1920 * 1080, minPixels: 760 * 480, dpr: 1.5, samples: 2, shadow: 2048, octaves: 4, ao: 6, rays: 14, bloomShift: 1, mirror: 512, fullScreens: false, worlds: 3 },
+  low: { tier: "low", detail: 0.42, maxPixels: 900 * 1000, minPixels: 330 * 560, dpr: 1.5, samples: 0, shadow: 1024, octaves: 3, ao: 0, rays: 0, bloomShift: 2, mirror: 0, fullScreens: false, worlds: 2 },
+};
+
+/** none: no WebGL2. software: WebGL2 without a graphics chip, far too slow to walk in. */
+export type Gpu = "none" | "software" | "gpu";
+
+export const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+const STRONG = /nvidia|geforce|quadro|\brtx\b|\bgtx\b|radeon (rx|pro)|\barc\b|apple m\d/i;
+
+export function classify(renderer: string | null): Gpu {
+  if (renderer === null) return "none";
+  return SOFTWARE.test(renderer) ? "software" : "gpu";
+}
+
+/** Which tier to start from. Unknown hardware is taken for ordinary, never for strong. */
+export function pickTier(o: { renderer: string; touch: boolean; width: number; cores?: number; memory?: number }): Tier {
+  if (o.touch || o.width < 768) return "low";
+  const cores = o.cores ?? 8, memory = o.memory ?? 8;
+  if (STRONG.test(o.renderer)) return cores >= 6 && memory >= 8 ? "high" : "mid";
+  return cores <= 4 || memory <= 4 ? "low" : "mid";
+}
+
+/** ?3d=1 (or low, mid, high) walks even where the probe advises against it; ?3d=0 never does. */
+export function forced(search: string): { on?: boolean; tier?: Tier } {
+  const v = new URLSearchParams(search).get("3d");
+  if (v === null) return {};
+  if (v === "0") return { on: false };
+  return { on: true, tier: v === "low" || v === "mid" || v === "high" ? v : undefined };
+}
+
+/**
+ * Reads the graphics chip's name with one throwaway context. Kept free of
+ * imports and helpers: JourneySection inlines this very function in the HTML,
+ * so the page knows its layout before first paint.
+ */
+export function readRenderer(): string | null {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) return null;
+    const x = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
+    const lose = gl.getExtension("WEBGL_lose_context");
+    if (lose) lose.loseContext();
+    return name;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this visit walks at all: the same rule the inline script applies. */
+export function walks(gpu: Gpu, search: string, off: boolean): boolean {
+  const f = forced(search);
+  if (gpu === "none" || f.on === false) return false;
+  return f.on === true || (gpu !== "software" && !off);
+}
+
+let known: string | null | undefined;
+/** The probe's answer, from the inline script when it ran, else measured now. */
+export function renderer(): string | null {
+  if (known === undefined) {
+    const d = document.documentElement.dataset.gpu;
+    known = d === undefined ? readRenderer() : d === "" ? null : d;
+  }
+  return known;
+}

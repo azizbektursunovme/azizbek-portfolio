@@ -133,3 +133,95 @@ export interface ScreenHandle {
   /** Pose for looking straight at the open screen. */
   focus(out: Pose, aspect: number): void;
 }
+
+/**
+ * Worlds are built in small steps: each `yield` is a point where the engine may
+ * stop for this frame, so building never blocks the page. A yielded promise is
+ * waited for.
+ */
+export type Building<T> = Generator<Promise<unknown> | void, T, void>;
+
+/** Sphere around a set of points given as a flat list of indices into `pos`. */
+function sphereOf(min: THREE.Vector3, max: THREE.Vector3) {
+  const c = min.clone().add(max).multiplyScalar(0.5);
+  return new THREE.Sphere(c, c.distanceTo(max));
+}
+
+/**
+ * Cuts a long mesh into slices along z that share its vertex buffers, so parts
+ * behind the visitor or outside the shadow box are skipped by culling.
+ */
+export function* sliced(mesh: THREE.Mesh, span: number): Building<THREE.Group> {
+  const src = mesh.geometry;
+  const pos = src.attributes.position;
+  const index = src.index?.array;
+  const n = index ? index.length : pos.count;
+  const bins = new Map<number, { i: number[]; min: THREE.Vector3; max: THREE.Vector3 }>();
+  const v = new THREE.Vector3();
+  for (let t = 0; t < n; t += 3) {
+    if (t % 60000 === 0) yield;
+    const a = index ? index[t] : t, b = index ? index[t + 1] : t + 1, c = index ? index[t + 2] : t + 2;
+    const k = Math.floor((pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 / span);
+    let bin = bins.get(k);
+    if (!bin) bins.set(k, (bin = { i: [], min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) }));
+    for (const q of [a, b, c]) { bin.i.push(q); v.fromBufferAttribute(pos, q); bin.min.min(v); bin.max.max(v); }
+  }
+  const out = new THREE.Group();
+  for (const b of bins.values()) {
+    const g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(src.attributes)) g.setAttribute(name, a);
+    g.setIndex(b.i);
+    g.boundingSphere = sphereOf(b.min, b.max);
+    const m = new THREE.Mesh(g, mesh.material);
+    m.castShadow = mesh.castShadow;
+    m.receiveShadow = mesh.receiveShadow;
+    out.add(m);
+  }
+  return out;
+}
+
+/** The same for instances: one mesh per slice of z, sharing the base geometry. `far` swaps in a simpler shape beyond a distance. */
+export function* chunked(mesh: THREE.InstancedMesh, span: number, far?: { geometry: THREE.BufferGeometry; from: number }): Building<THREE.Group> {
+  const src = mesh.geometry;
+  const mat = mesh.instanceMatrix.array;
+  const bins = new Map<number, number[]>();
+  for (let i = 0; i < mesh.count; i++) {
+    const k = Math.floor(mat[i * 16 + 14] / span);
+    const b = bins.get(k);
+    if (b) b.push(i); else bins.set(k, [i]);
+  }
+  const base = Object.entries(src.attributes);
+  const out = new THREE.Group();
+  const m4 = new THREE.Matrix4();
+  const make = (from: THREE.BufferGeometry, ids: number[]) => {
+    const g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(from.attributes)) if (!(a instanceof THREE.InstancedBufferAttribute)) g.setAttribute(name, a);
+    for (const [name, a] of base) if (a instanceof THREE.InstancedBufferAttribute) {
+      const d = new Float32Array(ids.length * a.itemSize);
+      ids.forEach((id, j) => { for (let c = 0; c < a.itemSize; c++) d[j * a.itemSize + c] = a.array[id * a.itemSize + c]; });
+      g.setAttribute(name, new THREE.InstancedBufferAttribute(d, a.itemSize));
+    }
+    if (from.index) g.setIndex(from.index);
+    const m = new THREE.InstancedMesh(g, mesh.material, ids.length);
+    ids.forEach((id, j) => {
+      m.setMatrixAt(j, m4.fromArray(mat, id * 16));
+      if (mesh.instanceColor) { m.instanceColor ??= new THREE.InstancedBufferAttribute(new Float32Array(ids.length * 3), 3); for (let c = 0; c < 3; c++) m.instanceColor.array[j * 3 + c] = mesh.instanceColor.array[id * 3 + c]; }
+    });
+    m.castShadow = mesh.castShadow;
+    m.receiveShadow = mesh.receiveShadow;
+    m.layers.mask = mesh.layers.mask;
+    m.computeBoundingSphere();
+    return m;
+  };
+  for (const [k, ids] of bins) {
+    yield;
+    const near = make(src, ids);
+    if (!far) { out.add(near); continue; }
+    const lod = new THREE.LOD();
+    const z = (k + 0.5) * span;
+    lod.position.z = z;
+    for (const [m, d] of [[near, 0], [make(far.geometry, ids), far.from]] as const) { m.position.z = -z; lod.addLevel(m, d, 0.06); }
+    out.add(lod);
+  }
+  return out;
+}

@@ -3,7 +3,8 @@ import { LiveScreen, type ScreenSource } from "./screens";
 import { makeMotes } from "./parts";
 import { merge } from "./cityParts";
 import { cabinet, keyboard, tapeGeometry, tapeTexture } from "./signalParts";
-import { clamp, damp, lerp, rng, smooth, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import type { Quality } from "./quality";
+import { clamp, damp, lerp, rng, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
 
 /*
  * The third world, behind the glass: a dark studio with a floor of giant keys,
@@ -14,7 +15,10 @@ const EYE = 1.72;
 const FLOOR = 0;
 const GLOBE = new THREE.Vector3(0, 5.6, -63);
 
-export function createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource], words: string[], detail: number, narrow = false) {
+type Signal = World & { shake: () => number; setHover: (s: string | null) => void };
+
+export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource], words: string[], quality: Quality, narrow = false): Building<Signal> {
+  const { detail } = quality;
   // Upright phones see a narrow slice: the towers stand closer to the path and are smaller.
   const nx = narrow ? 0.62 : 1;
   const nw = narrow ? 0.78 : 1;
@@ -66,7 +70,8 @@ export function createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource
 
   // ---------- floor of keys ----------
   const uni = { uFoot: { value: new THREE.Vector3() }, uTime: time, uPulse: { value: new THREE.Vector4(0, 0, 0, 0) } };
-  scene.add(keyboard(detail > 0.5 ? 66 : 62, detail > 0.5 ? 34 : 20, 1.15, 5, detail > 0.5 ? 6 : 3, uni));
+  const floor = yield* keyboard(detail > 0.5 ? 66 : 62, detail > 0.5 ? 34 : 20, 1.15, 5, detail > 0.5 ? 6 : 3, uni);
+  scene.add(floor);
   const under = new THREE.Mesh(
     new THREE.PlaneGeometry(340, 340).rotateX(-Math.PI / 2).translate(0, -0.66, -40),
     new THREE.ShaderMaterial({
@@ -183,20 +188,28 @@ export function createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource
     return y - c.bottom + c.top;
   };
   const RED = "#d94f34", TEAL = "#1d8f8a", SAND = "#e2d3b4", PLUM = "#5a3b6b", ROSE = "#c2497d";
+  yield;
   const y1 = prop(-4.1 * nx, FLOOR, -13.2, 0.5, 2.5 * nw, SAND, true);
+  yield;
   const y2 = prop(4.4 * nx, FLOOR, -25.4, -0.38, 2.7 * nw, PLUM, false);
+  yield;
   const y3 = prop(-4 * nx, FLOOR, -37.4, 0.52, 2.4 * nw, RED, true);
-  const sets = [
-    new Set(src[0], new THREE.Vector3(-4.1 * nx, y1, -13), 0.42, 3.5 * nw, RED, [0.05, 0.38], 0.3),
-    new Set(src[1], new THREE.Vector3(4.3 * nx, y2, -25.2), -0.44, 3.6 * nw, TEAL, [0.32, 0.62], 1.3),
-    new Set(src[2], new THREE.Vector3(-3.9 * nx, y3, -37.2), 0.4, 3.5 * nw, SAND, [0.56, 0.83], 2.1),
-  ];
+  yield;
+  const sets: Set[] = [];
+  sets.push(new Set(src[0], new THREE.Vector3(-4.1 * nx, y1, -13), 0.42, 3.5 * nw, RED, [0.05, 0.38], 0.3));
+  yield;
+  sets.push(new Set(src[1], new THREE.Vector3(4.3 * nx, y2, -25.2), -0.44, 3.6 * nw, TEAL, [0.32, 0.62], 1.3));
+  yield;
+  sets.push(new Set(src[2], new THREE.Vector3(-3.9 * nx, y3, -37.2), 0.4, 3.5 * nw, SAND, [0.56, 0.83], 2.1));
+  yield;
   // Neighbours: smaller towers that make the towers feel like a place.
   for (const [x, z, a, w, n] of [[-8.6, -10.5, 0.75, 1.9, 3], [7.6, -11.5, -0.6, 2.1, 2], [8.9, -20, -0.7, 1.8, 3], [-7.8, -23, 0.65, 2.2, 2], [-8.6, -31.5, 0.6, 1.8, 3], [8, -34.5, -0.55, 2.2, 2], [7.2, -43.5, -0.5, 1.9, 3], [-8.4, -45, 0.55, 2, 2]] as const) {
+    yield;
     let y = FLOOR;
     for (let i = 0; i < n; i++) y = prop(x + rnd(-0.12, 0.12), y, z + rnd(-0.1, 0.1), a + rnd(-0.16, 0.16), w * (1 - i * 0.09), [RED, TEAL, SAND, PLUM, ROSE][Math.floor(r() * 5)], r() < 0.6);
   }
 
+  yield;
   // ---------- printed tape ----------
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const inks: [string, string, string][] = [["#e5583a", "#1a1016", "#f6c65a"], ["#f0b63c", "#1a1016", "#c2392b"], ["#1f9c96", "#f7edd8", "#0d4a50"], ["#efe4cc", "#1a1016", "#1f9c96"], ["#c94f86", "#1a1016", "#f6c65a"]];
@@ -204,6 +217,7 @@ export function createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource
     const { t, ratio } = tapeTexture(words[i % words.length], a, b, c, family);
     return { t, ratio, m: new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.5, metalness: 0 }) };
   });
+  yield;
   const lay = (k: number, w: number, tilt: THREE.Vector3, ...p: THREE.Vector3[]) => {
     const m = new THREE.Mesh(tapeGeometry(p, w, tapes[k].ratio, tilt), tapes[k].m);
     m.castShadow = true;
@@ -218,6 +232,7 @@ export function createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource
   lay(4, 1, up, V(-34, -4, -44), V(-14, 2.2, -41.5), V(-6, 4.6, -40.4), V(4, 7.8, -41.5), V(14, 10.4, -43), V(34, 16, -46));
   lay(0, 0.8, up, V(-34, 17, -45), V(-13, 10.4, -42.5), V(-2, 8, -42.8), V(7, 5.2, -42.8), V(15, 2.8, -44), V(34, -3, -47));
 
+  yield;
   // ---------- wire globe ----------
   const globe = new THREE.Group();
   const R = 5.2;
@@ -260,6 +275,7 @@ export function createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource
     const plinth = new THREE.Mesh(merge([new THREE.CylinderGeometry(2.1, 2.5, 0.5, 48).translate(GLOBE.x, 0.05, GLOBE.z), new THREE.TorusGeometry(2.3, 0.06, 10, 64).rotateX(Math.PI / 2).translate(GLOBE.x, 0.32, GLOBE.z)]), charcoal);
     scene.add(plinth);
   }
+  yield;
   const globeLight = new THREE.PointLight("#ffb765", 90, 26, 1.7);
   globeLight.position.copy(GLOBE).add(V(0, 1, 9));
   scene.add(globeLight);
@@ -298,7 +314,7 @@ export function createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource
     out.look.set(lerp(out.pos.x, lx, calm), lerp(EYE, ly, calm), z - 9);
   };
 
-  const world: World & { shake: () => number; setHover: (s: string | null) => void } = {
+  const world: Signal = {
     scene, pose, screens: sets,
     envFrom: studio, envIntensity: 0.85,
     grade: { lift: new THREE.Color(0.012, 0.006, 0.016), gain: new THREE.Color(1.02, 1, 0.98), saturation: 1.08, contrast: 1.08, exposure: 1, vignette: 0.42, grain: 0.02, bloom: 0.34, rays: 0, crt: 0.16, ao: 0.6 },
@@ -331,7 +347,7 @@ export function createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource
       beacon.children.forEach((o, i) => { if (i) { o.scale.setScalar(b + (i - 1) * 0.1); o.rotation.z = f.time * (i === 1 ? 0.3 : -0.2); } });
       shake = damp(shake, 0, 6, f.dt);
     },
-    dispose() { sets.forEach((s) => s.dispose()); filler.forEach((s) => s.dispose()); tapes.forEach((t) => t.t.dispose()); },
+    dispose() { sets.forEach((s) => s.dispose()); filler.forEach((s) => s.dispose()); tapes.forEach((t) => t.t.dispose()); (floor.userData.sheet as THREE.Texture).dispose(); },
   };
   return world;
 }
