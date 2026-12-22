@@ -131,7 +131,7 @@ export default function Header({ lang }: { lang: Locale }) {
       >
         {/* lg gaps run tighter so RU/UZ labels plus the theme toggle still fit at 1024px. */}
         <Container className="flex h-16 items-center justify-between gap-6 md:h-[4.5rem] lg:gap-4 xl:gap-6">
-          <div className="flex items-center gap-4">
+          <div data-wordmark className="flex items-center gap-4">
             <Link
               href={`/${lang}`}
               className="whitespace-nowrap font-serif text-[1.625rem] leading-none tracking-[-0.01em] text-ink transition-colors hover:text-accent-ink"

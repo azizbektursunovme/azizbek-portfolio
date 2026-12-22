@@ -7,10 +7,10 @@ import { projectTitle, tr } from "@/lib/localize";
 
 /*
  * Runs while the page is still being parsed: without WebGL2 the tall track is
- * never shown, so nothing below it jumps. Client-side navigation is covered in
- * Journey itself.
+ * never shown, so nothing below it jumps, and with it the header starts in its
+ * walk style. Client-side navigation is covered in Journey itself.
  */
-const PROBE = `(function(){try{var g=document.createElement("canvas").getContext("webgl2");if(g){document.documentElement.classList.add("webgl");var x=g.getExtension("WEBGL_lose_context");x&&x.loseContext()}}catch(e){}})()`;
+const PROBE = `(function(){try{var g=document.createElement("canvas").getContext("webgl2");if(g){var d=document.documentElement;d.classList.add("webgl");location.hash||scrollY||d.setAttribute("data-journey","");var x=g.getExtension("WEBGL_lose_context");x&&x.loseContext()}}catch(e){}})()`;
 
 /** Server side of the 3D walk: resolves copy and project facts, ships no project data beyond these. */
 export default function JourneySection({ locale }: { locale: Locale }) {

@@ -19,6 +19,9 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/en");
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  // The name is held back until the walk is over.
+  const name = page.locator("header [data-wordmark]");
+  await expect(name).toBeHidden();
   await walkTo(page, 0.134);
 
   const blocks = page.locator('[data-testid=journey] button[data-show="true"]');
@@ -39,6 +42,9 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
   await expect(hirara).toBeFocused();
+  await page.getByRole("link", { name: "Skip the walk" }).dispatchEvent("click");
+  // A smooth scroll over the whole track takes a while on software WebGL.
+  await expect(name).toBeVisible({ timeout: 30_000 });
   expect(errors).toEqual([]);
 });
 

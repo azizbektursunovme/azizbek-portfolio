@@ -28,6 +28,9 @@ interface StopProps {
 }
 type Phase = "idle" | "loading" | "ready" | "off";
 
+/** The walk is over once its end is this close to the top: just past where #intro lands (5.5rem). */
+const STAGE_END = 96;
+
 /** Each world's share of the scroll track. */
 const LENGTHS = [1, 1.15, 1.05];
 const startOf = (i: number) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / LENGTHS.reduce((a, b) => a + b, 0);
@@ -149,6 +152,20 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     [],
   );
 
+  // While the stage is under it, the header wears its walk style and holds the name back.
+  useEffect(() => {
+    const html = document.documentElement;
+    const el = root.current;
+    if (phase === "off" || !el) return html.removeAttribute("data-journey");
+    const read = () => html.toggleAttribute("data-journey", el.getBoundingClientRect().bottom > STAGE_END);
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", read);
+      html.removeAttribute("data-journey");
+    };
+  }, [phase]);
+
   // Scroll, size, visibility and pointer all feed the engine.
   useEffect(() => {
     if (phase !== "ready") return;
@@ -160,8 +177,6 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
       const p = -r.top / Math.max(1, r.height - window.innerHeight);
       e.setProgress(p);
       if (p > 0.012) setWalked(true);
-      const inside = r.bottom > 80;
-      document.documentElement.toggleAttribute("data-journey", inside);
       e.setPaused(r.bottom < -40 || document.hidden);
     };
     const size = () => { e.resize(); read(); };
@@ -170,7 +185,7 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     };
     const key = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey || el.getBoundingClientRect().bottom < 80) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey || el.getBoundingClientRect().bottom < STAGE_END) return;
       if (ev.code === "KeyW" || ev.code === "KeyS") window.scrollBy({ top: ev.code === "KeyW" ? 170 : -170, behavior: "smooth" });
     };
     read();
@@ -181,7 +196,6 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     window.addEventListener("keydown", key);
     document.addEventListener("visibilitychange", read);
     return () => {
-      document.documentElement.removeAttribute("data-journey");
       window.removeEventListener("scroll", read);
       window.removeEventListener("resize", size);
       window.removeEventListener("pointermove", move);

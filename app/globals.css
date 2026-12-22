@@ -194,6 +194,15 @@
 }
 
 /* Over the 3D walk the site header turns into cream type on the scene. */
+/* The name is introduced after the walk, so the wordmark waits for it. */
+header [data-wordmark] {
+  transition: opacity 0.5s ease, visibility 0s;
+}
+html[data-journey] header [data-wordmark] {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0s 0.3s;
+}
 html[data-journey] header {
   --color-paper: #12100d;
   --color-ink: #fbf3e2;
