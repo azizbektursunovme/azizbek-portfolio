@@ -1,0 +1,107 @@
+/* The walk is a tall track with a sticky stage; scroll distance is walking distance. */
+.track {
+  position: relative;
+  display: none;
+  height: 1500vh;
+  margin-top: -4rem;
+  background: #12100d;
+  color: #fbf3e2;
+}
+:global(html.webgl.js) .track,
+:global(html.webgl[data-hydrated]) .track { display: block; }
+@media (max-width: 767px) { .track { height: 1150vh; } }
+@media (min-width: 768px) { .track { margin-top: -4.5rem; } }
+
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; isolation: isolate; }
+.canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+
+/* --- loading --- */
+.veil {
+  position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 1.75rem; padding: 1.5rem; text-align: center;
+  background: radial-gradient(90% 70% at 50% 62%, #4a2f24, #1d1613 62%, #12100d);
+  transition: opacity 1.1s ease, visibility 0s 1.1s;
+}
+.veilGone { opacity: 0; visibility: hidden; pointer-events: none; }
+.loading { font-size: 0.9375rem; color: #e9dcc3; min-height: 1.5em; }
+.calm { display: none; justify-items: center; gap: 1.25rem; max-width: 24rem; }
+.cube { position: relative; width: 4.5rem; height: 4.5rem; }
+.cube i { position: absolute; width: 1.9rem; height: 1.9rem; background: #35d0c0; animation: hop 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.cube i:nth-child(1) { left: 0; bottom: 0; background: #ff6a3d; }
+.cube i:nth-child(2) { right: 0; bottom: 0; background: #f2c14e; animation-delay: 0.14s; }
+.cube i:nth-child(3) { left: 1.3rem; bottom: 2.1rem; animation-delay: 0.28s; }
+@keyframes hop { 0%, 60%, 100% { transform: none; } 28% { transform: translateY(-0.9rem) rotate(90deg); } }
+
+/* --- overlay --- */
+.hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.8s ease 0.5s; }
+.hudOn { opacity: 1; }
+.hudDim { opacity: 0; visibility: hidden; transition: opacity 0.25s ease, visibility 0s 0.25s; }
+
+.tag { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; will-change: transform; }
+.tagBody {
+  position: relative; display: grid; justify-items: center; gap: 0.45rem; margin-bottom: 0.9rem; padding: 0.6rem 0.95rem 0.65rem; white-space: nowrap;
+  background: rgb(20 17 14 / 0.82); border-radius: 0.5rem; box-shadow: 0 0 0 1px rgb(251 243 226 / 0.16), 0 0 2.4rem -0.6rem var(--glow);
+  opacity: 0; transform: translateY(0.75rem) scale(0.94); transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.2, 1.4, 0.4, 1), box-shadow 0.25s ease;
+  animation: knock 0.32s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.tagBody::after { content: ""; position: absolute; left: 50%; bottom: -0.32rem; width: 0.65rem; height: 0.65rem; background: rgb(20 17 14 / 0.82); transform: translateX(-50%) rotate(45deg); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.tag[data-show="true"] { pointer-events: auto; }
+.tag[data-show="true"] .tagBody { opacity: 1; transform: none; }
+.tag:hover .tagBody { transform: translateY(-0.25rem); box-shadow: 0 0 0 1px var(--glow), 0 0 3.2rem -0.3rem var(--glow); }
+.tag:active .tagBody { transform: translateY(0.1rem) scale(0.96); }
+.tag:focus-visible { outline: none; }
+.tag:focus-visible .tagBody { box-shadow: 0 0 0 3px var(--glow); }
+.tag b { font-weight: 600; font-size: 0.9375rem; line-height: 1.2; }
+.tag em { font-style: normal; font-size: 0.8125rem; color: var(--glow); }
+.pips { display: flex; gap: 0.3rem; }
+.pips i { width: 0.55rem; height: 0.55rem; border-radius: 2px; background: rgb(251 243 226 / 0.24); transition: background 0.2s; }
+.pips i[data-on="true"] { background: var(--glow); }
+@keyframes knock { 0% { scale: 0.88; rotate: -2deg; } 100% { scale: 1; rotate: 0deg; } }
+
+.place { position: absolute; left: clamp(1.25rem, 3.4vw, 3.5rem); bottom: clamp(4.5rem, 8vh, 5.5rem); max-width: 22rem; text-shadow: 0 1px 1.2rem rgb(12 9 6 / 0.75); animation: arrive 1.1s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.placeName { font-family: var(--font-serif); font-size: clamp(2.1rem, 4.4vw, 3.9rem); line-height: 0.98; letter-spacing: -0.015em; text-wrap: balance; }
+.placeLine { margin-top: 0.7rem; font-size: 1rem; line-height: 1.45; color: #f0e5cf; }
+@keyframes arrive { from { opacity: 0; transform: translateY(1.5rem); } }
+
+.scroll { position: absolute; left: 50%; bottom: 1.6rem; transform: translateX(-50%); display: flex; align-items: center; gap: 0.6rem; white-space: nowrap; font-size: 0.9375rem; text-shadow: 0 1px 0.8rem rgb(12 9 6 / 0.9); transition: opacity 0.5s; }
+.scroll span { width: 1.1rem; height: 1.75rem; border: 1.5px solid currentColor; border-radius: 1rem; position: relative; }
+.scroll span::after { content: ""; position: absolute; left: 50%; top: 0.3rem; width: 3px; height: 0.4rem; margin-left: -1.5px; border-radius: 3px; background: currentColor; animation: wheel 1.6s ease-in-out infinite; }
+.scrollGone { opacity: 0; }
+@keyframes wheel { 0% { opacity: 0; transform: none; } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(0.55rem); } }
+
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(251 243 226 / 0.18); }
+.bar::after { content: ""; position: absolute; inset: 0; background: #f2c14e; transform-origin: left; transform: scaleX(var(--walk, 0)); }
+.skip { position: absolute; right: clamp(1rem, 3.4vw, 3.5rem); bottom: 1.35rem; pointer-events: auto; padding: 0.5rem 0; font-size: 0.9375rem; color: #fbf3e2; text-decoration: underline; text-decoration-color: rgb(251 243 226 / 0.45); text-underline-offset: 0.3em; text-shadow: 0 1px 0.8rem rgb(12 9 6 / 0.9); }
+.skip:hover { text-decoration-color: currentColor; }
+.skip:focus-visible { outline: 2px solid #f2c14e; outline-offset: 4px; }
+
+/* --- open project --- */
+.card { position: absolute; z-index: 4; right: clamp(1.25rem, 4vw, 4.5rem); top: 50%; width: min(25rem, 34vw); transform: translateY(-50%); outline: none; padding: 1.75rem; background: rgb(20 17 14 / 0.9); border-radius: 0.75rem; animation: arrive2 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both; }
+@keyframes arrive2 { from { opacity: 0; transform: translateY(calc(-50% + 1.5rem)); } }
+.card h2 { font-family: var(--font-serif); font-size: clamp(2rem, 3.2vw, 3rem); line-height: 1; letter-spacing: -0.012em; margin: 0.35rem 0 0.9rem; overflow-wrap: anywhere; }
+.role { font-size: 0.875rem; color: #f2c14e; }
+.summary { line-height: 1.55; color: #efe5d1; }
+.soon { margin-top: 0.75rem; font-size: 0.875rem; color: #c6e6cf; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.5rem; }
+.solid, .line { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.15rem; border-radius: 0.5rem; font-size: 0.9375rem; font-weight: 600; cursor: pointer; transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1), box-shadow 0.18s, background 0.18s; }
+.solid { background: #f2c14e; color: #1b140c; box-shadow: 0 0.28rem 0 #a67820; }
+.solid:hover { transform: translateY(-0.12rem); box-shadow: 0 0.4rem 0 #a67820; }
+.solid:active { transform: translateY(0.24rem); box-shadow: 0 0.04rem 0 #a67820; }
+.line { color: #fbf3e2; box-shadow: inset 0 0 0 1.5px rgb(251 243 226 / 0.35); }
+.line:hover { background: rgb(251 243 226 / 0.12); }
+.solid:focus-visible, .line:focus-visible { outline: 3px solid #35d0c0; outline-offset: 3px; }
+
+@media (max-width: 767px), (max-aspect-ratio: 1/1) {
+  .card { left: 1rem; right: 1rem; top: auto; bottom: 1rem; width: auto; max-height: 48svh; overflow: auto; transform: none; padding: 1.25rem; animation-name: arrive3; }
+  @keyframes arrive3 { from { opacity: 0; transform: translateY(1.5rem); } }
+  .place { bottom: 6.75rem; right: 1.25rem; }
+  .placeLine { max-width: 17rem; font-size: 0.9375rem; }
+  .scroll { left: 1.25rem; bottom: 3.6rem; transform: none; }
+  .skip { right: auto; left: 1.25rem; bottom: 0.75rem; }
+  .tag b { font-size: 0.875rem; }
+}
+@media (max-width: 420px) { .scroll { font-size: 0.8125rem; } .skip { font-size: 0.8125rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .track[data-phase="idle"] { height: 100svh; }
+  .calm { display: grid; }
+  .cube i, .tagBody, .place, .scroll span::after, .card { animation: none; }
+}

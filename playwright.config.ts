@@ -17,4 +17,14 @@ export default defineConfig({
         timeout: 180000,
       },
   use: { baseURL: BASE_URL ?? `http://localhost:${PORT}` },
+  projects: [
+    // The page as a browser without WebGL sees it: no 3D walk, straight to the hero.
+    { name: "page", testIgnore: "journey.spec.ts", use: { launchOptions: { args: ["--disable-3d-apis"] } } },
+    // The walk itself, on software WebGL so it also runs on machines without a GPU.
+    {
+      name: "walk",
+      testMatch: "journey.spec.ts",
+      use: { launchOptions: { args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } },
+    },
+  ],
 });

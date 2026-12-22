@@ -1,4 +1,5 @@
 import { resolveLocale } from "@/i18n/dictionaries";
+import JourneySection from "@/components/journey/JourneySection";
 import Hero from "@/components/Hero";
 import WorkBento from "@/components/WorkBento";
 import WebsitesSection from "@/components/WebsitesSection";
@@ -35,6 +36,7 @@ export default async function HomePage(props: PageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(person).replaceAll("<", String.fromCharCode(92) + "u003c") }}
       />
+      <JourneySection locale={locale} />
       <Hero locale={locale} />
       <WorkBento locale={locale} />
       <WebsitesSection locale={locale} />

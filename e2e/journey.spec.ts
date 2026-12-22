@@ -1,0 +1,66 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/*
+ * The 3D walk ("walk" project in playwright.config.ts). Software WebGL draws
+ * slowly, so these specs check behaviour, not smoothness.
+ */
+test.use({ viewport: { width: 640, height: 400 } });
+test.describe.configure({ timeout: 90_000 });
+
+const stage = (page: Page) => page.getByTestId("journey");
+const walkTo = (page: Page, p: number) =>
+  page.evaluate((k) => {
+    const el = document.querySelector<HTMLElement>("[data-testid=journey]")!;
+    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * k, behavior: "instant" });
+  }, p);
+
+test("three taps break a block, then it opens its project", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/en");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await walkTo(page, 0.2);
+
+  const blocks = page.locator('[data-testid=journey] button[data-show="true"]');
+  await expect(blocks).toHaveCount(3, { timeout: 30_000 });
+  const hirara = page.locator("[data-testid=journey] button[data-show]").nth(1);
+  for (const left of [2, 1]) {
+    await hirara.dispatchEvent("click");
+    await expect(hirara).toHaveAccessibleName(`Break the block: ${left} taps left`);
+  }
+  await hirara.dispatchEvent("click");
+  await expect(hirara).toHaveAccessibleName(/^Hirara/);
+
+  await hirara.dispatchEvent("click");
+  const card = page.getByRole("dialog", { name: "Hirara" });
+  await expect(card).toBeVisible();
+  await expect(card).toBeFocused();
+  await expect(card.getByRole("link", { name: "Read the case" })).toHaveAttribute("href", "/en/work/hirara");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(hirara).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("8iz is shown as launching soon, without a live link", async ({ page }) => {
+  await page.goto("/en");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  const iz = page.locator("[data-testid=journey] button[data-show]").nth(4);
+  await walkTo(page, 0.72);
+  await expect(iz).toHaveAttribute("data-show", "true", { timeout: 40_000 });
+  for (let i = 0; i < 4; i++) await iz.dispatchEvent("click");
+  const card = page.getByRole("dialog", { name: "8iz" });
+  await expect(card).toContainText("Launching soon");
+  await expect(card.getByRole("link", { name: "Open the live site" })).toHaveCount(0);
+});
+
+test.describe("reduced motion", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+  test("the walk waits for a click and stays one screen tall", async ({ page }) => {
+    await page.goto("/uz");
+    await expect(stage(page)).toHaveAttribute("data-phase", "idle");
+    await expect(page.getByRole("button", { name: "3D sayohatni boshlash" })).toBeVisible();
+    const h = await stage(page).evaluate((el) => el.getBoundingClientRect().height);
+    expect(h).toBeLessThanOrEqual(401);
+  });
+});

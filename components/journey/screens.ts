@@ -1,0 +1,163 @@
+import * as THREE from "three";
+import type { Pose } from "./util";
+
+/*
+ * A project screen: a plane that plays the project's site. Tall page captures
+ * scroll by themselves (ease, hold, ease) like someone browsing; ad clips play
+ * as video textures. The texture loads the first time the world asks for it.
+ */
+
+export interface ScreenSource {
+  slug: string;
+  image: string;
+  video?: string;
+  /** width / height of the visible window */
+  aspect: number;
+}
+
+const loader = new THREE.TextureLoader();
+
+const vert = /* glsl */ `
+varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
+void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=-mv.xyz; vFog=-mv.z; gl_Position=projectionMatrix*mv; }`;
+
+const frag = /* glsl */ `
+uniform sampler2D uMap; uniform float uTime,uScroll,uWindow,uOn,uGain,uStatic,uCrt; uniform vec3 uFogC; uniform float uFogD;
+varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
+float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+void main(){
+  vec2 uv=vUv;
+  float n=h(floor(uv*vec2(320.,200.))+floor(uTime*24.));
+  // Power-on: a bright line opens into a picture.
+  float open=smoothstep(0.,.55,uOn); float y=abs(uv.y-.5)*2.;
+  float jump=uStatic*(h(vec2(floor(uv.y*38.),floor(uTime*18.)))-.5)*.09;
+  vec2 s=vec2(uv.x+jump, 1.-uScroll-(1.-uv.y)*uWindow);
+  vec3 c=texture2D(uMap,s).rgb;
+  c=mix(c,vec3(n)*vec3(.75,.85,1.),clamp(uStatic,0.,1.)*.85);
+  float line=1.-smoothstep(open,open+.03,y);
+  c=c*line+vec3(1.,.97,.9)*(1.-smoothstep(.0,.05,abs(y-open)))*(1.-uOn)*step(.01,uOn)*2.;
+  if(uCrt>0.){ c*=1.+uCrt*.16*sin(uv.y*620.); vec3 m=.92+.16*vec3(step(.5,fract(gl_FragCoord.x/3.)),step(.5,fract(gl_FragCoord.x/3.+.33)),step(.5,fract(gl_FragCoord.x/3.+.66))); c*=mix(vec3(1.),m,uCrt*.6); }
+  float fr=pow(1.-abs(dot(normalize(vN),normalize(vV))),4.);
+  c=c*uGain+fr*.12;
+  float f=1.-exp(-uFogD*uFogD*vFog*vFog);
+  gl_FragColor=vec4(mix(c,uFogC,f),1.);
+}`;
+
+export class LiveScreen {
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private video?: HTMLVideoElement;
+  private requested = false;
+  private pageAspect = 1;
+  on = 0;
+  target = 0;
+  noise = 0;
+
+  constructor(
+    private src: ScreenSource,
+    public width: number,
+    fog: { color: THREE.Color; density: number },
+    opts: { gain?: number; crt?: number; phase?: number } = {},
+  ) {
+    const height = width / src.aspect;
+    const blank = new THREE.DataTexture(new Uint8Array([18, 18, 20, 255]), 1, 1);
+    blank.needsUpdate = true;
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: vert,
+      fragmentShader: frag,
+      uniforms: {
+        uMap: { value: blank },
+        uTime: { value: 0 },
+        uScroll: { value: 0 },
+        uWindow: { value: 1 },
+        uOn: { value: 0 },
+        uGain: { value: opts.gain ?? 1 },
+        uStatic: { value: 0 },
+        uCrt: { value: opts.crt ?? 0 },
+        uFogC: { value: fog.color },
+        uFogD: { value: fog.density },
+      },
+    });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+    this.phase = opts.phase ?? 0;
+  }
+  private phase: number;
+
+  /** Start fetching the picture (called when the world comes near). */
+  load() {
+    if (this.requested) return;
+    this.requested = true;
+    const u = this.mesh.material.uniforms;
+    const fit = (tex: THREE.Texture, w: number, h: number) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      this.pageAspect = w / h;
+      u.uWindow.value = Math.min(1, this.pageAspect / this.src.aspect);
+      u.uMap.value = tex;
+    };
+    if (this.src.video) {
+      const v = document.createElement("video");
+      Object.assign(v, { src: this.src.video, muted: true, loop: true, playsInline: true, preload: "auto", crossOrigin: "anonymous" });
+      this.video = v;
+      v.addEventListener("loadeddata", () => fit(new THREE.VideoTexture(v), v.videoWidth, v.videoHeight), { once: true });
+    }
+    loader.load(this.src.image, (t) => {
+      if (this.video && this.video.readyState >= 2) return t.dispose();
+      const im = t.image as HTMLImageElement;
+      fit(t, im.width, im.height);
+    });
+  }
+
+  update(time: number, dt: number, visible: boolean) {
+    const u = this.mesh.material.uniforms;
+    this.on += (this.target - this.on) * (1 - Math.exp(-3.2 * dt));
+    u.uOn.value = this.on > 0.985 ? 1 : this.on;
+    u.uTime.value = time % 1000;
+    u.uStatic.value = this.noise;
+    // Browse the page: glide a screenful, rest, glide on; then back up.
+    const range = 1 - (u.uWindow.value as number);
+    if (range > 0.001) {
+      const steps = Math.max(1, Math.round(range / (u.uWindow.value as number)));
+      const cycle = (time * 0.24 + this.phase) % (steps * 2);
+      const i = Math.floor(cycle);
+      const f = Math.min(1, (cycle - i) * 1.7);
+      const e = f * f * f * (f * (f * 6 - 15) + 10);
+      const k = i + e;
+      u.uScroll.value = ((k <= steps ? k : steps * 2 - k) / steps) * range;
+    }
+    if (this.video) {
+      const play = visible && this.target > 0;
+      if (play && this.video.paused) this.video.play().catch(() => {});
+      else if (!play && !this.video.paused) this.video.pause();
+    }
+  }
+
+  /** Camera pose that frames the screen, leaving room for the info card. */
+  focus(out: Pose, aspect: number, fov = 60) {
+    const m = this.mesh;
+    m.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m.matrixWorld));
+    const s = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).x;
+    const n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    const r = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+    const w = this.width * s;
+    const h = w / this.src.aspect;
+    const tan = Math.tan((fov * Math.PI) / 360);
+    const wide = aspect > 1;
+    const d = Math.max(h / 0.78 / (2 * tan), w / (wide ? 0.58 : 0.92) / (2 * tan * aspect));
+    const shiftX = wide ? 0.17 * 2 * tan * aspect * d : 0;
+    const shiftY = wide ? 0 : -0.2 * 2 * tan * d;
+    out.look.copy(p).addScaledVector(r, shiftX).addScaledVector(up, shiftY);
+    out.pos.copy(out.look).addScaledVector(n, d);
+  }
+
+  dispose() {
+    this.video?.pause();
+    this.video?.removeAttribute("src");
+    this.video?.load();
+    (this.mesh.material.uniforms.uMap.value as THREE.Texture).dispose();
+    this.mesh.material.dispose();
+    this.mesh.geometry.dispose();
+  }
+}

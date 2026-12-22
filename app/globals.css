@@ -192,3 +192,16 @@
     filter: blur(6px);
   }
 }
+
+/* Over the 3D walk the site header turns into cream type on the scene. */
+html[data-journey] header {
+  --color-paper: #12100d;
+  --color-ink: #fbf3e2;
+  --color-ink-soft: #efe5d1;
+  --color-muted: #e2d8c4;
+  --color-green: #c6e6cf;
+  --color-rule: rgb(251 243 226 / 0.28);
+  border-color: transparent;
+  background: linear-gradient(rgb(18 16 13 / 0.62), rgb(18 16 13 / 0)) no-repeat padding-box;
+  backdrop-filter: none;
+}
