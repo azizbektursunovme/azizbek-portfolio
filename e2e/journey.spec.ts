@@ -146,3 +146,24 @@ test.describe("coming back from a case", () => {
     expect(await page.evaluate(() => performance.getEntriesByName("journey:built:0").length)).toBe(1);
   });
 });
+
+test("a visitor who outruns the loading waits at a closed gate, then walks through", async ({ page }) => {
+  // Hold back only the avenue's code (recognised by one of its paints).
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    const res = await route.fetch();
+    if ((await res.text()).includes("#8fa3a6")) await held;
+    await route.fulfill({ response: res });
+  });
+  await page.goto("/en?3d=1");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  const keys = page.getByRole("navigation", { name: "Worlds" }).getByRole("button");
+  await walkTo(page, 0.36);
+  await expect(keys.nth(1)).toHaveAttribute("aria-busy", "true", { timeout: 20_000 });
+  // The page itself is alive meanwhile.
+  await expect(page.getByRole("link", { name: "Skip the walk" })).toBeVisible();
+  release();
+  await expect(keys.nth(1)).not.toHaveAttribute("aria-busy", { timeout: 40_000 });
+  await expect(page.getByText("The Green Avenue", { exact: true }).last()).toBeVisible();
+});

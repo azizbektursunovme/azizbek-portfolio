@@ -85,6 +85,7 @@ export class Engine {
   /** Frames to leave out of the judgement: after a resize, a pause or a big upload. */
   private settle = 0;
   private ahead = false;
+  private gate = 0;
   private hopTo: number | null = null;
   private waiting = false;
   private picked = 0;
@@ -437,12 +438,12 @@ export class Engine {
 
   /**
    * How far the walk may go now. At a world that is not ready the visitor
-   * stands before the closed gate; the page itself never stops.
+   * stands a few steps before the closed gate; the page itself never stops.
    */
   private reach(goal: number) {
     const i = Math.max(0, this.world);
     const next = this.starts[i + 1], from = this.starts[i];
-    if (goal >= next && !this.slots[i + 1].ready) { this.want(i + 1, true); return next - 1e-4; }
+    if (goal >= next && !this.slots[i + 1].ready) { this.want(i + 1, true); return Math.max(this.at, next - 0.05 * this.stops[i].length); }
     if (goal < from && !this.slots[i - 1].ready) { this.want(i - 1, true); return from; }
     return goal;
   }
@@ -529,6 +530,9 @@ export class Engine {
 
     // --- the world behind the portal ---
     const p = w.portal;
+    // The gate stays shut until there is something behind it, then swings open.
+    this.gate = this.slots[i + 1]?.ready ? damp(this.gate, 1, 3.5, dt) : 0;
+    if (p) p.surface.material.uniforms.uOpen.value *= this.gate;
     if (p && t > p.from && this.slots[i + 1]?.ready) {
       const n = this.slots[i + 1].world!;
       const start = mkPose();
