@@ -23,9 +23,14 @@ interface StopProps {
   name: string;
   action: string;
   line: string;
+  coda?: string;
   projects: JourneyProject[];
 }
 type Phase = "idle" | "loading" | "ready" | "off";
+
+/** Each world's share of the scroll track. */
+const LENGTHS = [1, 1.15, 1.05];
+const startOf = (i: number) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / LENGTHS.reduce((a, b) => a + b, 0);
 
 function hasWebGL2() {
   const gl = document.createElement("canvas").getContext("webgl2");
@@ -45,7 +50,7 @@ function detailLevel() {
  * follows its object on screen, so keyboard and screen-reader visitors get the
  * same work. Three.js loads only here and only in the browser.
  */
-export default function Journey({ copy, stops, name }: { copy: Record<keyof typeof journeyCopy, string>; stops: StopProps[]; name: string }) {
+export default function Journey({ copy, stops, tape, name }: { copy: Record<keyof typeof journeyCopy, string>; stops: StopProps[]; tape: string[]; name: string }) {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<Engine | null>(null);
@@ -54,6 +59,7 @@ export default function Journey({ copy, stops, name }: { copy: Record<keyof type
   const card = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [world, setWorld] = useState(0);
+  const [coda, setCoda] = useState(false);
   const [walked, setWalked] = useState(false);
   const [hits, setHits] = useState<Record<string, number>>({});
   const [found, setFound] = useState<Record<string, boolean>>({});
@@ -84,27 +90,38 @@ export default function Journey({ copy, stops, name }: { copy: Record<keyof type
     const narrow = window.innerWidth / window.innerHeight < 0.8;
     (async () => {
       try {
-        const [{ Engine }, { createVoxelWorld }, { createCityWorld }] = await Promise.all([import("./engine"), import("./voxelWorld"), import("./cityWorld")]);
+        const [{ Engine }, { createVoxelWorld }, { createCityWorld }, { createSignalWorld }] = await Promise.all([import("./engine"), import("./voxelWorld"), import("./cityWorld"), import("./signalWorld"),
+          // The tape in the last world is printed in the site's own typeface.
+          document.fonts.load(`900 40px ${getComputedStyle(document.body).fontFamily}`, tape.join("")).catch(() => []),
+        ]);
         if (dead) return;
         const source = (i: number) => stops[i].projects.map((p) => ({ slug: p.slug, image: p.image, aspect: 1.6 })) as Parameters<typeof createCityWorld>[0];
         const glow = stops[0].projects.map((p) => p.glow) as [string, string, string];
         const e = new Engine(
           el,
           [
-            { length: 1, build: () => createVoxelWorld(source(0), glow, detail, narrow) },
-            { length: 1.15, build: () => createCityWorld(source(1), name, detail, false) },
+            { length: LENGTHS[0], build: () => createVoxelWorld(source(0), glow, detail, narrow) },
+            { length: LENGTHS[1], build: () => createCityWorld(source(1), name, detail, true) },
+            { length: LENGTHS[2], build: () => createSignalWorld(source(2), tape, detail, narrow) },
           ],
           {
             onReady: () => setPhase("ready"),
             onWorld: setWorld,
             onFound: (slug) => setFound((f) => ({ ...f, [slug]: true })),
             onOpen: setOpen,
-            onProgress: (w, t) => bar.current?.style.setProperty("--walk", String((w + t) / stops.length)),
+            onProgress: (w, t) => {
+              bar.current?.style.setProperty("--walk", String((w + t) / stops.length));
+              setCoda(t > 0.85);
+            },
             onLabels: (list: LabelState[]) => {
               for (const l of list) {
                 const b = tags.current.get(l.slug);
                 if (!b) continue;
-                b.style.transform = `translate3d(${l.x.toFixed(1)}px,${l.y.toFixed(1)}px,0) translate(-50%,-100%)`;
+                // Keep the whole label on screen, below the site header.
+                const half = b.offsetWidth / 2 + 8;
+                const x = Math.min(Math.max(l.x, half), window.innerWidth - half);
+                const y = Math.max(l.y, 76 + b.offsetHeight);
+                b.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
                 b.dataset.show = String(l.show);
                 b.tabIndex = l.show ? 0 : -1;
               }
@@ -122,7 +139,7 @@ export default function Journey({ copy, stops, name }: { copy: Record<keyof type
     return () => {
       dead = true;
     };
-  }, [phase, stops, name]);
+  }, [phase, stops, tape, name]);
 
   useEffect(
     () => () => {
@@ -172,6 +189,17 @@ export default function Journey({ copy, stops, name }: { copy: Record<keyof type
       document.removeEventListener("visibilitychange", read);
     };
   }, [phase]);
+
+  /** The small keys on the left: hop straight to a world. */
+  const hop = useCallback((i: number) => {
+    const el = root.current;
+    if (!el) return;
+    // A step inside, past the point where the head is held still for the crossing.
+    const p = i ? startOf(i) + 0.02 : 0;
+    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
+    engine.current?.setProgress(p);
+    engine.current?.warp();
+  }, []);
 
   const close = useCallback(() => {
     engine.current?.close();
@@ -273,9 +301,17 @@ export default function Journey({ copy, stops, name }: { copy: Record<keyof type
             );
           })}
 
+          <nav aria-label={copy.worlds} className={css.keys}>
+            {stops.map((s, i) => (
+              <button key={s.id} type="button" className={css.key} aria-label={s.name} aria-current={i === world ? "step" : undefined} onClick={() => hop(i)}>
+                <b aria-hidden="true">{i + 1}</b>
+                <span aria-hidden="true">{s.name}</span>
+              </button>
+            ))}
+          </nav>
           <div className={css.place} key={current.id}>
             <p className={css.placeName}>{current.name}</p>
-            <p className={css.placeLine}>{current.line}</p>
+            <p className={css.placeLine} key={String(coda)}>{coda && current.coda ? current.coda : current.line}</p>
           </div>
           <p className={cn(css.scroll, walked && css.scrollGone)} aria-hidden={walked}>
             <span aria-hidden="true" />

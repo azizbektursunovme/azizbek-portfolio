@@ -386,7 +386,7 @@ export function createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const px0 = Math.round(pathX(PORTAL_Z)) + 0.5;
   const origin = new THREE.Vector3(px0, 12, PORTAL_Z);
   const surface = makePortalSurface(6.3, 6.3, 0);
-  surface.position.copy(origin).add(new THREE.Vector3(0, 3, 0));
+  surface.position.copy(origin).add(new THREE.Vector3(0, 3, -0.08));
   scene.add(surface);
   {
     // Two counter-set rings of carved stone; the outer one has three missing teeth.

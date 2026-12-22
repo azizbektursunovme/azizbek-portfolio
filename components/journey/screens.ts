@@ -86,6 +86,7 @@ export class LiveScreen {
   load() {
     if (this.requested) return;
     this.requested = true;
+    if (!this.src.image) return;
     const u = this.mesh.material.uniforms;
     const fit = (tex: THREE.Texture, w: number, h: number) => {
       tex.colorSpace = THREE.SRGBColorSpace;

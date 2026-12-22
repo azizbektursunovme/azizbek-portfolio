@@ -19,7 +19,7 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/en");
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
-  await walkTo(page, 0.2);
+  await walkTo(page, 0.134);
 
   const blocks = page.locator('[data-testid=journey] button[data-show="true"]');
   await expect(blocks).toHaveCount(3, { timeout: 30_000 });
@@ -46,12 +46,25 @@ test("8iz is shown as launching soon, without a live link", async ({ page }) => 
   await page.goto("/en");
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   const iz = page.locator("[data-testid=journey] button[data-show]").nth(4);
-  await walkTo(page, 0.72);
+  await walkTo(page, 0.484);
   await expect(iz).toHaveAttribute("data-show", "true", { timeout: 40_000 });
   for (let i = 0; i < 4; i++) await iz.dispatchEvent("click");
   const card = page.getByRole("dialog", { name: "8iz" });
   await expect(card).toContainText("Launching soon");
   await expect(card.getByRole("link", { name: "Open the live site" })).toHaveCount(0);
+});
+
+test("the world keys hop to the television world, where a dial tunes a project in", async ({ page }) => {
+  await page.goto("/en");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  const hop = page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "Behind the Glass" });
+  await hop.click();
+  await expect(hop).toHaveAttribute("aria-current", "step", { timeout: 40_000 });
+  const set = page.locator("[data-testid=journey] button[data-show]").nth(6);
+  await expect(set).toHaveAttribute("data-show", "true", { timeout: 40_000 });
+  await expect(set).toHaveAccessibleName("Turn the dial: 3 taps left");
+  for (let i = 0; i < 4; i++) await set.dispatchEvent("click");
+  await expect(page.getByRole("dialog", { name: "Workers" })).toBeVisible();
 });
 
 test.describe("reduced motion", () => {

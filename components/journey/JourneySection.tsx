@@ -1,5 +1,5 @@
 import Journey, { type JourneyProject } from "./Journey";
-import { journeyCopy, journeyStops } from "@/data/journey";
+import { journeyCopy, journeyStops, journeyTape } from "@/data/journey";
 import { getProject } from "@/data/projects";
 import { profile } from "@/data/profile";
 import type { Locale } from "@/data/types";
@@ -20,6 +20,7 @@ export default function JourneySection({ locale }: { locale: Locale }) {
     name: tr(s.name, locale),
     action: tr(s.action, locale),
     line: tr(s.line, locale),
+    coda: s.coda && tr(s.coda, locale),
     projects: s.projects.map(({ slug, image, glow }): JourneyProject => {
       const p = getProject(slug);
       if (!p) throw new Error(`Journey: unknown project "${slug}"`);
@@ -39,7 +40,7 @@ export default function JourneySection({ locale }: { locale: Locale }) {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: PROBE }} />
-      <Journey copy={copy} stops={stops} name={profile.name} />
+      <Journey copy={copy} stops={stops} tape={tr(journeyTape, locale)} name={profile.name} />
     </>
   );
 }

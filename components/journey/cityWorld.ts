@@ -548,7 +548,7 @@ export function createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource],
   const origin = new THREE.Vector3(0, 0, END);
   const TV_W = 2.5, TV_H = 1.9;
   const surface = makePortalSurface(TV_W, TV_H, 1);
-  surface.position.set(0, EYE, END);
+  surface.position.set(0, EYE, END - 0.08);
   const statics = makePortalSurface(1, 1, 1).material;
   {
     const veneer = weathered({ color: "#6a4327", color2: "#4d2f1b", rough: 0.5, bump: 0.7, moss: 0.35, extra: `float w_=wf(vec2(P.x*1.1+vId*5.,P.y*22.)); col*=.7+.6*w_;` });

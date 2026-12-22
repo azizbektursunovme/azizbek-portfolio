@@ -3,12 +3,14 @@ import type { Localized } from "./types";
 /* Copy and casting for the 3D walk that opens the home page. */
 
 export interface JourneyStop {
-  id: "valley" | "city";
+  id: "valley" | "city" | "signal";
   name: Localized;
   /** What to do with the thing that hides a project. */
   action: Localized;
   /** Shown while the visitor walks. */
   line: Localized;
+  /** Replaces `line` at the far end of the last world. */
+  coda?: Localized;
   projects: { slug: string; image: string; glow: string }[];
 }
 
@@ -16,7 +18,7 @@ const shot = (slug: string) => `/work/${slug}/desktop-full.webp`;
 /** Projects with several screenshots, stacked into one strip the screen can scroll through. */
 const strip = (slug: string) => `/journey/${slug}.webp`;
 
-export const journeyStops: [JourneyStop, JourneyStop] = [
+export const journeyStops: [JourneyStop, JourneyStop, JourneyStop] = [
   {
     id: "valley",
     name: { en: "Lantern Valley", ru: "Долина фонарей", uz: "Fonuslar vodiysi" },
@@ -47,7 +49,34 @@ export const journeyStops: [JourneyStop, JourneyStop] = [
       { slug: "convertboost-ai", image: shot("convertboost-ai"), glow: "#bfe4ff" },
     ],
   },
+  {
+    id: "signal",
+    name: { en: "Behind the Glass", ru: "По ту сторону экрана", uz: "Ekran ortida" },
+    action: { en: "Turn the dial", ru: "Крутите ручку", uz: "Kanalni burang" },
+    line: {
+      en: "Three sets have lost their channel. Tune them in.",
+      ru: "Три телевизора потеряли канал. Настройте их.",
+      uz: "Uchta televizor kanalini yoʻqotgan. Sozlab bering.",
+    },
+    coda: {
+      en: "The signal comes from Tashkent.",
+      ru: "Сигнал идёт из Ташкента.",
+      uz: "Signal Toshkentdan kelyapti.",
+    },
+    projects: [
+      { slug: "workers", image: shot("workers"), glow: "#ff7a5c" },
+      { slug: "motionforge", image: shot("motionforge"), glow: "#4fd6cc" },
+      { slug: "silk-road", image: shot("silk-road"), glow: "#f2c14e" },
+    ],
+  },
 ];
+
+/** Words printed on the tape in the last world. */
+export const journeyTape: Localized<string[]> = {
+  en: ["Websites", "Brand identity", "Ads", "Tashkent", "On air"],
+  ru: ["Сайты", "Айдентика", "Реклама", "Ташкент", "В эфире"],
+  uz: ["Saytlar", "Brend uslubi", "Reklama", "Toshkent", "Efirda"],
+};
 
 export const journeyCopy = {
   region: { en: "3D walk through selected projects", ru: "3D-прогулка по избранным проектам", uz: "Tanlangan loyihalar boʻylab 3D sayohat" },
@@ -56,6 +85,7 @@ export const journeyCopy = {
   skip: { en: "Skip the walk", ru: "Пропустить прогулку", uz: "Sayohatni oʻtkazib yuborish" },
   hits: { en: "taps left", ru: "осталось нажатий", uz: "marta bosish qoldi" },
   open: { en: "Look closer", ru: "Рассмотреть", uz: "Yaqindan koʻrish" },
+  worlds: { en: "Worlds", ru: "Миры", uz: "Dunyolar" },
   close: { en: "Keep walking", ru: "Идти дальше", uz: "Yoʻlda davom etish" },
   caseStudy: { en: "Read the case", ru: "Читать кейс", uz: "Loyiha haqida" },
   live: { en: "Open the live site", ru: "Открыть сайт", uz: "Saytni ochish" },

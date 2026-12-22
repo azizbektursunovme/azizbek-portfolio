@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Post } from "./post";
-import { clamp, damp, smooth, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import { clamp, damp, smooth, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 import type { PortalInfo } from "./voxelWorld";
 
 /*
@@ -54,6 +54,8 @@ export class Engine {
   private last = 0;
   private time = 0;
   private running = false;
+  private gone = false;
+  private tone?: Grade;
   private dpr = 1;
   private slow = 0;
   private fast = 0;
@@ -61,6 +63,8 @@ export class Engine {
   private entered = 0;
   private walk = 0;
   private maxDpr: number;
+  private opened = new Set<string>();
+  private timer = 0;
 
   constructor(private el: HTMLCanvasElement, private stops: Stop[], private ev: EngineEvents, private detail: number) {
     this.r = new THREE.WebGLRenderer({ canvas: el, antialias: false, powerPreference: "high-performance", stencil: false });
@@ -97,6 +101,7 @@ export class Engine {
         const l = (o as THREE.DirectionalLight).shadow;
         if (l) { l.autoUpdate = false; l.needsUpdate = true; }
       });
+      for (const s of w.screens) if (this.opened.has(s.slug)) s.reveal();
     }
     return this.worlds[i];
   }
@@ -110,11 +115,35 @@ export class Engine {
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
     this.ev.onReady();
+    if (this.detail < 0.5) return;
     for (let i = 1; i < this.stops.length; i++) {
       await new Promise((r) => setTimeout(r, 500));
-      if (!this.r) return;
+      if (this.gone) return;
       await this.r.compileAsync(this.get(i)!.scene, this.cam).catch(() => {});
     }
+  }
+
+  /** Phones hold at most two worlds: the next one is built on arrival, far ones are let go. */
+  private stage(i: number) {
+    if (this.detail >= 0.5) return;
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      this.worlds.forEach((_, k) => Math.abs(k - i) > 1 && this.drop(k));
+      if (this.get(i + 1)) this.r.compileAsync(this.get(i + 1)!.scene, this.cam).catch(() => {});
+    }, 900);
+  }
+  private drop(i: number) {
+    const w = this.worlds[i];
+    if (!w) return;
+    this.worlds[i] = undefined;
+    w.dispose();
+    w.scene.environment?.dispose();
+    w.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      (o as THREE.DirectionalLight).shadow?.dispose();
+      for (const x of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) x.dispose();
+    });
   }
 
   resize() {
@@ -129,6 +158,8 @@ export class Engine {
 
   setProgress(p: number) { this.target = clamp(p) * this.total; }
   jump() { this.at = this.target; }
+  /** Hop to the current scroll position behind a flash, for the world buttons. */
+  warp() { this.jump(); this.post.flash = 1; this.tone = undefined; }
   setPaused(p: boolean) {
     if (p === !this.running) return;
     this.running = !p;
@@ -144,16 +175,17 @@ export class Engine {
     const s = this.handle(slug);
     if (!s) return;
     if (s.found) return this.open(slug);
-    if (s.hit()) this.ev.onFound(slug);
+    if (s.hit()) this.found(slug);
   }
   open(slug: string) {
     const s = this.handle(slug);
     if (!s) return;
-    if (!s.found) { s.reveal(); this.ev.onFound(slug); }
+    if (!s.found) { s.reveal(); this.found(slug); }
     this.focused = s;
     this.ev.onOpen(slug);
   }
   close() { this.focused = null; }
+  private found(slug: string) { this.opened.add(slug); this.ev.onFound(slug); }
 
   private pick(): string | null {
     const w = this.worlds[this.world];
@@ -200,6 +232,7 @@ export class Engine {
       this.world = i;
       this.ev.onWorld(i);
       this.get(i);
+      this.stage(i);
     }
     const w = this.get(i)!;
     const t = this.local(i);
@@ -242,7 +275,7 @@ export class Engine {
     }
     w.setHover?.(slug);
     // Nobody misses the work: anything left closed opens as the visitor walks on.
-    for (const s of w.screens) if (!s.found && t > s.window[1] - 0.035) { s.reveal(); this.ev.onFound(s.slug); }
+    for (const s of w.screens) if (!s.found && t > s.window[1] - 0.035) { s.reveal(); this.found(s.slug); }
 
     const f: Frame = { t, time: this.time, dt, camera: this.cam, active: true, pointer: this.pointer };
     w.update(f);
@@ -271,8 +304,18 @@ export class Engine {
     this.r.setRenderTarget(this.post.main);
     this.r.render(w.scene, this.cam);
     this.post.flash = damp(this.post.flash, 0, 5, dt);
-    this.post.render(this.cam, w.grade, w.sun, this.time, dt);
+    this.post.render(this.cam, this.blend(w.grade, dt), w.sun, this.time, dt);
     this.labels(w, t);
+  }
+
+  /** Colour eases from one world's grade to the next instead of snapping at the threshold. */
+  private blend(to: Grade, dt: number) {
+    if (!this.tone) return (this.tone = { ...to, lift: to.lift.clone(), gain: to.gain.clone() });
+    const g = this.tone, k = 1 - Math.exp(-3.2 * dt);
+    g.lift.lerp(to.lift, k);
+    g.gain.lerp(to.gain, k);
+    for (const n of ["saturation", "contrast", "exposure", "vignette", "grain", "bloom", "rays", "crt", "ao"] as const) g[n] += (to[n] - g[n]) * k;
+    return g;
   }
 
   private cast(w: JourneyWorld) {
@@ -305,15 +348,10 @@ export class Engine {
 
   dispose() {
     this.running = false;
+    this.gone = true;
+    clearTimeout(this.timer);
     cancelAnimationFrame(this.raf);
-    for (const w of this.worlds) {
-      w?.dispose();
-      w?.scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        m.geometry?.dispose();
-        for (const x of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) x.dispose();
-      });
-    }
+    this.worlds.forEach((_, i) => this.drop(i));
     this.post.dispose();
     this.r.dispose();
   }
