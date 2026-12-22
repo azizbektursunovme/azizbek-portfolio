@@ -44,7 +44,7 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       fragmentShader: `varying vec3 vD; uniform float uT; ${GLOW} void main(){ gl_FragColor=vec4(glow(normalize(vD),uT),1.); }`,
     }),
   );
-  sky.renderOrder = -10;
+  sky.renderOrder = 10;
   scene.add(sky);
 
   // Soft boxes: they light the plastic and show up as long highlights in it.

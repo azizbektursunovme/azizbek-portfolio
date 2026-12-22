@@ -152,32 +152,7 @@ export function tileArray(ores: [string, string, string]) {
   return tex;
 }
 
-/** Lit material that reads its colour from the tile array; `glow` makes a face emit. */
-export function tileMaterial(tiles: THREE.DataArrayTexture, opts: { cutout?: boolean; time?: { value: number } } = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, vertexColors: true });
-  if (opts.cutout) {
-    m.alphaTest = 0.42;
-    m.side = THREE.DoubleSide;
-  }
-  const time = opts.time ?? { value: 0 };
-  m.onBeforeCompile = (s) => {
-    s.uniforms.uTiles = { value: tiles };
-    s.uniforms.uTime = time;
-    s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float layer; attribute float glow; varying float vLayer; varying float vGlow; varying vec2 vT; uniform float uTime;")
-      .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vLayer=layer; vGlow=glow; vT=uv;
-        ${opts.cutout ? "transformed.xz+=.035*sin(uTime*1.3+position.yx*1.7+position.zz*.9);" : ""}`);
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uTiles; varying float vLayer; varying float vGlow; varying vec2 vT;")
-      .replace("#include <map_fragment>", "vec4 tile=texture(uTiles,vec3(vT,floor(vLayer+.5))); diffuseColor*=tile;")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=tile.rgb*vGlow*smoothstep(.25,.75,max(tile.r,max(tile.g,tile.b)));");
-  };
-  m.customProgramCacheKey = () => `tile${opts.cutout ? 1 : 0}`;
-  return m;
-}
-
-/** A single textured cube with the attributes tileMaterial needs. */
+/** A single textured cube with the attributes blockMaterial needs. */
 export function tileCube(size: number, layer: number, glow = 0) {
   const g = new THREE.BoxGeometry(size, size, size);
   const n = g.attributes.position.count;

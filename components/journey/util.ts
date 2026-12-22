@@ -82,6 +82,8 @@ export interface World {
   /** Sky used to light reflective surfaces; the engine turns it into an environment map. */
   envFrom?: THREE.Object3D;
   envIntensity?: number;
+  /** One-off drawing into textures, right after building. */
+  bake?(r: THREE.WebGLRenderer): void;
   /** Extra pass before the main one (puddle reflections). */
   prepass?(r: THREE.WebGLRenderer, eye: THREE.PerspectiveCamera): void;
   dispose(): void;
@@ -167,7 +169,8 @@ export function* sliced(mesh: THREE.Mesh, span: number): Building<THREE.Group> {
     for (const q of [a, b, c]) { bin.i.push(q); v.fromBufferAttribute(pos, q); bin.min.min(v); bin.max.max(v); }
   }
   const out = new THREE.Group();
-  for (const b of bins.values()) {
+  // Every walk heads toward -z, so this order draws near things first and hidden pixels are skipped.
+  for (const [, b] of [...bins].sort((p, q) => q[0] - p[0])) {
     const g = new THREE.BufferGeometry();
     for (const [name, a] of Object.entries(src.attributes)) g.setAttribute(name, a);
     g.setIndex(b.i);
@@ -213,8 +216,9 @@ export function* chunked(mesh: THREE.InstancedMesh, span: number, far?: { geomet
     m.computeBoundingSphere();
     return m;
   };
-  for (const [k, ids] of bins) {
+  for (const [k, ids] of [...bins].sort((p, q) => q[0] - p[0])) {
     yield;
+    ids.sort((p, q) => mat[q * 16 + 14] - mat[p * 16 + 14]);
     const near = make(src, ids);
     if (!far) { out.add(near); continue; }
     const lod = new THREE.LOD();

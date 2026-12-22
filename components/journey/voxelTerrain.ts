@@ -30,8 +30,12 @@ const FACES: Record<number, [number, number, number]> = {
 export interface Terrain {
   solid: THREE.BufferGeometry;
   leaves: THREE.BufferGeometry;
+  /** Six numbers per exposed leaf face: centre x y z, normal x y, block kind (9 = blossom). */
+  leafFaces: Float32Array;
   ground(x: number, z: number): number;
   lanterns: THREE.Vector3[];
+  /** Sunlight reaching a point, 0..1, found by walking through the blocks toward the sun. */
+  sunlit(p: THREE.Vector3, sun: THREE.Vector3): number;
   /** Grassy spots near the path for tufts and flowers. */
   spots: THREE.Vector3[];
 }
@@ -46,6 +50,7 @@ class Floats {
     if (y !== undefined) this.a[this.n++] = y;
     if (z !== undefined) this.a[this.n++] = z;
   }
+  array() { return this.a.subarray(0, this.n); }
   attribute(size: number) { return new THREE.BufferAttribute(this.a.slice(0, this.n), size); }
 }
 
@@ -101,7 +106,8 @@ export function* buildTerrain(detail: number, spread: number): Building<Terrain>
       set(c + x, 8, z, 6);
       set(c + x, 9, z, 0);
       if (Math.abs(x) === 2 && (z - STREAM_Z) % 3 === 0) for (let y = 3; y < 10; y++) set(c + x, y, z, 7);
-      if (Math.abs(x) === 2) set(c + x, 10, z, 6);
+      // Posts only: a closed rail would hide the water from someone crossing.
+      if (Math.abs(x) === 2 && (z - STREAM_Z) % 3 === 0) set(c + x, 10, z, 6);
     }
   }
 
@@ -178,6 +184,8 @@ export function* buildTerrain(detail: number, spread: number): Building<Terrain>
   const make = () => ({ p: new Floats(), n: new Floats(), u: new Floats(), c: new Floats(), l: new Floats(), g: new Floats(), i: [] as number[] });
   const solid = make(), leafy = make();
   const opaque = (b: number) => b !== 0;
+  /** Every exposed leaf face, seen or not: centre, then normal x and y with the block kind. */
+  const tufts = new Floats();
   for (let y = 0; y < H; y++)
     for (let z = 0; z < D; z++) {
       if (z % 44 === 0) yield;
@@ -199,7 +207,14 @@ export function* buildTerrain(detail: number, spread: number): Building<Terrain>
           if (isLeaf ? nb === b || (nb && nb !== 8 && nb !== 9) : nb && nb !== 8 && nb !== 9) continue;
           if (ny === -1 && y === 0) continue;
           const wz = z + OZ + 0.5;
-          if (!isLeaf && nz === -1 && wz < -20 && y < 7) continue;
+          if (isLeaf) {
+            tufts.add(x + OX + 0.5 + nx / 2, y + 0.5 + ny / 2, wz + nz / 2);
+            tufts.add(nx, ny, b);
+          }
+          // The visitor always looks toward -z from eye height, so these faces
+          // can never be seen. They also face the sun, and the shadow map is
+          // drawn from the faces turned away from it, so no shadow is lost.
+          if (nz < 0 || (ny > 0 && y > 15) || (nx < 0 && x + OX < -9)) continue;
           const face = FACES[b];
           const layer = ny > 0 ? face[0] : ny < 0 ? face[2] : face[1];
           const base = out.p.n / 3;
@@ -250,8 +265,21 @@ export function* buildTerrain(detail: number, spread: number): Building<Terrain>
     const xi = Math.floor(x - OX), zi = Math.floor(z - OZ);
     if (at(xi, y, zi) === 1 && !at(xi, y + 1, zi)) spots.push(new THREE.Vector3(Math.floor(x) + 0.2 + r() * 0.6, y + 1, Math.floor(z) + 0.2 + r() * 0.6));
   }
+  const sunlit = (p: THREE.Vector3, sun: THREE.Vector3) => {
+    let open = 1;
+    for (let d = 0.9; d < 26; d += 0.8) {
+      const y = p.y + sun.y * d;
+      if (y >= H) break;
+      const b = at(Math.floor(p.x + sun.x * d - OX), Math.floor(y), Math.floor(p.z + sun.z * d - OZ));
+      // Leaves let some light through.
+      if (b) open -= b === 8 || b === 9 ? 0.34 : 1;
+      if (open <= 0) return 0;
+    }
+    return open;
+  };
+
   yield;
   const ground3 = geo(solid);
   yield;
-  return { solid: ground3, leaves: geo(leafy), ground: (x, z) => top(x, z) + 1, lanterns, spots };
+  return { sunlit, leafFaces: tufts.array(), solid: ground3, leaves: geo(leafy), ground: (x, z) => top(x, z) + 1, lanterns, spots };
 }

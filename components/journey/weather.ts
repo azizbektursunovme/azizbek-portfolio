@@ -76,10 +76,24 @@ export function weathered(o: WeatherOpts) {
   return m;
 }
 
+let shared: { tex: THREE.DataTexture; users: number } | undefined;
+/** The leaf atlas is the same in every world, so it is painted once and handed back when nobody needs it. */
+export function* borrowAtlas(scale: number): Building<{ atlas: THREE.DataTexture; release(): void }> {
+  if (!shared) {
+    const tex = yield* foliageAtlas(scale);
+    tex.userData.shared = true;
+    shared ??= { tex, users: 0 };
+  }
+  const own = shared;
+  own.users++;
+  return { atlas: own.tex, release: () => { if (--own.users === 0) { own.tex.dispose(); if (shared === own) shared = undefined; } } };
+}
+
 /** Leaf-cluster atlas (2×2): ivy, small round leaves, grass, fern. Colour + alpha. */
-export function* foliageAtlas(): Building<THREE.DataTexture> {
+function* foliageAtlas(scale: number): Building<THREE.DataTexture> {
   const H = 512, W = H * 3, S = H * 2;
-  const { g } = canvas(W, S);
+  const { g } = canvas(W * scale, S * scale);
+  g.scale(scale, scale);
   const r = rng(91);
   const leaf = (x: number, y: number, len: number, wid: number, rot: number, hue: number, light: number, shape: 0 | 1) => {
     g.save();
@@ -188,10 +202,10 @@ export function* foliageAtlas(): Building<THREE.DataTexture> {
   });
   // Bleed colour under transparent pixels so mipmaps keep clean edges.
   yield;
-  const im = g.getImageData(0, 0, W, S);
+  const im = g.getImageData(0, 0, W * scale, S * scale);
   yield;
   for (let i = 0; i < im.data.length; i += 4) if (im.data[i + 3] < 8) { im.data[i] = 46; im.data[i + 1] = 62; im.data[i + 2] = 18; }
-  const t = new THREE.DataTexture(new Uint8Array(im.data.buffer), W, S);
+  const t = new THREE.DataTexture(new Uint8Array(im.data.buffer), W * scale, S * scale);
   t.colorSpace = THREE.SRGBColorSpace;
   t.flipY = true;
   t.generateMipmaps = true;
@@ -226,9 +240,10 @@ export function foliageMaterial(atlas: THREE.Texture, time: { value: number }, s
 export class Foliage {
   private m: THREE.Matrix4[] = [];
   private c: number[] = [];
-  add(pos: THREE.Vector3, q: THREE.Quaternion, sx: number, sy: number, kind: 0 | 1 | 2 | 3 | 4 | 5, tint: number) {
+  /** `sun`: how much sunlight reaches it, 0..1, for materials that light it from there. */
+  add(pos: THREE.Vector3, q: THREE.Quaternion, sx: number, sy: number, kind: 0 | 1 | 2 | 3 | 4 | 5, tint: number, sun = 0) {
     this.m.push(new THREE.Matrix4().compose(pos, q, new THREE.Vector3(sx, sy, sx)));
-    this.c.push(kind > 3 ? 2 : kind & 1, kind > 3 ? (kind === 4 ? 0 : 1) : kind & 2 ? 0 : 1, tint, kind > 1 ? 1 : 0);
+    this.c.push(kind > 3 ? 2 : kind & 1, kind > 3 ? (kind === 4 ? 0 : 1) : kind & 2 ? 0 : 1, tint, (kind > 1 ? 1 : 0) + sun * 0.4);
   }
   get size() { return this.m.length; }
   build(mat: THREE.Material, geo?: THREE.BufferGeometry) {

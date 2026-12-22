@@ -58,7 +58,8 @@ export function makeSky(o: SkyOpts) {
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20), m);
-  mesh.renderOrder = -10;
+  // Last of the solid things: only the sky that is really visible gets shaded.
+  mesh.renderOrder = 10;
   mesh.frustumCulled = false;
   return mesh;
 }

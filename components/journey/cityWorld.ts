@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { LiveScreen, type ScreenSource } from "./screens";
 import { makeMotes, makePortalSurface, makeSky } from "./parts";
 import { bay, box, CELL_H, CELL_W, dome, merge, tram, tree } from "./cityParts";
-import { Foliage, foliageAtlas, foliageMaterial, weathered } from "./weather";
+import { borrowAtlas, Foliage, foliageMaterial, weathered } from "./weather";
 import { canvas, chunked, clamp, damp, fbm, lerp, noise2, rng, sliced, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
 import type { Quality } from "./quality";
 import { Mirror } from "./mirror";
@@ -172,7 +172,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
 
   // ---------- greenery ----------
   yield;
-  const atlas = yield* foliageAtlas();
+  const { atlas, release } = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1);
   yield;
   const leafMat = foliageMaterial(atlas, time, sunDir, 0.035);
   const grassMat = foliageMaterial(atlas, time, sunDir, 0.07);
@@ -722,7 +722,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       u.uOpen.value = withPortal ? smooth(0.84, 0.95, f.t) : 0;
       tvLight.intensity = 46 + 16 * Math.sin(f.time * 17) * Math.sin(f.time * 7.3);
     },
-    dispose() { signs.forEach((s) => s.dispose()); atlas.dispose(); mirror.dispose(); mural?.dispose(); },
+    dispose() { signs.forEach((s) => s.dispose()); release(); mirror.dispose(); mural?.dispose(); },
   };
   return world;
 }

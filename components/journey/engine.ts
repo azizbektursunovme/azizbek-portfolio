@@ -67,7 +67,7 @@ function free(root: THREE.Object3D) {
     if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
     (o as THREE.DirectionalLight).shadow?.dispose();
     for (const x of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
-      for (const v of [...Object.values(x), ...Object.values((x as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u?.value)]) if (v instanceof THREE.Texture && !v.isRenderTargetTexture) v.dispose();
+      for (const v of [...Object.values(x), ...Object.values((x as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u?.value)]) if (v instanceof THREE.Texture && !v.isRenderTargetTexture && !v.userData.shared) v.dispose();
       x.dispose();
     }
   });
@@ -170,6 +170,7 @@ export class Engine {
       free(sc);
       yield;
     }
+    if (w.bake) { w.bake(this.r); yield; }
     for (const s of w.screens) if (this.opened.has(s.slug)) s.reveal();
     const lights: THREE.DirectionalLight[] = [];
     const drawn: THREE.Mesh[] = [];

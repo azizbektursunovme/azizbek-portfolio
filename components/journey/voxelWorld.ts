@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { LiveScreen, type ScreenSource } from "./screens";
-import { makeMotes, makePortalSurface, makeSky } from "./parts";
-import { TILE, tileArray, tileCube, tileMaterial } from "./voxelTiles";
+import { makeMotes, makePortalSurface } from "./parts";
+import { Air, blockMaterial, detailTexture, Lamps, leafMaterial, toolMaterial, turn, valleySky, type Glow } from "./voxelNature";
+import { TILE, tileArray, tileCube } from "./voxelTiles";
+import { borrowAtlas, Foliage } from "./weather";
 import { buildTerrain, GLADE_Z, pathX, PORTAL_Z, WATER } from "./voxelTerrain";
 import type { Quality } from "./quality";
 import { backOut, canvas, chunked, clamp, damp, lerp, rng, sliced, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
@@ -30,16 +32,18 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
   const spread = narrow ? 4 : 6;
   const size = narrow ? 0.76 : 1;
   const scene = new THREE.Scene();
-  const fogC = new THREE.Color("#f0c79c");
-  const fog = new THREE.FogExp2(fogC, 0.0105);
+  const air = new Air();
+  const fog = new THREE.FogExp2(0xffffff, 0.0085);
+  fog.color = air.fog;
   scene.fog = fog;
   const sunDir = new THREE.Vector3(-0.62, 0.42, -0.66).normalize();
   const time = { value: 0 };
-
-  const sky = makeSky({ top: "#3c78c4", mid: "#a9c4d8", low: "#ffcf98", sunColor: "#ffb765", sun: sunDir, sunSize: 0.045 });
-  scene.add(sky);
-  scene.add(new THREE.HemisphereLight("#cfe0ff", "#a07a4e", 1.75));
-  const sun = new THREE.DirectionalLight("#ffc987", 4.6);
+  const hemi = new THREE.HemisphereLight("#ffffff", "#ffffff", 2.15);
+  hemi.color = air.hemi;
+  hemi.groundColor = air.bounce;
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight("#ffffff", 5.4);
+  sun.color = air.sun;
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(quality.shadow);
   const sc = sun.shadow.camera;
@@ -48,15 +52,29 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
   sun.shadow.normalBias = 0.06;
   scene.add(sun, sun.target);
   // Soft bounce from the visitor's side, so faces in shade keep their texture.
-  const fill = new THREE.DirectionalLight("#ffd9c0", 0.95);
+  const fill = new THREE.DirectionalLight("#d5e6f5", 0.8);
   fill.position.set(0.4, 0.5, 1);
   scene.add(fill);
 
   const tiles = tileArray(ores);
-  const solidMat = tileMaterial(tiles, { time });
-  const leafMat = tileMaterial(tiles, { cutout: true, time });
+  yield;
+  const grain = yield* detailTexture(quality.tier === "low" ? 256 : 512);
+  const { atlas, release } = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1);
+  const skins = { tiles, detail: grain, atlas };
+  const solidMat = blockMaterial(skins);
+  const leafMat = blockMaterial(skins, true);
+  const sky = valleySky(air, sunDir, quality.tier === "low" ? 1024 : quality.tier === "mid" ? 2048 : 4096, time, grain);
+  scene.add(sky.dome);
   yield;
   const terrain = yield* buildTerrain(detail, spread);
+  const gx = Math.round(pathX(GLADE_Z)) + 0.5;
+  const px0 = Math.round(pathX(PORTAL_Z)) + 0.5;
+  const glow = (color: string, intensity: number, reach: number, position: THREE.Vector3): Glow => ({ color: new THREE.Color(color), intensity, reach, position });
+  const lanterns = terrain.lanterns.map((p) => glow("#ffb050", 16, 11, p));
+  const oreGlow = [[-spread, 0.5], [0, -3.5], [spread, 0.5]].map(([x, z], k) => glow(ores[k], 26, 12, new THREE.Vector3(gx + x, 12.6, GLADE_Z + z + 1.8)));
+  const gateGlow = glow("#4fe0cf", 90, 22, new THREE.Vector3(px0, 15, PORTAL_Z + 3));
+  const lamps = new Lamps([...lanterns, ...oreGlow, gateGlow], quality.tier === "high" ? 5 : quality.tier === "mid" ? 4 : 3);
+  scene.add(...lamps.lights);
   const ground = new THREE.Mesh(terrain.solid, solidMat);
   ground.castShadow = ground.receiveShadow = true;
   const leaves = new THREE.Mesh(terrain.leaves, leafMat);
@@ -66,90 +84,58 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
 
   yield;
   // ---- stream ----
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(96, 34).rotateX(-Math.PI / 2),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      uniforms: { uTime: time, uFogC: { value: fogC }, uFogD: { value: fog.density }, uSun: { value: sunDir }, uSky: { value: new THREE.Color("#9cc3dd") }, uLow: { value: new THREE.Color("#ffd3a0") } },
-      vertexShader: `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: /* glsl */ `
-        varying vec3 vW; uniform float uTime,uFogD; uniform vec3 uFogC,uSun,uSky,uLow;
-        float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-        float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-        void main(){ vec2 p=floor(vW.xz*8.)/8.; float a=n(p*1.3+vec2(uTime*.7,uTime*.2)), b=n(p*1.3+vec2(9.-uTime*.5,uTime*.4));
-          vec3 N=normalize(vec3((a-.5)*.55,1.,(b-.5)*.55)); vec3 V=normalize(cameraPosition-vW); float fr=.12+.88*pow(1.-max(dot(N,V),0.),4.);
-          vec3 R=reflect(-V,N); vec3 s=mix(uLow,uSky,smoothstep(0.,.5,R.y)); float sp=pow(max(dot(R,uSun),0.),140.);
-          vec3 c=mix(vec3(.05,.24,.27),s,fr)+vec3(1.,.8,.5)*sp*5.+step(.8,a*b*2.2)*.12;
-          float d=length(cameraPosition-vW); c=mix(c,uFogC,1.-exp(-uFogD*uFogD*d*d)); gl_FragColor=vec4(c,.84); }`,
-    }),
-  );
-  water.position.set(0, WATER + 0.9, -27);
-  scene.add(water);
+  sky.water.position.set(0, WATER + 0.9, -27);
+  scene.add(sky.water);
 
-  // ---- grass tufts and flowers: crossed cards ----
+  /** Where the visitor walks. */
+  const xAt = (z: number) => lerp(pathX(z) + 0.5, px0, smooth(-96, -118, z)) + 3 * smooth(-54, -62, z) * smooth(-76, -68, z) + Math.sin(z * 0.11) * 0.25 * smooth(-118, -100, z);
+
+  // ---- leaves, vines and grass: painted cards growing out of the blocks ----
   {
-    const { c, g } = canvas(64, 16);
     const r = rng(3);
-    const px = (x: number, y: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
-    const greens = ["#2f8577", "#4fa287", "#a5c983"];
-    for (let k = 0; k < 9; k++) { let x = 2 + r() * 12; const hh = 6 + r() * 9; const lean = (r() - 0.5) * 0.5; for (let y = 0; y < hh; y++) { px(Math.floor(x), 15 - y, greens[Math.min(2, Math.floor((y / hh) * 3))]); x += lean; } }
-    [["#f6c945", "#e8993a"], ["#e8503f", "#b52f2a"], ["#ffffff", "#f6c945"]].forEach(([a, b], i) => {
-      const o = 16 * (i + 1) + 8;
-      for (let y = 0; y < 8; y++) px(o, 15 - y, greens[y % 2]);
-      px(o + 1, 12, greens[1]); px(o - 1, 11, greens[1]);
-      for (const [dx, dy] of [[0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, -1], [0, -2]]) px(o + dx, 7 + dy, a);
-      px(o, 7, b);
-    });
-    const tex = new THREE.CanvasTexture(c);
-    tex.magFilter = THREE.NearestFilter;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const card = new THREE.PlaneGeometry(0.95, 0.95).translate(0, 0.475, 0);
-    const cross = mergeGeometries([card.clone().rotateY(Math.PI / 4), card.clone().rotateY(-Math.PI / 4)])!;
-    cross.attributes.normal.array.fill(0);
-    for (let i = 0; i < cross.attributes.normal.count; i++) cross.attributes.normal.setY(i, 1);
-    const n = terrain.spots.length;
-    const kind = new Float32Array(n);
-    const inst = new THREE.InstancedMesh(cross, undefined, n);
-    const m4 = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    terrain.spots.forEach((p, i) => {
-      kind[i] = r() < 0.86 ? 0 : 1 + Math.floor(r() * 3);
-      const s = 0.75 + r() * 0.5;
-      inst.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 3), new THREE.Vector3(s, s, s)));
-    });
-    cross.setAttribute("kind", new THREE.InstancedBufferAttribute(kind, 1));
-    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 });
-    mat.onBeforeCompile = (s) => {
-      s.uniforms.uTime = time;
-      s.vertexShader = s.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float kind; uniform float uTime;")
-        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv=vec2((uv.x+kind)*.25,uv.y);")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.x+=uv.y*.12*sin(uTime*1.8+instanceMatrix[3].x*.6+instanceMatrix[3].z*.4);");
-    };
-    // Both sides of a blade take the light from above.
-    const prev = mat.onBeforeCompile;
-    mat.onBeforeCompile = (s, r) => { prev.call(mat, s, r); s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal=normalize(vNormal);"); };
-    inst.material = mat;
-    inst.receiveShadow = true;
-    scene.add(yield* chunked(inst, 22));
-  }
-
-  yield;
-  // ---- blocky clouds ----
-  const clouds = new THREE.Group();
-  {
-    const r = rng(21);
-    const boxes: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 15; i++) {
-      const cx = (r() - 0.5) * 260, cz = 30 - r() * 290;
-      for (let k = 0; k < 7; k++) {
-        const w = 6 + Math.floor(r() * 5) * 3, d = 6 + Math.floor(r() * 4) * 3;
-        boxes.push(new THREE.BoxGeometry(w, 3, d).translate(cx + Math.round((r() - 0.5) * 8) * 3, 62 + Math.floor(r() * 2) * 3, cz + Math.round((r() - 0.5) * 5) * 3));
+    const leaves = new Foliage(), grass = new Foliage();
+    const q = new THREE.Quaternion(), e = new THREE.Euler();
+    const faces = terrain.leafFaces;
+    // Every exposed face of a leaf block may carry a tuft; most near the path, few on far hills.
+    const near = lerp(0.3, 0.85, detail);
+    for (let i = 0; i < faces.length; i += 6) {
+      if (i % 18000 === 0) yield;
+      const x = faces[i], y = faces[i + 1], z = faces[i + 2];
+      const off = Math.abs(x - pathX(z));
+      // Nothing may grow into the visitor's face.
+      if (y < 14.5 && Math.abs(x - xAt(z)) < 3.4) continue;
+      if (off > 34 || r() > near * (1 - smooth(9, 32, off) * 0.86)) continue;
+      const nx = faces[i + 3], ny = faces[i + 4];
+      const kind = faces[i + 5] === 9 ? 1 : 0;
+      const s = (1.05 + r() * 0.75) * lerp(1.22, 1, detail);
+      const p = new THREE.Vector3(x + nx * 0.1 + (r() - 0.5) * 0.7, y + ny * 0.1 + (r() - 0.5) * 0.7, z + (r() - 0.5) * 0.7);
+      if (ny < 0 && r() < 0.42) {
+        // Vines hang from the underside of the crowns.
+        q.setFromEuler(e.set(0, r() * 6.28, (r() - 0.5) * 0.2));
+        const len = 0.9 + r() * 1.5;
+        leaves.add(p.add(new THREE.Vector3(0, -len * 0.5, 0)), q.clone(), 0.75, len, 0, 0.15 + r() * 0.6 + 2 * kind, terrain.sunlit(p, sunDir));
+      } else {
+        q.setFromEuler(e.set((r() - 0.5) * 1.3, r() * 6.28, (r() - 0.5) * 1.3));
+        leaves.add(p, q.clone(), s, s, 1, Math.min(0.98, 0.14 + r() * 0.6 + (ny > 0 ? 0.24 : 0)) + 2 * kind, terrain.sunlit(p, sunDir));
       }
     }
-    const m = new THREE.Mesh(mergeGeometries(boxes)!, new THREE.MeshLambertMaterial({ color: "#fff4ea", emissive: "#d9a98a", emissiveIntensity: 0.42, transparent: true, opacity: 0.93, fog: false }));
-    clouds.add(m);
-    scene.add(clouds);
+    const tufts = quality.tier === "high" ? 3 : 2;
+    let n = 0;
+    for (const c of terrain.spots) {
+      if (++n % 700 === 0) yield;
+      for (let k = 0; k < tufts; k++) {
+        const pick = r(), h = (0.42 + r() * 0.5) * (tufts === 2 ? 1.2 : 1.05);
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
+        const p = new THREE.Vector3(c.x + (r() - 0.5) * 1.5, c.y + h * 0.4, c.z + (r() - 0.5) * 1.5);
+        grass.add(p, q.clone(), h * (tufts === 3 ? 1.6 : 1.75), h, pick < 0.09 ? 5 : pick < 0.2 ? 4 : pick < 0.27 ? 3 : 2, Math.min(0.98, 0.2 + r() * 0.7) + 4, terrain.sunlit(p, sunDir));
+      }
+    }
+    yield;
+    const mat = leafMaterial(atlas, time, air, sunDir, lamps);
+    const crowns = leaves.build(mat), meadow = grass.build(mat);
+    meadow.castShadow = crowns.receiveShadow = meadow.receiveShadow = false;
+    yield;
+    scene.add(yield* chunked(crowns, 22), yield* chunked(meadow, 22));
   }
 
   yield;
@@ -191,15 +177,10 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     scene.add(g);
   }
 
-  const petals = makeMotes({ count: Math.round(420 * detail), box: new THREE.Vector3(36, 16, 36), size: 0.085, color: "#ffc4da", color2: "#ff9dbf", fall: new THREE.Vector3(0.5, -0.75, 0.2), sway: 0.6 });
-  const pollen = makeMotes({ count: Math.round(260 * detail), box: new THREE.Vector3(24, 10, 24), size: 0.05, color: "#ffe2a8", fall: new THREE.Vector3(0.1, 0.06, 0), sway: 0.9, soft: true, additive: true, opacity: 0.8 });
+  const petals = makeMotes({ count: Math.round(420 * detail), box: new THREE.Vector3(36, 16, 36), size: 0.085, color: "#eaf5ff", color2: "#a9d2f5", fall: new THREE.Vector3(0.5, -0.75, 0.2), sway: 0.6 });
+  const pollen = makeMotes({ count: Math.round(260 * detail), box: new THREE.Vector3(24, 10, 24), size: 0.05, color: "#fff0c2", color2: "#b8f0e6", fall: new THREE.Vector3(0.1, 0.06, 0), sway: 0.9, soft: true, additive: true, opacity: 0.8 });
   scene.add(petals, pollen);
 
-  const lamps = terrain.lanterns.slice(0, 3).map(() => {
-    const l = new THREE.PointLight("#ffb050", 16, 11, 2);
-    scene.add(l);
-    return l;
-  });
 
   // ---- the three project blocks ----
   const cracks = [1, 2].map((stage) => {
@@ -215,7 +196,6 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     t.magFilter = THREE.NearestFilter;
     return t;
   });
-  const gx = Math.round(pathX(GLADE_Z)) + 0.5;
   const spots = [
     { p: new THREE.Vector3(gx - spread, 11, GLADE_Z + 0.5), ry: 0.42, w: [0.27, 0.7] as [number, number] },
     { p: new THREE.Vector3(gx, 11, GLADE_Z - 3.5), ry: 0, w: [0.27, 0.72] as [number, number] },
@@ -239,7 +219,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     private cube: THREE.Mesh;
     private crack: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
     private edge: THREE.LineSegments;
-    private light: THREE.PointLight;
+    private light: Glow;
     private bits: THREE.InstancedMesh;
     private vel: THREE.Vector3[] = [];
     private pos: THREE.Vector3[] = [];
@@ -259,14 +239,12 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       this.edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.16, 2.16, 2.16)), new THREE.LineBasicMaterial({ color: "#fff6e6", transparent: true, opacity: 0 }));
       this.target.add(this.cube, this.crack, this.edge);
       this.target.position.copy(this.spot.p);
-      this.light = new THREE.PointLight(ores[i], 26, 12, 1.8);
-      this.light.position.copy(this.spot.p).add(new THREE.Vector3(0, 1.6, 1.8));
+      this.light = oreGlow[i];
       this.bits = new THREE.InstancedMesh(tileCube(0.3, layer, 0.9), solidMat, DEBRIS);
       this.bits.visible = false;
       this.bits.frustumCulled = false;
       this.screen = new LiveScreen(src[i], 4.7, fog, { gain: 1.08, phase: i * 0.9 });
       this.screen.mesh.position.z = 0.17;
-      const wood = tileMaterial(tiles);
       const h = 4.7 / src[i].aspect;
       // Frame of small plank cubes, with gold corners.
       const parts: THREE.BufferGeometry[] = [];
@@ -275,7 +253,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       for (let x = 0; x < nx; x++) for (const y of [0, ny - 1]) parts.push(tileCube(u, x < 2 || x > nx - 3 ? TILE.lantern : TILE.planks, x < 2 || x > nx - 3 ? 0.6 : 0).translate((x - (nx - 1) / 2) * u, (y - (ny - 1) / 2) * u, 0));
       for (let y = 1; y < ny - 1; y++) for (const x of [0, nx - 1]) parts.push(tileCube(u, y < 2 || y > ny - 3 ? TILE.lantern : TILE.planks, y < 2 || y > ny - 3 ? 0.6 : 0).translate((x - (nx - 1) / 2) * u, (y - (ny - 1) / 2) * u, 0));
       const back = new THREE.Mesh(new THREE.BoxGeometry(4.75, h + 0.05, 0.16), new THREE.MeshStandardMaterial({ color: "#1a1512", roughness: 0.6 }));
-      const fr = new THREE.Mesh(mergeGeometries(parts)!, wood);
+      const fr = new THREE.Mesh(mergeGeometries(parts)!, solidMat);
       fr.castShadow = back.castShadow = true;
       this.frame.add(back, fr, this.screen.mesh);
       this.frame.position.copy(this.spot.p).add(new THREE.Vector3(0, 2.1, 0));
@@ -283,7 +261,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       this.frame.visible = false;
       this.frame.traverse((o) => (o.userData.slug = this.slug));
       this.target.traverse((o) => (o.userData.slug = this.slug));
-      scene.add(this.target, this.light, this.bits, this.frame);
+      scene.add(this.target, this.bits, this.frame);
     }
     hit() {
       if (this.found) return false;
@@ -341,7 +319,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
         this.frame.scale.setScalar(Math.max(0.001, k) * (1 + this.hover * 0.025) * size);
         this.frame.position.y = this.spot.p.y + 2.35 + (1 - k) * -1.2 + Math.sin(tm * 1.1 + this.spot.p.x) * 0.07;
         this.frame.rotation.y = this.spot.ry + (1 - k) * 2.4 + Math.sin(tm * 0.6 + this.spot.p.x) * 0.03;
-        this.light.intensity = 14 + 170 * Math.exp(-this.since * 4);
+        this.light.intensity = 14 + 70 * Math.exp(-this.since * 4);
       }
       if (this.bits.visible) {
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -378,13 +356,13 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       b.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: 24 }, () => [c.r, c.g, c.b]).flat(), 3));
       px.push(b);
     }));
-    const pick = new THREE.Mesh(mergeGeometries(px)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+    const pick = new THREE.Mesh(mergeGeometries(px)!, toolMaterial(grain, { vertexColors: true }));
     pick.scale.setScalar(0.021);
     pick.position.set(-0.05, 0.13, -0.05);
     pick.rotation.set(-0.25, -0.75, 0.16);
-    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.42), new THREE.MeshStandardMaterial({ color: "#26323b", roughness: 0.95 }));
+    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.42), toolMaterial(grain, { color: "#2f4a63", weave: true }));
     sleeve.position.set(0.05, -0.12, 0.26);
-    const fist = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.115, 0.13), new THREE.MeshStandardMaterial({ color: "#c98f66", roughness: 0.9 }));
+    const fist = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.115, 0.13), toolMaterial(grain, { color: "#6d4630", weave: true }));
     fist.position.set(0.05, -0.12, -0.01);
     hand.add(pick, sleeve, fist);
     scene.add(hand);
@@ -392,7 +370,6 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
 
   yield;
   // ---- portal ----
-  const px0 = Math.round(pathX(PORTAL_Z)) + 0.5;
   const origin = new THREE.Vector3(px0, 12, PORTAL_Z);
   const surface = makePortalSurface(6.3, 6.3, 0);
   surface.position.copy(origin).add(new THREE.Vector3(0, 3, -0.08));
@@ -410,15 +387,11 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     m.castShadow = true;
     scene.add(m);
   }
-  const portalLight = new THREE.PointLight("#4fe0cf", 90, 22, 1.7);
-  portalLight.position.copy(origin).add(new THREE.Vector3(0, 3, 3));
-  scene.add(portalLight);
   // The veil starts to open at 0.8; before that the next world would be drawn for nobody.
   const portal: PortalInfo = { origin, surface, from: 0.79 };
 
   // ---- walk ----
   const zAt = (t: number) => (t < 0.3 ? lerp(12, -47, t / 0.3) : t < 0.66 ? lerp(-47, -53.5, smooth(0.3, 0.66, t)) : lerp(-53.5, PORTAL_Z, Math.pow((t - 0.66) / 0.34, 1.35)));
-  const xAt = (z: number) => lerp(pathX(z) + 0.5, px0, smooth(-96, -118, z)) + 3 * smooth(-54, -62, z) * smooth(-76, -68, z) + Math.sin(z * 0.11) * 0.25 * smooth(-118, -100, z);
   const pose = (t: number, out: Pose) => {
     const z = zAt(t);
     const y = BASE + EYE + 3 * smooth(PORTAL_Z + 8.5, PORTAL_Z + 2, z);
@@ -426,6 +399,10 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     const end = smooth(-104, -119, z);
     const la = z - 9;
     out.look.set(lerp(xAt(la), out.pos.x, end), lerp(lerp(BASE + 2.1, 12.2, smooth(-36, -50, z) * smooth(-72, -58, z)), y, end) + 2.2 * smooth(-92, -108, z) * (1 - end), la);
+    // On the bridge, a glance down at the stream.
+    const over = smooth(-13, -22, z) * smooth(-35, -28, z);
+    out.look.x -= 6.5 * over;
+    out.look.y -= 3.4 * over;
   };
 
   const world: World & { portal: PortalInfo } = {
@@ -434,12 +411,15 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     portal,
     screens: blocks,
     sun: sunDir,
-    grade: { lift: new THREE.Color(0.012, 0.01, 0.022), gain: new THREE.Color(1.05, 1.0, 0.95), saturation: 1.12, contrast: 1.16, exposure: 0.9, vignette: 0.34, grain: 0.012, bloom: 0.42, rays: 0.5, crt: 0, ao: 0.35 },
+    bake: sky.bake,
+    grade: { lift: new THREE.Color(0.006, 0.012, 0.022), gain: air.gain, saturation: 1.1, contrast: 1.12, exposure: 1.06, vignette: 0.32, grain: 0.012, bloom: 0.26, rays: 0.6, crt: 0, ao: 0.55 },
     update(f) {
       time.value = f.time;
       const c = f.camera.position;
-      sky.position.copy(c);
-      clouds.position.x = ((f.time * 0.7) % 260) - 60;
+      sky.dome.position.copy(c);
+      sky.drift.value = (f.time * 0.0004) % 1;
+      // Blue at the start, green by the time the gate is in sight.
+      air.at(turn(c.z - 14));
       (petals.material as THREE.ShaderMaterial).uniforms.uTime.value = f.time;
       (pollen.material as THREE.ShaderMaterial).uniforms.uTime.value = f.time;
       (petals.material as THREE.ShaderMaterial).uniforms.uCam.value.copy(c);
@@ -452,8 +432,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
         sun.target.updateMatrixWorld();
         sun.shadow.needsUpdate = true;
       }
-      const near = [...terrain.lanterns].sort((a, b) => a.distanceToSquared(c) - b.distanceToSquared(c));
-      lamps.forEach((l, i) => { l.position.copy(near[i]); l.intensity = 15 + Math.sin(f.time * 9 + i * 4) * 1.4; });
+      lanterns.forEach((l, i) => (l.intensity = 15 + Math.sin(f.time * 9 + i * 4) * 1.4));
       for (const s of critters) { s.head.rotation.y = 0.7 * Math.sin(f.time * 0.5 + s.seed); s.tail.rotation.y = 0.45 * Math.sin(f.time * 2.1 + s.seed); }
       blocks.forEach((b) => b.update(f, f.t > 0.1 && f.t < 0.86));
       swing.v = damp(swing.v, 0, 7.5, f.dt);
@@ -470,11 +449,15 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       const u = surface.material.uniforms;
       u.uTime.value = f.time;
       u.uOpen.value = smooth(0.8, 0.965, f.t) * 1.02;
-      portalLight.intensity = 80 + Math.sin(f.time * 3) * 18;
+      gateGlow.intensity = 80 + Math.sin(f.time * 3) * 18;
+      lamps.update(c);
     },
     dispose() {
       blocks.forEach((b) => b.dispose());
       tiles.dispose();
+      grain.dispose();
+      release();
+      sky.dispose();
     },
   };
   return Object.assign(world, { shake: () => shake, setHover: (slug: string | null) => blocks.forEach((b) => (b.hovered = b.slug === slug)) });
