@@ -3,7 +3,6 @@ import { Post } from "./post";
 import { Governor } from "./governor";
 import type { Quality } from "./quality";
 import { nextTexture, screenOptions } from "./screens";
-import { surface } from "./weather";
 import { clamp, damp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 import type { PortalInfo } from "./voxelWorld";
 
@@ -123,7 +122,6 @@ export class Engine {
    * still: less motion wanted, so no head-bob, shake or flash. opened: projects found earlier.
    */
   constructor(readonly el: HTMLCanvasElement, private stops: Stop[], private ev: EngineEvents, readonly q: Quality, private o: { insist?: boolean; still?: boolean; opened?: string[]; key?: string } = {}) {
-    surface.octaves = q.octaves;
     o.opened?.forEach((s) => this.opened.add(s));
     this.slots = stops.map(() => ({ ready: false }));
     this.r = new THREE.WebGLRenderer({ canvas: el, antialias: false, powerPreference: "high-performance", stencil: false });
@@ -170,7 +168,7 @@ export class Engine {
       free(sc);
       yield;
     }
-    if (w.bake) { w.bake(this.r); yield; }
+    for (const step of w.bake ?? []) { step(this.r); yield; }
     for (const s of w.screens) if (this.opened.has(s.slug)) s.reveal();
     const lights: THREE.DirectionalLight[] = [];
     const drawn: THREE.Mesh[] = [];

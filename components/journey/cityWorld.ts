@@ -1,8 +1,11 @@
 import * as THREE from "three";
 import { LiveScreen, type ScreenSource } from "./screens";
-import { makeMotes, makePortalSurface, makeSky } from "./parts";
-import { bay, box, CELL_H, CELL_W, dome, merge, tram, tree } from "./cityParts";
-import { borrowAtlas, Foliage, foliageMaterial, weathered } from "./weather";
+import { landmarks } from "./cityLandmarks";
+import { cityLook, DAY, mountains } from "./cityNature";
+import { cloudSky, Lamps, leafMaterial, type Glow } from "./nature";
+import { makeMotes, makePortalSurface } from "./parts";
+import { bay, box, CELL_H, CELL_W, dome, merge, openRoom, shelter, tram, tree } from "./cityParts";
+import { borrowAtlas, Foliage, prepareSurfaces, weathered } from "./weather";
 import { canvas, chunked, clamp, damp, fbm, lerp, noise2, rng, sliced, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
 import type { Quality } from "./quality";
 import { Mirror } from "./mirror";
@@ -19,37 +22,41 @@ const pathGLSL = "(-.9*smoothstep(-14.,-26.,P.z)*(1.-smoothstep(-34.,-44.,P.z))-
 const END = -118;
 const Y = new THREE.Vector3(0, 1, 0);
 
-interface Block { side: -1 | 1; z: number; cols: number; floors: number; style: number; ruin?: [number, number, number]; tint: string }
+interface Block { side: -1 | 1; z: number; cols: number; floors: number; style: number; ruin?: [number, number, number]; tint: string; /** Its near end has fallen away and shows the flats. */ torn?: boolean }
 const BLOCKS: Block[] = [
   { side: -1, z: 14, cols: 10, floors: 9, style: 0, tint: "#b7a88f" },
-  { side: -1, z: -28, cols: 8, floors: 6, style: 1, ruin: [0, 6, 4.4], tint: "#a9a294" },
-  { side: -1, z: -63, cols: 9, floors: 11, style: 2, tint: "#b9a183" },
-  { side: -1, z: -99, cols: 9, floors: 7, style: 0, ruin: [0, 7, 3.4], tint: "#a8a08f" },
+  { side: -1, z: -28, cols: 8, floors: 6, style: 1, ruin: [0, 6, 3.6], tint: "#a9a294", torn: true },
+  { side: -1, z: -63, cols: 9, floors: 11, style: 2, ruin: [0, 11, 3.2], tint: "#b9a183", torn: true },
+  { side: -1, z: -99, cols: 9, floors: 7, style: 0, ruin: [0, 7, 3.4], tint: "#a8a08f", torn: true },
   { side: 1, z: 16, cols: 9, floors: 7, style: 2, tint: "#ab9f8c" },
-  { side: 1, z: -21, cols: 8, floors: 10, style: 0, ruin: [0, 10, 5.2], tint: "#b5a78e" },
+  { side: 1, z: -21, cols: 8, floors: 10, style: 0, ruin: [0, 10, 5.2], tint: "#b5a78e", torn: true },
   { side: 1, z: -55, cols: 7, floors: 5, style: 1, tint: "#a39d92" },
   { side: 1, z: -86, cols: 12, floors: 10, style: 2, tint: "#b3a48b" },
 ];
 const FACE = 13;
+/** Street trees: x, z, height, shape. */
+const TREES: [number, number, number, number][] = [[-8.4, -9, 10.5, 3], [8.8, -17, 12.5, 11], [9.2, -36, 9, 5], [-9.6, -45, 11, 8], [-5.6, -58, 7, 21], [8.2, -84, 12, 14], [-9, -94, 12, 17], [6.8, -104, 9, 23]];
 
 type City = World & { portal?: PortalInfo; shake: () => number; setHover: (s: string | null) => void };
 
 export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource], name: string, quality: Quality, withPortal: boolean): Building<City> {
   const { detail } = quality;
   const scene = new THREE.Scene();
-  const fogC = new THREE.Color("#b4c8d6");
-  const fog = new THREE.FogExp2(fogC, 0.0062);
+  const fog = new THREE.FogExp2(0xffffff, 0.0031);
+  fog.color = DAY.fog;
   scene.fog = fog;
-  const sunDir = new THREE.Vector3(-0.2, 0.72, 0.5).normalize();
+  // The valley's sun, a little higher: it comes over the left-hand roofs from ahead.
+  const sunDir = new THREE.Vector3(-0.5, 0.74, -0.45).normalize();
   const time = { value: 0 };
-  const skyOpts = { top: "#2f6cb0", mid: "#78aede", low: "#c9dce8", sunColor: "#fff1d6", sun: sunDir, sunSize: 0.02, clouds: 0.5, day: true };
-  const sky = makeSky(skyOpts);
-  scene.add(sky);
+  const range = mountains(quality.tier === "low" ? 1536 : quality.tier === "mid" ? 2560 : 4096);
+  const sky = cloudSky(DAY, sunDir, quality.tier === "low" ? 1024 : quality.tier === "mid" ? 2048 : 4096, { heap: 0.485, horizon: range.horizon });
+  scene.add(sky.dome);
+  const skin = prepareSurfaces(quality.tier === "low" ? 512 : 1024, quality.tier === "high" ? 4 : 1, { up: new THREE.Color(0.46, 0.58, 0.72), side: new THREE.Color(0.46, 0.51, 0.53) });
   scene.add(new THREE.HemisphereLight("#dcebf8", "#8b8c66", 1.7));
   const bounce = new THREE.DirectionalLight("#e2ecf3", 0.55);
   bounce.position.set(-0.3, 0.7, 1);
   scene.add(bounce);
-  const sun = new THREE.DirectionalLight("#fff0d6", 5);
+  const sun = new THREE.DirectionalLight(DAY.sun, 5.4);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(quality.shadow);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 46, bottom: -40, near: 1, far: 210 });
@@ -62,15 +69,15 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v1 = new THREE.Vector3(1, 1, 1), vp = new THREE.Vector3();
 
   // ---------- ground ----------
-  // Phones skip the mirrored pass; their puddles show plain sky.
+  // Phones skip the mirrored pass; their puddles look the sky and the mountains up instead.
   const light = !quality.mirror;
   const mirror = new Mirror(quality.mirror || 1);
   const POOLS = [[0.9, -9.5, 2.1, 1.5], [-1.9, -33, 1.7, 2.3], [1.1, -46, 2.3, 1.5], [-2.4, -67, 1.7, 2.8], [-0.6, -101, 2.4, 1.9]];
   const asphalt = weathered({
     color: "#7d7a72", color2: "#64625c", rough: 0.95, bump: 2.2, moss: 0.28,
-    uniforms: { uT: time, uSkyOnly: { value: light ? 1 : 0 }, uMirror: { value: mirror.target.texture }, uMirrorM: { value: mirror.matrix } },
+    uniforms: { uT: time, uMirror: { value: light ? range.horizon.texture : mirror.target.texture }, uMirrorM: { value: mirror.matrix } },
     extra: /* glsl */ `
-      float cr=crack(U*.42+wf(U*.8)*.7), c2=crack(U*1.5+4.); float ck=max(1.-smoothstep(.015,.06,cr),(1.-smoothstep(.012,.05,c2))*smoothstep(.48,.66,big));
+      float cr=crack(U*.42+wf(U*.8)*.7), c2=crack(U*1.5+4.); float ck=max(1.-smoothstep(.01,.1,cr),(1.-smoothstep(.005,.1,c2))*smoothstep(.48,.66,big)*.8);
       float nr=1.-smoothstep(3.,14.,length(P-cameraPosition)); float chips=smoothstep(.5,.85,wn(U*42.))*nr; col*=.9+.22*chips; hgt+=chips*.16;
       float paint=(1.-smoothstep(.07,.1,abs(P.x+.1)))*step(.45,fract(P.z*.16)); col=mix(col,vec3(.72,.7,.64),paint*smoothstep(.45,.6,fine)*.7);
       float path=abs(P.x-${pathGLSL}); float edge=wf(U*.55+2.)*2.6+wf(U*2.1)*.9; float soil=smoothstep(.0,.55,path-1.55-edge*.62+1.05); soil=max(soil,ck*smoothstep(.38,.6,wf(U*.6+60.)));
@@ -79,15 +86,19 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       float pd=-1.; ${POOLS.map(([x, z, a, b]) => `pd=max(pd,1.-length((P.xz-vec2(${x.toFixed(2)},${z.toFixed(2)}))/vec2(${a.toFixed(2)},${b.toFixed(2)})));`).join("")}
       float shore=pd+(wf(U*1.4+3.)-.5)*.75; float wet=smoothstep(-.12,.16,shore); pd=smoothstep(.13,.19,shore);
       col*=1.-.5*wet; rg-=.35*wet;
-      if(pd>0.){ vec3 V=normalize(cameraPosition-P); float fr=.05+.95*pow(1.-clamp(V.y,0.,1.),4.); vec4 mp=uMirrorM*vec4(P,1.); vec2 rip=(vec2(wn(U*5.+uT*.6),wn(U*5.+9.-uT*.5))-.5)*.006;
-        vec3 rf=mix(texture2D(uMirror,mp.xy/mp.w+rip).rgb,vec3(.42,.55,.68),uSkyOnly); col=mix(col,vec3(.035,.04,.032),pd*.9); hgt=mix(hgt,.4,pd); rg+=pd*.3; gE=rf*pd*(fr*.75+.12); }`,
+      if(pd>0.){ vec3 V=normalize(cameraPosition-P); float fr=.05+.95*pow(1.-clamp(V.y,0.,1.),4.); vec2 rip=(vec2(wn(U*5.+uT*.6),wn(U*5.+9.-uT*.5))-.5)*.006;
+        ${light
+          ? "vec3 d_=vec3(-V.x+rip.x*6.,V.y,-V.z+rip.y*6.); vec2 q_=vec2(atan(d_.x,-d_.z)/2.9+.5,(d_.y+.02)/.46); vec3 rf=mix(vec3(.7,.8,.86),vec3(.16,.36,.66),smoothstep(0.,.55,d_.y)); if(q_.y<1.){ vec4 l_=texture2D(uMirror,q_); rf=mix(rf,l_.rgb*l_.rgb*1.5,l_.a); }"
+          : "vec4 mp=uMirrorM*vec4(P,1.); vec3 rf=texture2D(uMirror,mp.xy/mp.w+rip).rgb;"}
+        col=mix(col,vec3(.035,.04,.032),pd*.9); hgt=mix(hgt,.4,pd); rg+=pd*.3; gE=rf*pd*(fr*.75+.12); }`,
   });
   // Verges rise into soft mounds away from the trodden line.
   const groundY = (x: number, z: number) => {
     const d = Math.abs(x - xAt(z));
     return smooth(2.2, 6.5, d) * (0.1 + fbm(x * 0.22 + 5, z * 0.2, 3) * 0.62) * (1 - smooth(11.6, 12.8, Math.abs(x)) * 0.8) * (1 - smooth(END + 7, END + 2, z));
   };
-  const land = new THREE.PlaneGeometry(90, 200, ...(quality.tier === "high" ? [150, 330] : [120, 220])).rotateX(-Math.PI / 2).translate(0, 0, -76);
+  // Fine mesh only between the houses; beyond them a flat field will do.
+  const land = new THREE.PlaneGeometry(27.6, 200, ...(quality.tier === "high" ? [46, 330] : [36, 220])).rotateX(-Math.PI / 2).translate(0, 0, -76);
   yield;
   for (let i = 0; i < land.attributes.position.count; i++) {
     if (i % 6000 === 5999) yield;
@@ -99,6 +110,9 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const lane = new THREE.Mesh(land, asphalt);
   lane.receiveShadow = true;
   const road = yield* sliced(lane, 40);
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -0.04, -170), asphalt);
+  field.receiveShadow = true;
+  road.add(field);
   scene.add(road);
   const paving = weathered({
     color: "#a59b88", color2: "#8a8475", rough: 0.92, bump: 1.4, moss: 0.72,
@@ -113,8 +127,10 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
 
   // ---------- panel blocks ----------
   const concrete = weathered({ color: "#b9b0a0", color2: "#8f887b", rough: 0.93, bump: 1.6, moss: 0.4, streak: 1, extra: `col*=mix(vec3(.9,.95,1.02),vec3(1.08,1.,.9),vId); float ck=1.-smoothstep(.008,.03,crack(U*.45+vId*9.)); col*=1.-.55*ck*smoothstep(.52,.62,big);
-      float peel=smoothstep(.57,.6,wf(U*.5+vId*17.)*.72+fine*.3); if(peel>0.&&A.y<.6){ vec2 bq=U/vec2(.25,.078); bq.x+=.5*mod(floor(bq.y),2.); vec2 bf=abs(fract(bq)-.5); float mo_=max(smoothstep(.44,.48,bf.x),smoothstep(.36,.46,bf.y)); vec3 br=mix(vec3(.36,.17,.11),vec3(.5,.27,.17),wh(floor(bq))); br=mix(br,vec3(.42,.38,.32),mo_); col=mix(col,br*(.75+.5*grit),peel); hgt=mix(hgt,-.9-mo_*.8+wh(floor(bq))*.3,peel); }` });
+      float peel=smoothstep(.57,.6,wf(U*.5+3.)*.72+fine*.3); if(peel>0.&&A.y<.6){ vec2 bq=U/vec2(.25,.078); bq.x+=.5*mod(floor(bq.y),2.); vec2 bf=abs(fract(bq)-.5); float mo_=max(smoothstep(.44,.48,bf.x),smoothstep(.36,.46,bf.y)); vec3 br=mix(vec3(.36,.17,.11),vec3(.5,.27,.17),wh(floor(bq))); br=mix(br,vec3(.42,.38,.32),mo_); col=mix(col,br*(.75+.5*grit),peel); hgt=mix(hgt,-.9-mo_*.8+wh(floor(bq))*.3,peel); }` });
   const pale = weathered({ color: "#d8ccb4", color2: "#b8a98c", rough: 0.9, bump: 0.9, moss: 0.3, streak: 0.8, extra: `if(vId>.62) col=mix(col,vec3(.12,.36,.38)*(.7+.6*fine),.72*smoothstep(.36,.6,fine+big*.4));` });
+  // Lattices have no backs, so their shadow comes from the front.
+  pale.shadowSide = THREE.FrontSide;
   const pane = weathered({
     color: "#1b2226", color2: "#0d1012", rough: 0.12, bump: 0.12, env: 1.3,
     extra: `float br=step(.52,wn(floor(U*.62)+vId*31.)); float sh=crack(U*1.3+vId*13.); float hole=br*smoothstep(.1,.12,sh)*step(.42,wn(U*.9+vId*7.)); col=mix(col,vec3(.012,.012,.01),hole); rg+=hole*.9; float dirt=smoothstep(.3,.8,fine); col+=vec3(.07,.065,.045)*dirt; rg+=dirt*.35;`,
@@ -124,6 +140,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const mats: Record<(typeof kinds)[number], THREE.Matrix4[]> = { window: [], balcony: [], screen: [] };
   const rooms: THREE.Matrix4[] = [];
   const roofs: THREE.Matrix4[] = [];
+  const flats: Record<1 | -1, THREE.Matrix4[]> = { 1: [], [-1]: [] };
   const DEPTH = 11;
   const placed: { b: Block; q: THREE.Quaternion; has: (c: number, f: number) => boolean }[] = [];
   for (const b of BLOCKS) {
@@ -142,14 +159,14 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         const col = (c + b.style) % 4;
         const kind = f === 0 ? "window" : b.style === 1 ? (c % 2 ? "balcony" : "window") : col === 0 ? "screen" : col === 2 ? "balcony" : b.style === 2 && f % 3 === 2 ? "screen" : "window";
         mats[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(b.side * FACE, y, z), rot, v1));
-        rooms.push(new THREE.Matrix4().compose(new THREE.Vector3(b.side * (FACE + 1.45 + DEPTH / 2), y, z), rot, v1));
+        (b.torn && !has(c - 1, f) ? flats[b.side] : rooms).push(new THREE.Matrix4().compose(new THREE.Vector3(b.side * (FACE + 1.45 + DEPTH / 2), y, z), rot, v1));
         if (!has(c, f + 1)) roofs.push(new THREE.Matrix4().compose(new THREE.Vector3(b.side * (FACE + 5.4), y + CELL_H / 2, z), rot, new THREE.Vector3(1, b.floors - 1 === f ? 1 : 0.5, 1)));
       }
   }
   // Phones pay more for a draw call than for a few hidden triangles.
   const span = quality.tier === "low" ? 75 : 40;
   /** One instanced mesh per stretch of the avenue, so what is behind the visitor costs nothing. */
-  function* inst(g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], cast = true) {
+  function* inst(g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], cast = true, far?: THREE.BufferGeometry | null) {
     const mesh = new THREE.InstancedMesh(g, m, list.length);
     list.forEach((x, i) => mesh.setMatrixAt(i, x));
     mesh.castShadow = cast;
@@ -157,26 +174,64 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     // Small parts stay out of the puddle mirror (layer 0 only).
     if (!cast) mesh.layers.set(1);
     yield;
-    scene.add(yield* chunked(mesh, span));
+    scene.add(yield* chunked(mesh, span, far ? { geometry: far, from: 52 } : undefined));
   }
   yield;
   for (const k of kinds) {
-    const g = bay(k);
+    const g = bay(k), far = bay(k, true);
     yield* inst(g.wall, concrete, mats[k]);
     yield* inst(g.glass, pane, mats[k], false);
     yield* inst(g.frame, joinery, mats[k], false);
-    if (g.screen) yield* inst(g.screen, pale, mats[k]);
+    if (g.screen) yield* inst(g.screen, pale, mats[k], true, far.screen);
   }
   yield* inst(new THREE.BoxGeometry(CELL_W, CELL_H, DEPTH), concrete, rooms);
   yield* inst(box(CELL_W + 0.1, 0.62, DEPTH + 1.8, 0, 0.25, 0), concrete, roofs);
+  const paper = weathered({
+    color: "#ffffff", color2: "#e4ddcc", rough: 0.95, bump: 0.5, streak: 0.7, side: THREE.DoubleSide,
+    extra: `vec3 pa=vId<.2?vec3(.1,.33,.35):vId<.4?vec3(.6,.4,.15):vId<.6?vec3(.47,.2,.17):vId<.8?vec3(.27,.36,.2):vec3(.5,.44,.34); vec2 w_=abs(fract(U*vec2(2.2,1.6)+vec2(.5*mod(floor(U.y*1.6),2.),0.))-.5); float pat=1.-smoothstep(.02,.05,abs(w_.x+w_.y-.3)); col*=mix(pa,pa*1.7+.05,pat*.55);
+      float gone=smoothstep(.55,.6,wf(U*.8+vId*9.)*.7+fine*.34); col=mix(col,vec3(.34,.31,.27)*(.7+.6*fine),gone); hgt-=gone;`,
+  });
+  const things = weathered({ color: "#ffffff", color2: "#cfc6b4", rough: 0.88, bump: 0.6, moss: 0.35, extra: "col*=vId<.3?vec3(.33,.2,.11):vId<.55?vec3(.42,.15,.12):vId<.8?vec3(.13,.29,.31):vec3(.44,.36,.24);" });
+  for (const s of [-1, 1] as const) {
+    if (!flats[s].length) continue;
+    // On either side of the avenue the visitor looks in from +z.
+    const g = openRoom(s, DEPTH);
+    yield* inst(g.shell, concrete, flats[s]);
+    yield* inst(g.paper, paper, flats[s], false);
+    yield* inst(g.things, things, flats[s], false);
+  }
+
+  /** Sunlight reaching a point, 0..1: walks toward the sun through buildings and tree crowns. */
+  const sunlit = (p: THREE.Vector3) => {
+    let open = 1;
+    for (const [tx, tz, h] of TREES) {
+      // Distance of the ray to the middle of the crown.
+      const vx = tx - p.x, vy = h * 0.74 - p.y, vz = tz - p.z, along = vx * sunDir.x + vy * sunDir.y + vz * sunDir.z;
+      if (along < h * 0.12) continue;
+      const off = Math.hypot(vx - sunDir.x * along, vy - sunDir.y * along, vz - sunDir.z * along) / (h * 0.36);
+      open *= 1 - 0.8 * smooth(1.05, 0.6, off);
+    }
+    for (let d = 0.7; d < 52 && open > 0.02; d += 1.3) {
+      const x = p.x + sunDir.x * d;
+      if (Math.abs(x) < FACE + 0.3) continue;
+      if (Math.abs(x) > FACE + 13) break;
+      const z = p.z + sunDir.z * d, f = Math.floor((p.y + sunDir.y * d - 0.2) / CELL_H);
+      for (const { b, has } of placed) if (b.side * x > 0 && has(Math.floor((b.z - z) / CELL_W), f)) return 0;
+    }
+    return open;
+  };
 
   // ---------- greenery ----------
   yield;
   const { atlas, release } = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1);
   yield;
-  const leafMat = foliageMaterial(atlas, time, sunDir, 0.035);
-  const grassMat = foliageMaterial(atlas, time, sunDir, 0.07);
+  const glows: Glow[] = [];
+  const lamps = new Lamps(glows, quality.tier === "high" ? 3 : 2);
+  scene.add(...lamps.lights);
+  const leafMat = leafMaterial(atlas, time, cityLook(sunDir, 0.035), lamps);
+  const grassMat = leafMaterial(atlas, time, cityLook(sunDir, 0.07), lamps);
   const ivy = new Foliage(), grass = new Foliage(), crowns = new Foliage();
+  const grow = (to: Foliage, p: THREE.Vector3, ...card: [THREE.Quaternion, number, number, 0 | 1 | 2 | 3 | 4 | 5, number]) => to.add(p, ...card, sunlit(p));
   const e = new THREE.Euler();
   for (const { b, q: rot, has } of placed) {
     const len = b.cols * CELL_W, high = b.floors * CELL_H;
@@ -193,7 +248,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       const z = b.z - u;
       q.copy(rot).multiply(new THREE.Quaternion().setFromEuler(e.set(rnd(-0.55, 0.1), rnd(-0.7, 0.7), rnd(-0.5, 0.5))));
       const s = rnd(1.1, 2.1);
-      ivy.add(vp.set(b.side * (FACE - out), 0.3 + h, z).clone(), q.clone(), s, s * 1.12, r() < 0.8 ? 0 : 1, clamp(rnd(0.1, 0.75) + (drape - 0.6)));
+      grow(ivy, vp.set(b.side * (FACE - out), 0.3 + h, z).clone(), q.clone(), s, s * 1.12, r() < 0.8 ? 0 : 1, clamp(rnd(0.1, 0.75) + (drape - 0.6)));
     }
   }
   // Creeper on the end wall next to the mural, and grass everywhere the road cracked.
@@ -215,7 +270,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     const h = (k === 5 ? rnd(0.4, 0.62) : k === 4 ? rnd(0.6, 1.1) : k === 3 ? rnd(0.7, 1.1) : rnd(0.28, 0.72)) * (0.55 + cover * 0.55) * (0.75 + patch * 0.55);
     q.setFromAxisAngle(Y, r() * 6.28);
     const tall = Math.abs(x) > 6.5 ? Math.max(groundY(x, z), 0.31) : groundY(x, z);
-    grass.add(new THREE.Vector3(x, tall + h * 0.39, z), q.clone(), h * (k === 3 ? 1.5 : 1.25), h, k, clamp(rnd(0.12, 0.85) + (patch - 0.5) * 0.7));
+    grow(grass, new THREE.Vector3(x, tall + h * 0.39, z), q.clone(), h * (k === 3 ? 1.5 : 1.25), h, k, clamp(rnd(0.12, 0.85) + (patch - 0.5) * 0.7));
   }
   // Shrubs swallow the kerbs and the feet of the walls.
   for (let i = 0; i < 74; i++) {
@@ -228,7 +283,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       const v = new THREE.Vector3(r() - 0.5, r() * 0.8, r() - 0.5).normalize().multiplyScalar(size * Math.pow(r(), 0.35));
       q.setFromEuler(e.set(rnd(-0.8, 0.4), r() * 6.28, rnd(-0.5, 0.5)));
       const c = size * rnd(0.42, 0.75);
-      crowns.add(new THREE.Vector3(x + v.x, groundY(x, z) + 0.12 + v.y, z + v.z), q.clone(), c, c, i % 3 ? 1 : 0, clamp(0.12 + (v.y / size) * 0.6 + rnd(-0.12, 0.2)));
+      grow(crowns, new THREE.Vector3(x + v.x, groundY(x, z) + 0.12 + v.y, z + v.z), q.clone(), c, c, i % 3 ? 1 : 0, clamp(0.12 + (v.y / size) * 0.6 + rnd(-0.12, 0.2)));
     }
   }
   const bark = weathered({ color: "#6b5a45", color2: "#4a3e30", rough: 0.95, bump: 2, moss: 0.8, extra: `float g_=wf(vec2((A.x>A.z?P.z:P.x)*9.,P.y*1.1)); col*=.55+.8*g_; hgt+=g_*1.6;` });
@@ -244,20 +299,14 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         const o = new THREE.Vector3(rnd(-1, 1), rnd(-0.7, 0.8), rnd(-1, 1)).multiplyScalar(h * 0.065);
         q.setFromEuler(e.set(rnd(-0.9, 0.9), r() * 6.28, rnd(-0.6, 0.6)));
         const s = h * rnd(0.105, 0.17);
-        crowns.add(tip.clone().add(o).add(w.position), q.clone(), s, s, 1, clamp(0.25 + (tip.y / h) * 0.55 + rnd(-0.2, 0.25)));
+        grow(crowns, tip.clone().add(o).add(w.position), q.clone(), s, s, 1, clamp(0.25 + (tip.y / h) * 0.55 + rnd(-0.2, 0.25)));
       }
     }
   };
-  plant(-8.4, -9, 10.5, 3);
-  plant(8.8, -17, 12.5, 11);
-  yield;
-  plant(9.2, -36, 9, 5);
-  plant(-9.6, -45, 11, 8);
-  plant(-5.6, -58, 7, 21);
-  yield;
-  plant(8.2, -84, 12, 14);
-  plant(-9, -94, 12, 17);
-  plant(6.8, -104, 9, 23);
+  for (const [x, z, h, seed] of TREES) {
+    yield;
+    plant(x, z, h, seed);
+  }
 
   // Cables across the avenue, with vines hanging from them.
   const wires: THREE.BufferGeometry[] = [];
@@ -268,7 +317,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       const p = c.getPoint(clamp((r() + (r() < 0.6 ? r() * 0.3 : 0)) * 0.9 + 0.05));
       const s = rnd(0.5, 1.15);
       q.setFromEuler(e.set(0, r() * 6.28, rnd(-0.2, 0.2)));
-      ivy.add(p.add(new THREE.Vector3(0, -s * 0.55, 0)), q.clone(), s * 0.8, s * 1.5, 0, rnd(0.3, 0.9));
+      grow(ivy, p.add(new THREE.Vector3(0, -s * 0.55, 0)), q.clone(), s * 0.8, s * 1.5, 0, rnd(0.3, 0.9));
     }
   }
   scene.add(new THREE.Mesh(merge(wires), new THREE.MeshStandardMaterial({ color: "#1c1a17", roughness: 0.8 })));
@@ -286,8 +335,8 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
 
   // ---------- abandoned cars ----------
   {
-    const shapes: ReturnType<typeof vehicle>[] = [];
-    for (const s of [SEDAN, HATCH, VAN]) { yield; shapes.push(vehicle(s, quality.tier === "high")); }
+    const shapes: ReturnType<typeof vehicle>[] = [], distant: ReturnType<typeof vehicle>[] = [];
+    for (const s of [SEDAN, HATCH, VAN]) { yield; shapes.push(vehicle(s, quality.tier === "high" ? 2 : 1)); distant.push(vehicle(s, 0)); }
     yield;
     const paints = ["#8fa3a6", "#a9543c", "#cfc8b6", "#5f7788", "#b39a5e", "#7d8f7a"];
     const glassM = weathered({ color: "#39444a", color2: "#1c2326", rough: 0.1, bump: 0.12, env: 1.5, extra: `float d_=smoothstep(.35,.8,fine*.7+big*.3); col=mix(col,vec3(.33,.31,.25),d_*.55); rg+=d_*.55; float w_=crack(U*2.2+vId*9.); col+=vec3(.25)*(1.-smoothstep(.004,.02,w_))*smoothstep(.6,.7,big);` });
@@ -301,10 +350,10 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     ];
     cars.forEach(([x, z, a, p, k], i) => {
       const c = shapes[k];
-      const g = new THREE.Group();
+      const g = new THREE.LOD(), close = new THREE.Group(), away = new THREE.Group();
       const body = weathered({
-        color: paints[p], color2: paints[p], rough: 0.42, metal: 0.15, bump: 0.35, moss: 0.35, rust: 0.62, streak: 0.55, env: 1.1, side: THREE.DoubleSide,
-        extra: `float dust_=smoothstep(.2,.95,N.y)*smoothstep(.25,.62,wf(U*1.9+2.)); col=mix(col,mix(vec3(.2,.155,.095),vec3(.33,.28,.19),grit),dust_*.8); rg+=dust_*.5+.12*fine; float low_=exp(-max(P.y-.25,0.)*4.5); col=mix(col,vec3(.2,.16,.11),low_*.65); rg+=low_*.4;`,
+        color: paints[p], color2: paints[p], rough: 0.42, metal: 0.15, bump: 0.4, moss: 0.5, rust: 0.95, streak: 0.9, env: 1.1, side: THREE.DoubleSide,
+        extra: `float dust_=smoothstep(.2,.95,N.y)*smoothstep(.2,.55,wf(U*1.9+2.)); col*=.8; col=mix(col,mix(vec3(.2,.155,.095),vec3(.33,.28,.19),grit),dust_*.8); rg+=dust_*.5+.12*fine; float low_=exp(-max(P.y-.25,0.)*4.5); col=mix(col,vec3(.2,.16,.11),low_*.65); rg+=low_*.4;`,
       });
       for (const [geo, mat] of [[c.paint, body], [c.glass, glassM], [c.dark, rubber], [c.metal, chrome], [c.lamps, lampM], [c.tail, tailM]] as const) {
         const m = new THREE.Mesh(geo, mat);
@@ -313,8 +362,14 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         m.receiveShadow = true;
         // Lamps, trim and glass are not missed in a puddle or a shadow.
         if (!big) m.layers.set(1);
-        g.add(m);
+        close.add(m);
       }
+      for (const [geo, mat] of [[distant[k].paint, body], [distant[k].glass, glassM], [distant[k].dark, rubber]] as const) {
+        const m = new THREE.Mesh(geo, mat);
+        m.castShadow = m.receiveShadow = true;
+        away.add(m);
+      }
+      g.addLevel(close, 0).addLevel(away, 30, 0.08);
       g.position.set(x, groundY(x, z) - 0.12, z);
       g.rotation.set(0.02 * ((i % 3) - 1), a, 0.035 * ((i % 4) - 1.5));
       scene.add(g);
@@ -324,12 +379,12 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         q.setFromAxisAngle(Y, r() * 6.28);
         const o = new THREE.Vector3(Math.cos(t) * rnd(1, 1.35), 0, Math.sin(t) * rnd(2.2, 2.7)).applyAxisAngle(Y, a).add(g.position);
         o.y = groundY(o.x, o.z) + h * 0.44;
-        grass.add(o, q.clone(), h * 1.25, h, r() < 0.15 ? 4 : 2, rnd(0.2, 0.9));
+        grow(grass, o, q.clone(), h * 1.25, h, r() < 0.15 ? 4 : 2, rnd(0.2, 0.9));
       }
       if (i % 3 === 0) for (let n = 0; n < 20; n++) {
         const roof = r() < 0.4;
         q.setFromEuler(e.set(-1.45 + rnd(-0.16, 0.16), r() * 6.28, 0));
-        ivy.add(new THREE.Vector3(rnd(-0.6, 0.6), roof ? 1.5 : rnd(0.95, 1), roof ? rnd(-0.6, 0.2) : rnd(-2.1, -1.5)).applyAxisAngle(Y, a).add(g.position), q.clone(), rnd(0.35, 0.7), rnd(0.35, 0.7), 0, rnd(0.2, 0.8));
+        grow(ivy, new THREE.Vector3(rnd(-0.6, 0.6), roof ? 1.5 : rnd(0.95, 1), roof ? rnd(-0.6, 0.2) : rnd(-2.1, -1.5)).applyAxisAngle(Y, a).add(g.position), q.clone(), rnd(0.35, 0.7), rnd(0.35, 0.7), 0, rnd(0.2, 0.8));
       }
     });
   }
@@ -356,7 +411,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       const x = over ? rnd(-1.1, 1.1) : (r() < 0.75 ? -1 : 1) * 1.32;
       const y = over ? 3.05 : 2.95 - Math.pow(r(), 1.6) * 2.1 * smooth(0.36, 0.62, noise2(z * 0.5, 3.3));
       q.setFromEuler(e.set(over ? -1.3 : rnd(-0.2, 0.2), over ? r() * 6 : (x < 0 ? -1 : 1) * 1.57 + rnd(-0.4, 0.4), 0));
-      ivy.add(new THREE.Vector3(x, y, z).applyEuler(g.rotation).add(g.position), q.clone(), rnd(0.6, 1.15), rnd(0.6, 1.2), r() < 0.75 ? 0 : 1, rnd(0.2, 0.85));
+      grow(ivy, new THREE.Vector3(x, y, z).applyEuler(g.rotation).add(g.position), q.clone(), rnd(0.6, 1.15), rnd(0.6, 1.2), r() < 0.75 ? 0 : 1, rnd(0.2, 0.85));
     }
   }
 
@@ -369,7 +424,38 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         q.setFromEuler(e.set(r() * 6, r() * 6, r() * 6));
         list.push(new THREE.Matrix4().compose(new THREE.Vector3(cx + Math.cos(a) * d * 0.7, 0.15 + (1 - d / spread) * 1.5 * r(), cz + Math.sin(a) * d), q, new THREE.Vector3(s * rnd(0.7, 2.2), s * 0.6, s)));
       }
+    // Whole wall panels among it, thrown flat or leaning.
+    for (const [cx, cz, n] of [[-10.6, -27.5, 9], [10.8, -20.5, 10], [-10.8, -62, 6], [-10.4, -98, 7]] as const)
+      for (let i = 0; i < n; i++) {
+        q.setFromEuler(e.set(rnd(-0.5, 0.5), rnd(0, 6), rnd(-0.6, 0.6)));
+        list.push(new THREE.Matrix4().compose(new THREE.Vector3(cx + rnd(-2.6, 2.6), rnd(0.2, 1.5), cz + rnd(-3.4, 2.4)), q, new THREE.Vector3(rnd(1.4, 3.2), rnd(0.14, 0.22), rnd(1.2, 2.8))));
+      }
     yield* inst(new THREE.BoxGeometry(1, 1, 1), concrete, list);
+  }
+
+  // ---------- bus shelter with a mosaic sun ----------
+  {
+    const s = shelter(), at = new THREE.Vector3(9.3, 0.3, -27.2);
+    const mosaic = weathered({
+      color: "#ffffff", color2: "#eee6d6", rough: 0.4, bump: 0.5, streak: 0.5, env: 1.2,
+      extra: `vec2 m_=vec2(P.z+27.2,P.y-1.75), t_=m_/.062; vec2 g_=abs(fract(t_)-.5); m_=(floor(t_)+.5)*.062; float r_=length(m_), a_=atan(m_.y,m_.x), one=wh(floor(t_));
+        float ray=.62+.2*cos(a_*16.); vec2 k_=abs(m_); float s_=min(max(k_.x,k_.y),(k_.x+k_.y)*.7071);
+        vec3 sea=mix(vec3(.02,.2,.32),vec3(.05,.42,.45),.5+.5*sin(m_.x*3.+m_.y*7.)), sun_=vec3(.86,.5,.09); vec3 c_=mix(sea,vec3(.82,.76,.6),step(abs(m_.y+.86+.07*sin(m_.x*9.)),.07));
+        c_=mix(c_,sun_,step(r_,ray)*step(.36,r_)); c_=mix(c_,vec3(.62,.13,.08),step(s_,.3)); c_=mix(c_,vec3(.9,.84,.7),step(s_,.17)); c_=mix(c_,vec3(.9,.84,.7),step(abs(r_-.98),.05));
+        c_*=.72+.5*one; c_=mix(c_,vec3(.3,.28,.25),smoothstep(.4,.46,max(g_.x,g_.y))); float off_=smoothstep(.6,.64,wf(U*1.3+7.)*.7+fine*.34); col*=mix(c_,vec3(.36,.33,.29)*(.7+.6*fine),off_); hgt=mix(hgt,-1.,off_); rg+=off_*.5;`,
+    });
+    const g = new THREE.Group();
+    const wall = new THREE.Mesh(s.concrete, concrete), tiles = new THREE.Mesh(s.mosaic, mosaic);
+    wall.castShadow = wall.receiveShadow = tiles.receiveShadow = true;
+    g.add(wall, tiles);
+    g.position.copy(at);
+    g.rotation.y = -Math.PI / 2;
+    scene.add(g);
+    for (let n = 0; n < 34; n++) {
+      const x = rnd(-3, 3), over = r() < 0.6;
+      q.setFromEuler(e.set(over ? -1.3 : rnd(-0.3, 0.2), r() * 6, 0));
+      grow(ivy, new THREE.Vector3(x, over ? 3.2 : rnd(1.9, 2.9), over ? rnd(-1, 1.2) : 1.5).applyEuler(g.rotation).add(at), q.clone(), rnd(0.5, 1), rnd(0.5, 1.1), r() < 0.7 ? 0 : 1, rnd(0.2, 0.8));
+    }
   }
 
   // Broken floor slabs and bent reinforcement along the torn edges.
@@ -401,23 +487,8 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   }
 
   yield;
-  // ---------- towers in the haze ----------
-  {
-    const far = weathered({ color: "#8d99a1", color2: "#737f88", rough: 0.8, bump: 0, streak: 0.5, extra: `vec2 c_=vec2((A.x>A.z?P.z:P.x)/2.6,P.y/3.4); vec2 f_=abs(fract(c_)-.5); float win=(1.-smoothstep(.3,.33,f_.x))*(1.-smoothstep(.26,.3,f_.y))*step(A.y,.5); col=mix(col,mix(vec3(.12,.16,.19),vec3(.32,.42,.5),wh(floor(c_))),win*.85);` });
-    const g: THREE.BufferGeometry[] = [];
-    const tower = (x: number, z: number, w: number, d: number, h: number, broken: boolean) => {
-      if (!broken) { g.push(box(w, h, d, x, h / 2, z), box(w * 0.7, 5, d * 0.7, x, h + 2.5, z)); return; }
-      const n = 5;
-      for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { const hh = h * (0.62 + 0.38 * noise2(i * 1.9 + x, j * 2.3)) - i * h * 0.05; g.push(box(w / n + 0.01, hh, d / 3 + 0.01, x - w / 2 + (i + 0.5) * (w / n), hh / 2, z - d / 2 + (j + 0.5) * (d / 3))); }
-    };
-    tower(-30, -205, 24, 20, 74, true);
-    tower(-15, -285, 15, 15, 92, false);
-    tower(-15, -285, 8, 8, 108, false);
-    tower(66, -226, 26, 22, 62, true);
-    tower(-66, -178, 30, 20, 44, false);
-    tower(-72, -262, 24, 24, 88, false);
-    scene.add(new THREE.Mesh(merge(g), far));
-  }
+  // ---------- the city beyond ----------
+  scene.add(landmarks());
 
   // ---------- turquoise dome closing the view ----------
   {
@@ -482,7 +553,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     private cover: THREE.InstancedMesh;
     private base: { p: THREE.Vector3; q: THREE.Quaternion; s: number; g: number; v: THREE.Vector3; w: number; y: number }[] = [];
     private gone = -1;
-    private light: THREE.PointLight;
+    private light: Glow;
     screen: LiveScreen;
     constructor(s: ScreenSource, pos: THREE.Vector3, yaw: number, width: number, public window: [number, number], legs: boolean, phase: number) {
       this.slug = s.slug;
@@ -506,9 +577,8 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       g.position.copy(pos);
       g.rotation.y = yaw;
       this.anchor = pos.clone().add(new THREE.Vector3(0, h / 2 + 0.4, 0));
-      this.light = new THREE.PointLight("#bfe4ff", 0, 16, 1.8);
-      this.light.position.set(0, 0, 2.4);
-      g.add(this.light);
+      this.light = { position: new THREE.Vector3(0, 0, 2.4).applyQuaternion(g.quaternion).add(pos), color: new THREE.Color("#bfe4ff"), intensity: 0, reach: 16 };
+      glows.push(this.light);
       // Power is still on: static flickers through the leaves.
       this.screen.target = 1;
       this.screen.noise = 1;
@@ -521,7 +591,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         const p = new THREE.Vector3(px * width, lerp(hem, 0.6, Math.pow(r(), 0.85)) * h, 0.42 + r() * 0.35);
         const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.4, 0.1), rnd(-0.5, 0.5), rnd(-0.6, 0.6)));
         const s0 = rnd(0.17, 0.3) * width * 0.8;
-        f.add(p, qq, s0, s0, r() < 0.85 ? 0 : 1, rnd(0.15, 0.9));
+        f.add(p, qq, s0, s0, r() < 0.85 ? 0 : 1, rnd(0.15, 0.9), sunlit(p.clone().applyQuaternion(g.quaternion).add(pos)));
         this.base.push({ p, q: qq, s: s0, g: Math.floor(r() * 3), v: new THREE.Vector3(), w: rnd(-3, 3), y: p.y });
       }
       this.cover = f.build(leafMat);
@@ -534,7 +604,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         const p = new THREE.Vector3(top ? rnd(-0.55, 0.55) * width : (r() < 0.5 ? -1 : 1) * width * 0.535, top ? h * 0.5 + rnd(0, 0.35) : rnd(-0.5, 0.5) * h, 0.35);
         q.setFromEuler(e.set(rnd(-0.4, 0.1), rnd(-0.5, 0.5), rnd(-0.6, 0.6)));
         const s0 = rnd(0.1, 0.17) * width;
-        keep.add(p, q.clone(), s0, s0, 0, rnd(0.2, 0.9));
+        keep.add(p, q.clone(), s0, s0, 0, rnd(0.2, 0.9), sunlit(p.clone().applyQuaternion(g.quaternion).add(pos)));
       }
       g.add(keep.build(leafMat));
       g.traverse((o) => (o.userData.slug = this.slug));
@@ -628,20 +698,19 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       const x = rnd(-5, 5), out = Math.abs(x) > 1.75;
       const y = out ? rnd(0.4, 3.6) : rnd(2.95, 5.2);
       q.setFromEuler(e.set(rnd(-0.5, 0.1), rnd(-0.6, 0.6), rnd(-0.6, 0.6)));
-      if (fbm(x * 0.6, y * 0.5, 2) > 0.46) ivy.add(new THREE.Vector3(x, y, END + 0.35 + Math.abs(x) * 0.16), q.clone(), rnd(0.5, 1.05), rnd(0.5, 1.1), 0, rnd(0.2, 0.9));
+      if (fbm(x * 0.6, y * 0.5, 2) > 0.46) grow(ivy, new THREE.Vector3(x, y, END + 0.35 + Math.abs(x) * 0.16), q.clone(), rnd(0.5, 1.05), rnd(0.5, 1.1), 0, rnd(0.2, 0.9));
     }
     scene.add(surface);
   }
-  const tvLight = new THREE.PointLight("#a8dcff", 60, 20, 1.7);
-  tvLight.position.set(0, 2.2, END + 2.6);
-  scene.add(tvLight);
+  const tvLight: Glow = { position: new THREE.Vector3(0, 2.2, END + 2.6), color: new THREE.Color("#a8dcff"), intensity: 60, reach: 20 };
+  glows.push(tvLight);
 
   yield;
   const meadow = grass.build(grassMat);
   meadow.layers.set(1);
-  meadow.castShadow = detail > 0.6;
+  meadow.castShadow = false;
   yield;
-  scene.add(yield* chunked(meadow, 12), yield* chunked(ivy.build(leafMat), 40), yield* chunked(crowns.build(leafMat), 40));
+  scene.add(yield* chunked(meadow, 12, { from: quality.tier === "high" ? 40 : 26, thin: 2 }), yield* chunked(ivy.build(leafMat), 40, { from: 60, thin: 2 }), yield* chunked(crowns.build(leafMat), 40, { from: 60, thin: 2 }));
 
   // ---------- birds ----------
   const birds = new THREE.InstancedMesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0.18, 0.95, 0, -0.12, 0, 0, -0.16, 0, 0, 0.18, 0, 0, -0.16, -0.95, 0, -0.12], 3)), new THREE.MeshBasicMaterial({ color: "#2a2820", side: THREE.DoubleSide }), 22);
@@ -684,9 +753,10 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
 
   const world: City = {
     scene, pose, screens: signs, sun: sunDir,
-    envFrom: makeSky(skyOpts), envIntensity: 0.8,
+    envFrom: cloudSky(DAY, sunDir, 8).dome, envIntensity: 0.8,
+    bake: [skin.bake, sky.bake, ...range.bake],
     portal: withPortal ? { origin, surface, from: 0.83 } : undefined,
-    grade: { lift: new THREE.Color(0.006, 0.012, 0.014), gain: new THREE.Color(1.0, 1.0, 0.985), saturation: 1.02, contrast: 1.12, exposure: 1.02, vignette: 0.24, grain: 0.012, bloom: 0.1, rays: 0, crt: 0, ao: 0.75 },
+    grade: { lift: new THREE.Color(0.006, 0.012, 0.014), gain: new THREE.Color(1.0, 1.0, 0.985), saturation: 1.02, contrast: 1.12, exposure: 1.16, vignette: 0.26, grain: 0.012, bloom: 0.13, rays: 0.3, crt: 0, ao: 0.75 },
     prepass(rd, eye) {
       const z = eye.position.z;
       if (light || !POOLS.some((p) => p[1] < z + 4 && p[1] > z - 34)) return;
@@ -699,8 +769,9 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     update(f) {
       time.value = f.time;
       const c = f.camera.position;
-      sky.position.copy(c);
-      (sky.material as THREE.ShaderMaterial).uniforms.uTime.value = f.time;
+      sky.dome.position.copy(c);
+      sky.drift.value = (f.time * 0.0004) % 1;
+      lamps.update(c);
       for (const p of [dust, seeds]) { const u = (p.material as THREE.ShaderMaterial).uniforms; u.uTime.value = f.time; u.uCam.value.copy(c); }
       const sz = Math.round((c.z - 22) / 10) * 10;
       if (sun.target.position.z !== sz) {
@@ -722,7 +793,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       u.uOpen.value = withPortal ? smooth(0.84, 0.95, f.t) : 0;
       tvLight.intensity = 46 + 16 * Math.sin(f.time * 17) * Math.sin(f.time * 7.3);
     },
-    dispose() { signs.forEach((s) => s.dispose()); release(); mirror.dispose(); mural?.dispose(); },
+    dispose() { signs.forEach((s) => s.dispose()); release(); skin.dispose(); sky.dispose(); range.dispose(); mirror.dispose(); mural?.dispose(); },
   };
   return world;
 }

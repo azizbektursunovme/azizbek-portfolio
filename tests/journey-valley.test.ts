@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { Air, Lamps, turn, type Glow } from "@/components/journey/voxelNature";
+import { Lamps, type Glow } from "@/components/journey/nature";
+import { Air, turn } from "@/components/journey/voxelNature";
 
 describe("valley light", () => {
   it("turns from blue to green along the walk, never back", () => {

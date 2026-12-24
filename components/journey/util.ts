@@ -82,8 +82,8 @@ export interface World {
   /** Sky used to light reflective surfaces; the engine turns it into an environment map. */
   envFrom?: THREE.Object3D;
   envIntensity?: number;
-  /** One-off drawing into textures, right after building. */
-  bake?(r: THREE.WebGLRenderer): void;
+  /** One-off drawing into textures right after building, one step per frame. */
+  bake?: ((r: THREE.WebGLRenderer) => void)[];
   /** Extra pass before the main one (puddle reflections). */
   prepass?(r: THREE.WebGLRenderer, eye: THREE.PerspectiveCamera): void;
   dispose(): void;
@@ -183,8 +183,12 @@ export function* sliced(mesh: THREE.Mesh, span: number): Building<THREE.Group> {
   return out;
 }
 
-/** The same for instances: one mesh per slice of z, sharing the base geometry. `far` swaps in a simpler shape beyond a distance. */
-export function* chunked(mesh: THREE.InstancedMesh, span: number, far?: { geometry: THREE.BufferGeometry; from: number }): Building<THREE.Group> {
+/**
+ * The same for instances: one mesh per slice of z, sharing the base geometry.
+ * Beyond `far.from` metres a simpler shape takes over, or only every `thin`-th
+ * instance, each a little larger.
+ */
+export function* chunked(mesh: THREE.InstancedMesh, span: number, far?: { from: number; geometry?: THREE.BufferGeometry; thin?: number }): Building<THREE.Group> {
   const src = mesh.geometry;
   const mat = mesh.instanceMatrix.array;
   const bins = new Map<number, number[]>();
@@ -196,7 +200,8 @@ export function* chunked(mesh: THREE.InstancedMesh, span: number, far?: { geomet
   const base = Object.entries(src.attributes);
   const out = new THREE.Group();
   const m4 = new THREE.Matrix4();
-  const make = (from: THREE.BufferGeometry, ids: number[]) => {
+  const make = (from: THREE.BufferGeometry, ids: number[], size = 1) => {
+    const grow = new THREE.Vector3(size, size, size);
     const g = new THREE.BufferGeometry();
     for (const [name, a] of Object.entries(from.attributes)) if (!(a instanceof THREE.InstancedBufferAttribute)) g.setAttribute(name, a);
     for (const [name, a] of base) if (a instanceof THREE.InstancedBufferAttribute) {
@@ -207,7 +212,7 @@ export function* chunked(mesh: THREE.InstancedMesh, span: number, far?: { geomet
     if (from.index) g.setIndex(from.index);
     const m = new THREE.InstancedMesh(g, mesh.material, ids.length);
     ids.forEach((id, j) => {
-      m.setMatrixAt(j, m4.fromArray(mat, id * 16));
+      m.setMatrixAt(j, m4.fromArray(mat, id * 16).scale(grow));
       if (mesh.instanceColor) { m.instanceColor ??= new THREE.InstancedBufferAttribute(new Float32Array(ids.length * 3), 3); for (let c = 0; c < 3; c++) m.instanceColor.array[j * 3 + c] = mesh.instanceColor.array[id * 3 + c]; }
     });
     m.castShadow = mesh.castShadow;
@@ -224,7 +229,7 @@ export function* chunked(mesh: THREE.InstancedMesh, span: number, far?: { geomet
     const lod = new THREE.LOD();
     const z = (k + 0.5) * span;
     lod.position.z = z;
-    for (const [m, d] of [[near, 0], [make(far.geometry, ids), far.from]] as const) { m.position.z = -z; lod.addLevel(m, d, 0.06); }
+    for (const [m, d] of [[near, 0], [make(far.geometry ?? src, far.thin ? ids.filter((_, i) => i % far.thin! === 0) : ids, far.thin ? Math.sqrt(far.thin) * 0.92 : 1), far.from]] as const) { m.position.z = -z; lod.addLevel(m, d, 0.06); }
     out.add(lod);
   }
   return out;

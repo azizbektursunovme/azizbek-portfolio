@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { LiveScreen, type ScreenSource } from "./screens";
 import { makeMotes, makePortalSurface } from "./parts";
-import { Air, blockMaterial, detailTexture, Lamps, leafMaterial, toolMaterial, turn, valleySky, type Glow } from "./voxelNature";
+import { cloudSky, Lamps, leafMaterial, type Glow } from "./nature";
+import { Air, blockMaterial, detailTexture, stream, toolMaterial, turn, valleyLook } from "./voxelNature";
 import { TILE, tileArray, tileCube } from "./voxelTiles";
 import { borrowAtlas, Foliage } from "./weather";
 import { buildTerrain, GLADE_Z, pathX, PORTAL_Z, WATER } from "./voxelTerrain";
@@ -63,7 +64,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
   const skins = { tiles, detail: grain, atlas };
   const solidMat = blockMaterial(skins);
   const leafMat = blockMaterial(skins, true);
-  const sky = valleySky(air, sunDir, quality.tier === "low" ? 1024 : quality.tier === "mid" ? 2048 : 4096, time, grain);
+  const sky = cloudSky(air, sunDir, quality.tier === "low" ? 1024 : quality.tier === "mid" ? 2048 : 4096);
   scene.add(sky.dome);
   yield;
   const terrain = yield* buildTerrain(detail, spread);
@@ -84,8 +85,9 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
 
   yield;
   // ---- stream ----
-  sky.water.position.set(0, WATER + 0.9, -27);
-  scene.add(sky.water);
+  const water = stream(air, sky, time, grain);
+  water.position.set(0, WATER + 0.9, -27);
+  scene.add(water);
 
   /** Where the visitor walks. */
   const xAt = (z: number) => lerp(pathX(z) + 0.5, px0, smooth(-96, -118, z)) + 3 * smooth(-54, -62, z) * smooth(-76, -68, z) + Math.sin(z * 0.11) * 0.25 * smooth(-118, -100, z);
@@ -131,7 +133,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       }
     }
     yield;
-    const mat = leafMaterial(atlas, time, air, sunDir, lamps);
+    const mat = leafMaterial(atlas, time, valleyLook(air, sunDir), lamps);
     const crowns = leaves.build(mat), meadow = grass.build(mat);
     meadow.castShadow = crowns.receiveShadow = meadow.receiveShadow = false;
     yield;
@@ -411,7 +413,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     portal,
     screens: blocks,
     sun: sunDir,
-    bake: sky.bake,
+    bake: [sky.bake],
     grade: { lift: new THREE.Color(0.006, 0.012, 0.022), gain: air.gain, saturation: 1.1, contrast: 1.12, exposure: 1.06, vignette: 0.32, grain: 0.012, bloom: 0.26, rays: 0.6, crt: 0, ao: 0.55 },
     update(f) {
       time.value = f.time;

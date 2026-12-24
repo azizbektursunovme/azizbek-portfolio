@@ -21,8 +21,9 @@ export const SEDAN: VehicleShape = { L: 4.45, W: 1.72, belt: 0.95, roof: 1.42, h
 export const HATCH: VehicleShape = { L: 3.85, W: 1.62, belt: 0.93, roof: 1.46, hood: 0.88, tail: 0.95, glass: [-1.82, -1.42, 0.2, 0.92], wheels: [-1.16, 1.2], pillars: [-0.35, -1.12] };
 export const VAN: VehicleShape = { L: 4.7, W: 1.84, belt: 1.12, roof: 2.06, hood: 1.06, tail: 1.12, glass: [-2.3, -2.22, 0.86, 1.62], wheels: [-1.45, 1.5], pillars: [-0.1], panel: true };
 
-export function vehicle(s: VehicleShape, fine = true) {
-  const NX = fine ? 110 : 60, NR = fine ? 40 : 24, R = 0.37, hw = s.W / 2;
+/** `detail`: 2 up close on strong machines, 1 up close elsewhere, 0 from afar. */
+export function vehicle(s: VehicleShape, detail: 0 | 1 | 2 = 2) {
+  const NX = [26, 60, 110][detail], NR = [12, 24, 40][detail], R = 0.37, hw = s.W / 2;
   const z0 = -s.L / 2, z1 = s.L / 2;
   const build = (point: (i: number, j: number) => [number, number, number], ni: number, nj: number, kind: (i: number, j: number, c: THREE.Vector3) => 0 | 1 | 2) => {
     const P: number[] = [];
@@ -98,7 +99,7 @@ export function vehicle(s: VehicleShape, fine = true) {
 
   // Cabin.
   const [g0, g1, g2, g3] = s.glass;
-  const NG = fine ? 84 : 46, NH = fine ? 34 : 20;
+  const NG = [18, 46, 84][detail], NH = [10, 20, 34][detail];
   const top = (z: number) => {
     if (z < g1) return lerp(s.belt - 0.02, s.roof, Math.pow(clamp((z - g0) / (g1 - g0)), 0.86));
     if (z > g2) return lerp(s.belt - 0.04, s.roof, Math.pow(clamp((g3 - z) / (g3 - g2)), 0.84));
@@ -159,7 +160,7 @@ export function vehicle(s: VehicleShape, fine = true) {
   for (const sx of [-1, 1]) dark.push(box(0.13, 0.1, 0.07, sx * (hw + 0.06), s.belt + 0.05, g3 - 0.32), box(0.012, 0.5, 0.012, sx * (hw - 0.002), 0.66, s.pillars[0]), box(0.015, 0.03, 0.13, sx * (hw + 0.004), s.belt - 0.12, s.pillars[0] + 0.13));
   const lamps: THREE.BufferGeometry[] = [], tail: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    lamps.push(new THREE.SphereGeometry(0.12, 14, 10).scale(1.35, 0.72, 0.4).translate(sx * hw * 0.7, s.hood - 0.25, z1 + 0.0));
+    lamps.push(new THREE.SphereGeometry(0.12, 14, 10).scale(1.25, 0.56, 0.42).translate(sx * hw * 0.6, s.hood - 0.25, z1 - 0.035));
     tail.push(box(0.3, 0.14, 0.05, sx * hw * 0.66, s.tail - 0.27, z0 - 0.01));
   }
   return { paint: m([body[0], cabin[0], cap(z0, -1), cap(z1, 1)]), glass: strip(cabin[1]), dark: m(dark), metal: m(metal), lamps: m(lamps), tail: m(tail) };

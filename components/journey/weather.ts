@@ -1,19 +1,37 @@
 import * as THREE from "three";
+import { paint } from "./nature";
 import { canvas, rng, type Building } from "./util";
 
 /*
- * Surfaces of the overgrown city. Everything is computed in world space on the
- * GPU (stains, cracks, moss, relief), so it stays sharp at any resolution and
- * costs no downloads.
+ * Surfaces of the overgrown city: stains, cracks, moss and relief laid over
+ * everything in world space, so no two walls repeat. The noise behind them is
+ * drawn once into a tiling texture by `drawNoise`; a pixel only looks it up.
  */
-/** Noise octaves; fewer on weaker devices. Set once, before any surface is made. */
-export const surface = { octaves: 5 };
+/** Shared by every surface of the city; set up by `prepareSurfaces` before any is made. */
+const surface = { noise: { value: null as THREE.Texture | null }, up: { value: new THREE.Color() }, side: { value: new THREE.Color() } };
 
-const noise = (n: number) => /* glsl */ `
+/** r, a: stains with five octaves, 16 cells per tile. g: grain, 32 cells. b: distance to the nearest crack (square root), 8 cells. */
+export function prepareSurfaces(size: number, anisotropy: number, sky: { up: THREE.Color; side: THREE.Color }) {
+  const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy });
+  surface.noise.value = target.texture;
+  surface.up.value = sky.up;
+  surface.side.value = sky.side;
+  const bake = (r: THREE.WebGLRenderer) => paint(r, target, /* glsl */ `
+    varying vec2 vUv;
+    float wh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+    float vn(vec2 p,float n){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 j=mod(i+1.,n); i=mod(i,n); return mix(mix(wh(i),wh(vec2(j.x,i.y)),f.x),mix(wh(vec2(i.x,j.y)),wh(j),f.x),f.y); }
+    float fb(vec2 p,float o){ float s=0.,a=.5,n=16.; for(int i=0;i<5;i++){ s+=a*vn(p*n+o+float(i)*5.37,n); n*=2.; a*=.5; } return s; }
+    float cr(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), k=mod(i+g,8.); vec2 o=vec2(wh(k),wh(k+71.)); float d=length(g+o-f); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return b-a; }
+    void main(){ gl_FragColor=vec4(fb(vUv,0.),vn(vUv*32.,32.),sqrt(clamp(cr(vUv*8.),0.,1.)),fb(vUv,3.1)); }`);
+  return { bake, dispose: () => target.dispose() };
+}
+
+const NOISE = /* glsl */ `
+uniform sampler2D uNz;
 float wh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-float wn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y); }
-float wf(vec2 p){ float s=0.,a=.5; for(int i=0;i<${n};i++){ s+=a*wn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s*${((1 - 1 / 32) / (1 - 0.5 ** n)).toFixed(4)}; }
-float crack(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec2 o=vec2(wh(i+g),wh(i+g+71.)); float d=length(g+o-f); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return b-a; }
+float wn(vec2 p){ return texture2D(uNz,p/32.).g; }
+float wf(vec2 p){ return texture2D(uNz,p/16.).r; }
+float crack(vec2 p){ float c=texture2D(uNz,p/8.).b; return c*c; }
 `;
 
 export interface WeatherOpts {
@@ -34,10 +52,15 @@ export interface WeatherOpts {
 }
 
 export function weathered(o: WeatherOpts) {
-  const m = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: o.rough ?? 0.9, metalness: o.metal ?? 0, side: o.side ?? THREE.FrontSide, envMapIntensity: o.env ?? 1 });
+  const { moss = 0, streak = 0, rust = 0, rough = 0.9, metal = 0 } = o;
+  // Stone, bark and asphalt have no shine to speak of: a plain matt surface
+  // that takes the sky's light directly looks the same and costs a third.
+  const matt = rough >= 0.78 && !metal;
+  const side = o.side ?? THREE.FrontSide;
+  const m = matt ? new THREE.MeshLambertMaterial({ side }) : new THREE.MeshStandardMaterial({ roughness: rough, metalness: metal, side, envMapIntensity: o.env ?? 1 });
   const u = {
     uC1: { value: new THREE.Color(o.color) }, uC2: { value: new THREE.Color(o.color2 ?? o.color) },
-    uK: { value: new THREE.Vector4(o.moss ?? 0, o.streak ?? 0, o.bump ?? 0.5, o.rust ?? 0) }, ...o.uniforms,
+    uK: { value: new THREE.Vector4(moss, streak, o.bump ?? 0.5, rust) }, uNz: surface.noise, uUp: surface.up, uSide: surface.side, ...o.uniforms,
   };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -50,28 +73,30 @@ export function weathered(o: WeatherOpts) {
         #endif
         vWP=(modelMatrix*wp).xyz; vWN=normalize(mat3(modelMatrix)*wn_); }`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying float vId; uniform vec3 uC1,uC2; uniform vec4 uK; ${Object.entries(o.uniforms ?? {}).map(([k, v]) => `uniform ${v.value instanceof THREE.Texture ? "sampler2D" : v.value instanceof THREE.Matrix4 ? "mat4" : "float"} ${k};`).join("")}\n${noise(surface.octaves)}\nfloat gH=0.; float gR=0.; float gM=0.; vec3 gE=vec3(0.);`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying float vId; uniform vec3 uC1,uC2; uniform vec4 uK; uniform vec3 uUp,uSide; ${Object.entries(o.uniforms ?? {}).map(([k, v]) => `uniform ${v.value instanceof THREE.Texture ? "sampler2D" : v.value instanceof THREE.Matrix4 ? "mat4" : "float"} ${k};`).join("")}\n${NOISE}\nfloat gH=0.; float gR=0.; float gM=0.; vec3 gE=vec3(0.);`)
       .replace("#include <map_fragment>", `
         { vec3 P=vWP; vec3 N=normalize(vWN); vec3 A=abs(N);
           vec2 U=A.y>.6?P.xz:(A.x>A.z?P.zy:P.xy);
-          float big=wf(U*.33+vId*7.), fine=wf(U*3.1+11.), grit=wn(U*46.);
+          vec4 nA=texture2D(uNz,(U*.33+vId*7.)/16.), nB=texture2D(uNz,(U*3.1+11.)/16.); float big=nA.r, fine=nB.r, grit=wn(U*46.);
           vec3 col=mix(uC1,uC2,smoothstep(.3,.7,big)); float rg=0., hgt=fine*.6+grit*.12;
           col*=.82+.34*fine; col*=.94+.12*grit;
-          float st=A.y<.6?smoothstep(.45,.85,wf(vec2((A.x>A.z?P.z:P.x)*2.3,P.y*.16+vId*5.)))*uK.y:0.; col*=1.-.55*st;
-          col*=1.-.4*uK.y*exp(-max(P.y,0.)*.55);
+          ${streak ? "if(A.y<.6) col*=1.-.55*uK.y*smoothstep(.45,.85,wf(vec2((A.x>A.z?P.z:P.x)*2.3,P.y*.16+vId*5.))); col*=1.-.4*uK.y*exp(-max(P.y,0.)*.55);" : ""}
           ${o.extra ?? ""}
-          float ru=smoothstep(.56,.74,wf(U*1.7+30.))*uK.w; col=mix(col,mix(vec3(.23,.09,.035),vec3(.42,.2,.08),fine),ru); rg+=ru*.5; gM=ru;
-          float up=smoothstep(.25,.9,N.y); float mo=uK.x*smoothstep(.62-.34*up-.12*exp(-max(P.y,0.)*.7),.8-.24*up,wf(U*1.1+5.)*.7+fine*.36);
-          col=mix(col,mix(vec3(.05,.085,.02),vec3(.17,.24,.05),wn(U*17.)),mo); hgt+=mo*(.5+.5*wn(U*30.)); rg+=mo*.6;
+          ${moss || rust ? "vec4 nM=texture2D(uNz,(U*1.1+5.)/16.);" : ""}
+          ${rust ? "{ float ru=smoothstep(.56,.74,nM.a)*uK.w; col=mix(col,mix(vec3(.23,.09,.035),vec3(.42,.2,.08),fine),ru); rg+=ru*.5; gM=ru; }" : ""}
+          ${moss ? `{ float up=smoothstep(.25,.9,N.y), mo=uK.x*smoothstep(.62-.34*up-.12*exp(-max(P.y,0.)*.7),.8-.24*up,nM.r*.7+fine*.36);
+          col=mix(col,mix(vec3(.05,.085,.02),vec3(.17,.24,.05),nB.a),mo); hgt+=mo*(.5+.5*grit); rg+=mo*.6; }` : ""}
           diffuseColor.rgb*=col; gH=hgt; gR=rg; }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor=clamp(roughness+gR,.04,1.);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor=metalness*(1.-gM);")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         { float hs=gH*uK.z*.035; vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal), r2=cross(normal,dpx); float dt=dot(dpx,r1);
           vec3 gr=sign(dt)*(dFdx(hs)*r1+dFdy(hs)*r2); float fade=1.-smoothstep(12.,45.,length(vViewPosition)); normal=normalize(abs(dt)*normal-gr*fade); }`)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=gE;");
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=gE;")
+      // Matt surfaces have no environment map; this is what it would have given them.
+      .replace("#include <lights_fragment_maps>", matt ? "irradiance+=3.14159*mix(uSide,uUp,max(normalize(vWN).y,0.));" : "#include <lights_fragment_maps>");
   };
-  const key = JSON.stringify([surface.octaves, o.extra, Object.keys(o.uniforms ?? {})]);
+  const key = JSON.stringify([matt, !!moss, !!streak, !!rust, o.extra, Object.keys(o.uniforms ?? {})]);
   m.customProgramCacheKey = () => key;
   return m;
 }
@@ -214,26 +239,6 @@ function* foliageAtlas(scale: number): Building<THREE.DataTexture> {
   t.anisotropy = 8;
   t.needsUpdate = true;
   return t;
-}
-
-/** Leaves that sway, take light on both sides and glow when the sun is behind them. */
-export function foliageMaterial(atlas: THREE.Texture, time: { value: number }, sun: THREE.Vector3, sway: number) {
-  const m = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.62, envMapIntensity: 0.75 });
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: time, uSunW: { value: sun }, uSway: { value: sway } });
-    s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 cell; varying vec3 vWP; varying float vTint; uniform float uTime,uSway;")
-      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv=vec2((uv.x+cell.x)/3.,(uv.y+cell.y)*.5); vTint=cell.z;")
-      .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vec3 ip=instanceMatrix[3].xyz; float g_=(cell.w>.5?uv.y:1.); transformed.x+=uSway*g_*sin(uTime*1.25+ip.x*.7+ip.z*.5+ip.y*.4); transformed.z+=uSway*.6*g_*cos(uTime*1.6+ip.x+ip.y*.8);`)
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvWP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;");
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWP; varying float vTint; uniform vec3 uSunW;")
-      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb*=mix(vec3(.62,.72,.62),vec3(1.62,1.5,1.05),vTint);")
-      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal=normalize(vNormal);")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n{ float b=pow(max(dot(normalize(vWP-cameraPosition),uSunW),0.),3.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.1,1.05,.45)*b*.8; }");
-  };
-  return m;
 }
 
 /** Collects foliage cards, then becomes one instanced mesh. */

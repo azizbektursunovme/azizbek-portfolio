@@ -8,13 +8,20 @@ export const merge = (g: THREE.BufferGeometry[]) => mergeGeometries(g.map((x) =>
 
 export const CELL_W = 3.3, CELL_H = 3.05;
 
-/** Eight-point-star lattice panel, the sunscreen of the block. Faces +z. */
-export function lattice(w: number, h: number, nx: number, ny: number, bar = 0.075, depth = 0.12) {
+/** A bar seen only from the front: its face, and unless `flat` its upper and lower sides. */
+function strut(l: number, bar: number, depth: number, flat: boolean) {
+  const face = new THREE.PlaneGeometry(l, bar).translate(0, 0, depth / 2);
+  if (flat) return face.toNonIndexed();
+  return merge([face, new THREE.PlaneGeometry(l, depth).rotateX(-Math.PI / 2).translate(0, bar / 2, 0), new THREE.PlaneGeometry(l, depth).rotateX(Math.PI / 2).translate(0, -bar / 2, 0)]);
+}
+
+/** Eight-point-star lattice panel, the sunscreen of the block. Faces +z; `flat` is the version for far away. */
+export function lattice(w: number, h: number, nx: number, ny: number, bar = 0.075, depth = 0.12, flat = false) {
   const out: THREE.BufferGeometry[] = [];
   const cw = w / nx, ch = h / ny;
   const seg = (x0: number, y0: number, x1: number, y1: number) => {
     const l = Math.hypot(x1 - x0, y1 - y0);
-    out.push(box(l + bar * 0.6, bar, depth).rotateZ(Math.atan2(y1 - y0, x1 - x0)).translate((x0 + x1) / 2, (y0 + y1) / 2, 0));
+    out.push(strut(l + bar * 0.6, bar, depth, flat).rotateZ(Math.atan2(y1 - y0, x1 - x0)).translate((x0 + x1) / 2, (y0 + y1) / 2, 0));
   };
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < ny; j++) {
@@ -33,7 +40,7 @@ export function lattice(w: number, h: number, nx: number, ny: number, bar = 0.07
 }
 
 /** One bay of a panel block; front plane at z = 0, room goes back to -z. */
-export function bay(kind: "window" | "balcony" | "screen") {
+export function bay(kind: "window" | "balcony" | "screen", flat = false) {
   const W = CELL_W, H = CELL_H;
   const wall: THREE.BufferGeometry[] = [box(W, 0.24, 1.5, 0, -H / 2 + 0.12, -0.55), box(0.2, H, 1.3, -W / 2 + 0.1, 0, -0.65)];
   const glass: THREE.BufferGeometry[] = [];
@@ -50,11 +57,50 @@ export function bay(kind: "window" | "balcony" | "screen") {
   for (const y of [-wh / 2 + 0.04, wh / 2 - 0.04]) frame.push(box(ww, 0.07, 0.09, 0, wy + y, z - 0.04));
   if (kind === "window") { wall.push(box(ww + 0.3, 0.09, 0.32, 0, wy - wh / 2 - 0.03, z + 0.14)); frame.push(box(0.75, 0.5, 0.36, 0.95, wy - wh / 2 - 0.42, z + 0.3)); }
   if (kind === "balcony") {
-    screen.push(lattice(W - 0.24, 1.02, 3, 1, 0.055, 0.09).translate(0.1, -H / 2 + 0.75, 0.13));
+    screen.push(lattice(W - 0.24, 1.02, 3, 1, 0.055, 0.09, flat).translate(0.1, -H / 2 + 0.75, 0.13));
     wall.push(box(W, 0.1, 0.2, 0, -H / 2 + 1.34, 0.13));
   }
-  if (kind === "screen") screen.push(lattice(W - 0.22, H - 0.24, 2, 2, 0.085, 0.16).translate(0.1, 0.1, 0.08));
+  if (kind === "screen") screen.push(lattice(W - 0.22, H - 0.24, 2, 2, 0.085, 0.16, flat).translate(0.1, 0.1, 0.08));
   return { wall: merge(wall), glass: merge(glass), frame: merge(frame), screen: screen.length ? merge(screen) : null };
+}
+
+/**
+ * A flat whose outer wall has fallen away: floors, a partition with a doorway,
+ * papered walls and what was left behind. Same frame as the solid room it
+ * replaces; `open` is the side (local ±x) the visitor looks in from.
+ */
+export function openRoom(open: 1 | -1, depth: number) {
+  const W = CELL_W, H = CELL_H, D = depth, far = -open * (W / 2);
+  const shell = [
+    box(W + 0.35, 0.24, D, open * 0.17, -H / 2 + 0.12, 0), box(W, H, 0.2, 0, 0, -D / 2 + 0.1), box(0.2, H, D, far, 0, 0),
+    box(0.22, H * 0.62, D * 0.2, -far - open * 0.11, -H * 0.19, -D * 0.38), box(0.22, H * 0.3, D * 0.16, -far - open * 0.11, H * 0.35, -D * 0.02),
+  ];
+  // Partition across the flat, doorway toward the far wall.
+  const pz = -D * 0.1;
+  shell.push(box(W * 0.5, H, 0.12, open * W * 0.25, 0, pz), box(0.5, H, 0.12, far + open * 0.25, 0, pz), box(W, 0.75, 0.12, 0, H / 2 - 0.37, pz));
+  const paper = [
+    new THREE.PlaneGeometry(D - 0.3, H - 0.24).rotateY((open * Math.PI) / 2).translate(far + open * 0.115, 0.12, 0),
+    new THREE.PlaneGeometry(W * 0.5, H - 0.24).translate(open * W * 0.25, 0.12, pz + 0.07), new THREE.PlaneGeometry(W - 0.2, H - 0.24).translate(0, 0.12, -D / 2 + 0.215),
+  ];
+  const y = -H / 2 + 0.24;
+  const things = [
+    box(1.9, 0.42, 0.8, far + open * 1.1, y + 0.3, 1.1), box(1.9, 0.5, 0.2, far + open * 1.1, y + 0.7, 0.75), box(0.5, 1.9, 1.3, far + open * 0.36, y + 0.95, 3.6),
+    box(0.9, 0.05, 0.9, far + open * 1.5, y + 0.72, 2.6), box(0.07, 0.72, 0.07, far + open * 1.5, y + 0.36, 2.6), box(0.6, 1.5, 0.5, far + open * 0.42, y + 0.75, -3.2), box(1.4, 0.35, 2, far + open * 0.9, y + 0.2, -3.9),
+  ];
+  return { shell: merge(shell), paper: merge(paper), things: merge(things) };
+}
+
+/** Bus shelter: a folded concrete wave over a mosaic wall, as along so many roads here. Opens to +z, 5.6 m wide. */
+export function shelter() {
+  const top = new THREE.Shape(), n = 40, w = 6.4;
+  const wave = (k: number) => 2.72 + 0.34 * Math.abs(Math.sin((k / n) * Math.PI * 4)) + 0.12 * (k / n);
+  for (let k = 0; k <= n; k++) { const x = -w / 2 + (w * k) / n; if (k) top.lineTo(x, wave(k)); else top.moveTo(x, wave(0)); }
+  for (let k = n; k >= 0; k--) top.lineTo(-w / 2 + (w * k) / n, wave(k) + 0.14);
+  const roof = new THREE.ExtrudeGeometry(top, { depth: 2.7, bevelEnabled: false }).translate(0, 0, -1.15);
+  return {
+    concrete: merge([roof, box(5.7, 2.75, 0.2, 0, 1.37, -1), box(0.2, 2.7, 1.5, 2.75, 1.35, -0.35), box(0.34, 2.9, 0.34, -2.6, 1.45, 1), box(3.6, 0.1, 0.5, 0.5, 0.5, -0.55), box(0.16, 0.5, 0.4, -0.9, 0.25, -0.55), box(0.16, 0.5, 0.4, 1.9, 0.25, -0.55), box(6.4, 0.16, 3, 0, 0.02, 0)]),
+    mosaic: new THREE.PlaneGeometry(5.5, 2.5).translate(0, 1.42, -0.89),
+  };
 }
 
 /** Trunk and branches as tapered tubes; returns twig ends for leaves. */
