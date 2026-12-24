@@ -34,7 +34,7 @@ function SiteCard({ project, locale, index }: { project: Project; locale: Locale
       <Reveal delay={(index % 3) * 0.08} className="h-full">
         <article aria-labelledby={titleId} className="flex h-full flex-col">
           <div className="relative aspect-[16/10] w-full overflow-hidden rounded-tile bg-paper-deep after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-inset after:ring-ink/10">
-            <Image
+            <Image quality={92}
               src={shot.src}
               alt={tr(shot.alt, locale)}
               fill

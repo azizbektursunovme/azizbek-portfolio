@@ -25,6 +25,8 @@ const nextConfig: NextConfig = {
     // Served through next/image so `sizes` picks a right-sized webp (sharp resizes at request time).
     formats: ["image/webp"],
     deviceSizes: [390, 640, 768, 1024, 1280, 1536, 1920],
+    // Screenshots with small type: 75 leaves smears around the letters.
+    qualities: [75, 92],
   },
   async redirects() {
     return [

@@ -2,16 +2,17 @@
 .track {
   position: relative;
   display: none;
-  height: 2950vh;
+  height: 2510vh;
   margin-top: -4rem;
   background: #12100d;
   color: #fbf3e2;
 }
 :global(html.webgl.js) .track,
 :global(html.webgl[data-hydrated]) .track { display: block; }
-@media (max-width: 767px) { .track { height: 2270vh; } }
+@media (max-width: 767px) { .track { height: 1935vh; } }
 @media (min-width: 768px) { .track { margin-top: -4.5rem; } }
 
+.track[data-roam] .stage { touch-action: none; user-select: none; -webkit-user-select: none; }
 .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; isolation: isolate; }
 .canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
 
@@ -33,7 +34,7 @@
 
 /* --- overlay --- */
 .hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.8s ease 0.5s; }
-.hud::before { content: ""; position: absolute; inset: auto 0 0; height: 46%; background: radial-gradient(72% 100% at 0% 100%, rgb(8 13 18 / 0.84), transparent 74%); }
+.hud::before { content: ""; position: absolute; inset: auto 0 0; height: 40%; background: radial-gradient(46% 100% at 0% 100%, rgb(8 13 18 / 0.72), transparent 78%); }
 .hudOn { opacity: 1; }
 .hudDim { opacity: 0; visibility: hidden; transition: opacity 0.25s ease, visibility 0s 0.25s; }
 
@@ -104,6 +105,14 @@
 .spot:focus-visible { outline: none; z-index: 1; }
 .spot:focus-visible > i { outline: 3px solid #35d0c0; outline-offset: 0.35rem; }
 
+/* How to get about in the workshop. A line leaves once it has been tried. */
+.guide { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; white-space: nowrap; animation: guide 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.5s both; }
+@keyframes guide { from { opacity: 0; transform: translate(-50%, 1rem); } }
+.guide li { padding: 0.5rem 0.9rem; border-radius: 0.5rem; background: rgb(20 17 14 / 0.82); box-shadow: 0 0 0 1px rgb(251 243 226 / 0.14); transition: opacity 0.5s ease, transform 0.5s ease, visibility 0s 0.5s; }
+.guide li[data-done] { opacity: 0; transform: translateY(0.6rem); visibility: hidden; }
+.byTouch { display: none; }
+@media (hover: none) { .byTouch { display: inline; } .byMouse { display: none; } }
+
 /* --- slow device --- */
 .heavy { position: absolute; z-index: 4; left: 50%; top: 5.75rem; transform: translateX(-50%); width: min(30rem, calc(100% - 2rem)); padding: 1.1rem 1.35rem 1.35rem; background: rgb(20 17 14 / 0.9); border-radius: 0.75rem; }
 .heavy .actions { margin-top: 0.9rem; }
@@ -150,13 +159,14 @@
   .card.sheet { max-height: 52svh; }
   .sheet h2 { font-size: 1.75rem; }
   @keyframes arrive3 { from { opacity: 0; transform: translateY(1.5rem); } }
-  .hud::before { height: 50%; background: linear-gradient(to top, rgb(8 13 18 / 0.86), rgb(8 13 18 / 0.62) 48%, transparent); }
+  .hud::before { height: 38%; background: linear-gradient(to top, rgb(8 13 18 / 0.8), rgb(8 13 18 / 0.5) 48%, transparent); }
   .place { bottom: 6.75rem; right: 1.25rem; }
   .keys { left: auto; right: 1.25rem; top: auto; bottom: 1.6rem; transform: none; gap: 0.95rem; }
   .key span { display: none; }
   .place { right: 5.5rem; }
   .placeLine { max-width: 17rem; font-size: 0.9375rem; }
   .scroll { left: 1.25rem; bottom: 3.6rem; transform: none; }
+  .guide { top: 5.25rem; bottom: auto; left: 0; right: 0; transform: none; animation: none; flex-direction: column; align-items: center; gap: 0.4rem; }
   .skip { right: auto; left: 1.25rem; bottom: 0.75rem; }
   .tag b { font-size: 0.875rem; }
 }
@@ -164,5 +174,5 @@
 @media (prefers-reduced-motion: reduce) {
   .track[data-phase="idle"] { height: 100svh; }
   .calm { display: grid; }
-  .cube i, .tagBody, .place, .scroll span::after, .card, .held { animation: none; }
+  .cube i, .tagBody, .place, .scroll span::after, .card, .held, .guide { animation: none; }
 }

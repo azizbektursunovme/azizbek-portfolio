@@ -103,6 +103,8 @@ export function makeMotes(o: {
         if(a*vA<.01) discard; gl_FragColor=vec4(mix(uC,uC2,fract(vS*7.)),a*vA*uA); }`,
   });
   const pts = new THREE.Points(g, m);
+  // The same size on the screen whatever resolution the scene is drawn at.
+  pts.onBeforeRender = (r) => { m.uniforms.uScale.value = (r.getRenderTarget()?.height ?? 1000) * 0.87; };
   pts.frustumCulled = false;
   return pts;
 }

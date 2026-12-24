@@ -18,7 +18,7 @@ import { cn } from "@/lib/cn";
 function Shot({ media, locale, sizes }: { media: Media; locale: Locale; sizes: string }) {
   return (
     <figure className="relative overflow-hidden rounded-tile bg-paper-deep after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-inset after:ring-ink/10">
-      <Image src={media.src} alt={tr(media.alt, locale)} width={media.width} height={media.height} sizes={sizes} className="h-auto w-full" />
+      <Image quality={92} src={media.src} alt={tr(media.alt, locale)} width={media.width} height={media.height} sizes={sizes} className="h-auto w-full" />
     </figure>
   );
 }
@@ -76,7 +76,7 @@ export default function WebBlockView({ web, locale, skip }: { web: WebBlock; loc
                   )}
                 >
                   <figure className="overflow-hidden rounded-[1.75rem] border-[5px] border-device bg-device shadow-device ring-1 ring-device-ring">
-                    <Image
+                    <Image quality={92}
                       src={m.src}
                       alt={tr(m.alt, locale)}
                       width={m.width}

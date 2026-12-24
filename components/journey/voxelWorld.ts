@@ -414,7 +414,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     screens: blocks,
     sun: sunDir,
     bake: [sky.bake],
-    grade: { lift: new THREE.Color(0.006, 0.012, 0.022), gain: air.gain, saturation: 1.1, contrast: 1.12, exposure: 1.06, vignette: 0.32, grain: 0.012, bloom: 0.26, rays: 0.6, crt: 0, ao: 0.55 },
+    grade: { lift: new THREE.Color(0.002, 0.005, 0.012), gain: air.gain, saturation: 1.1, contrast: 1.18, exposure: 1.12, vignette: 0.16, grain: 0.004, bloom: 0.26, rays: 0.6, crt: 0, ao: 0.55 },
     update(f) {
       time.value = f.time;
       const c = f.camera.position;

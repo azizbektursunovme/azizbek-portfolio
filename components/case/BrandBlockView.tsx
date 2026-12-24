@@ -168,7 +168,7 @@ export default function BrandBlockView({ brand, locale, skip }: { brand: BrandBl
                       className="relative min-w-0 overflow-hidden rounded-tile bg-paper-deep after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-inset after:ring-ink/10 md:basis-0"
                       style={{ flexGrow: m.width / m.height }}
                     >
-                      <Image
+                      <Image quality={92}
                         src={m.src}
                         alt={tr(m.alt, locale)}
                         width={m.width}

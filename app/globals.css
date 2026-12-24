@@ -222,5 +222,5 @@ html[data-journey] header {
 }
 /* The walk ends facing a bright window. */
 html[data-journey="end"] header {
-  background: linear-gradient(rgb(18 16 13 / 0.86), rgb(18 16 13 / 0.6) 55%, rgb(18 16 13 / 0)) no-repeat padding-box;
+  background: linear-gradient(rgb(18 16 13 / 0.78), rgb(18 16 13 / 0.5) 55%, rgb(18 16 13 / 0)) no-repeat padding-box;
 }

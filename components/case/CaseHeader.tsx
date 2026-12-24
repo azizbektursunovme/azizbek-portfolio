@@ -177,7 +177,7 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
           className="relative mt-8 overflow-hidden rounded-tile bg-paper-deep motion-safe:animate-hero-fade after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-inset after:ring-ink/10 md:mt-12"
           style={delay(480)}
         >
-          <Image
+          <Image quality={92}
             src={hero.media.src}
             alt={tr(hero.media.alt, locale)}
             width={hero.media.width}

@@ -55,9 +55,16 @@ describe("frame-time governor", () => {
   });
   it("lowers resolution until a weak graphics chip keeps up, within seconds", () => {
     const g = new Governor(0.1);
-    play(g, (x) => 5 + 45 * x.scale, 4);
+    play(g, (x) => 5 + 45 * x.scale, 6);
     expect(5 + 45 * g.scale).toBeLessThan(23);
-    expect(g.level).toBe(0);
+    // Bloom is cheap and stays.
+    expect(g.level).toBeLessThan(3);
+  });
+  it("gives up effects before the picture turns soft", () => {
+    const g = new Governor(0.1);
+    play(g, (x) => 4 + 24 * x.scale + 5 * (2 - Math.min(2, x.level)), 10);
+    expect(g.scale).toBeGreaterThanOrEqual(0.6);
+    expect(g.level).toBeGreaterThan(0);
   });
   it("reacts to frames slower than a quarter of a second too", () => {
     const g = new Governor(0.1);

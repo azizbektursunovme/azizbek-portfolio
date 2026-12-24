@@ -86,6 +86,13 @@ export class Display {
       v.load();
     }
   }
+  /** The full picture in place of the small one, for a visitor who has settled in front of it. */
+  private finer(i: number) {
+    const s = this.samples[i];
+    if (!s?.image || !s.small || s.video || !screenOptions.small || !screenOptions.close || this.asked.has(`f${i}`)) return;
+    this.asked.add(`f${i}`);
+    grab(this, s.image, this.gone.signal, (map, w, h) => { this.held[i]?.map.dispose(); this.held[i] = { map, ratio: w / h, flip: 1 }; });
+  }
   private idle() { return !this.held[this.index] && !this.asked.has(`p${this.index}`); }
   engage(on: boolean) {
     if (on) this.since = 0;
@@ -122,6 +129,7 @@ export class Display {
     // Swipe only once there is something to swipe to.
     if (this.slide < 1 && this.held[this.index]) this.slide = Math.min(1, this.slide + dt / 0.55);
     this.since += dt;
+    if (this.open && this.since > 0.9) this.finer(this.index);
     const e = 1 - Math.pow(1 - clamp(this.slide), 3), a = this.held[this.from], b = this.held[this.index];
     u.uSlide.value = this.slide >= 1 ? 1 : e;
     u.uOn.value = Math.max(this.on, a && this.slide < 1 ? 1 : 0);
@@ -156,6 +164,7 @@ export class Print {
   turn = 1;
   private maps: (THREE.Texture | undefined)[] = [];
   private asked = new Set<number>();
+  private fine = new Set<number>();
   private gone = new AbortController();
   constructor(private samples: Sample[], private mats: THREE.MeshStandardMaterial[]) {
     // A picture from the start, so the material need not be compiled again when the real one arrives.
@@ -172,12 +181,19 @@ export class Print {
       this.maps[i] = t;
       return;
     }
-    if (s.image) grab(this, (screenOptions.small && s.small) || s.image, this.gone.signal, (t) => {
+    if (s.image) this.fetch(i, (screenOptions.small && s.small) || s.image);
+  }
+  private fetch(i: number, url: string) {
+    grab(this, url, this.gone.signal, (t) => {
       // These hang on ordinary geometry, whose v starts at the bottom.
       t.repeat.y = -1;
       t.offset.y = 1;
       t.wrapT = THREE.ClampToEdgeWrapping;
+      const old = this.maps[i];
       this.maps[i] = t;
+      if (!old) return;
+      for (const m of this.mats) if (m.map === old) m.map = m.emissiveMap = t;
+      old.dispose();
     });
   }
   show(i: number) {
@@ -191,7 +207,9 @@ export class Print {
   update(dt: number, near: boolean, held = 0) {
     if (near && !this.asked.has(this.index) && budget.left-- > 0) this.want(this.index);
     for (const m of this.mats) m.emissive.setScalar(held * 0.42);
-    const t = this.maps[this.index];
+    const i = this.index, s = this.samples[i];
+    if (held > 0.97 && this.turn === 1 && s.image && s.small && screenOptions.small && screenOptions.close && !this.fine.has(i)) { this.fine.add(i); this.fetch(i, s.image); }
+    const t = this.maps[i];
     // The old sheet stays until the new one is there.
     if (!t) return;
     if (this.turn < 1) this.turn = Math.min(1, this.turn + dt / 0.6);

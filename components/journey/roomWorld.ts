@@ -4,54 +4,32 @@ import { mountains } from "./cityNature";
 import { makeMotes } from "./parts";
 import type { Quality } from "./quality";
 import { LAMP, RING, ROOM, adras, carpet, glaze, roomMaterials, surfaces } from "./roomLight";
-import { contactScreen, homeScreen, sketchPage, type Fonts, type RoomText } from "./roomPages";
+import { contactScreen, homeScreen, sketchPage, toolBoard, type Fonts, type RoomText } from "./roomPages";
 import * as parts from "./roomParts";
 import { Display, Print, budget, type Sample } from "./roomScreens";
-import { outlook, shafts } from "./roomView";
+import { outlook, shafts, starDoor } from "./roomView";
 import { frameTo, type View } from "./screens";
-import { ROOM_EYE, clamp, damp, lerp, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import { Stroll } from "./stroll";
+import { ROOM_EYE, damp, lerp, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
 
 /*
  * The last world: the workshop the signal comes from. A room on an upper floor
  * in Tashkent, late sun through a star lattice. Every device and piece of
  * furniture answers a tap, and what it holds is real work.
  */
-export type RoomThing = "monitor" | "laptop" | "tablet" | "phone" | "film" | "cards" | "truck" | "frames" | "rollup" | "tv" | "coffee" | "guides" | "sketchbook" | "resume";
-export type RoomToy = "lamp" | "chair" | "tea" | "plant";
+export type RoomThing = "monitor" | "laptop" | "tablet" | "phone" | "film" | "cards" | "truck" | "frames" | "rollup" | "tv" | "coffee" | "guides" | "sketchbook" | "resume" | "clients" | "tools";
+export type RoomToy = "lamp" | "chair" | "tea" | "plant" | "china" | "door";
 export const roomSlug = (id: RoomThing | RoomToy) => `room-${id}`;
 export interface RoomSource { samples: Record<RoomThing, Sample[]>; text: RoomText }
-type Room = World & { setHover: (s: string | null) => void };
+type Room = World & { stroll: Stroll; setHover: (s: string | null) => void };
 
 const EYE = ROOM_EYE;
 const DESK = 0.76, DESK_Z = -5.75;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const turn = (yaw: number, pitch = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"));
 
-/** Smooth path through keys of [t, …values]. */
-function glide(keys: number[][]) {
-  return (t: number, out: number[]) => {
-    let i = 1;
-    while (i < keys.length - 1 && t > keys[i][0]) i++;
-    const a = keys[i - 1], b = keys[i], d = b[0] - a[0], u = clamp((t - a[0]) / d), u2 = u * u, u3 = u2 * u;
-    for (let k = 1; k < a.length; k++) {
-      const m = (j: number) => {
-        const p = keys[j - 1], q = keys[j], n = keys[j + 1];
-        if (!p || !n) return 0;
-        const s0 = (q[k] - p[k]) / (q[0] - p[0]), s1 = (n[k] - q[k]) / (n[0] - q[0]);
-        // No overshoot at a turning point.
-        return s0 * s1 <= 0 ? 0 : (2 * s0 * s1) / (s0 + s1);
-      };
-      out[k - 1] = (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * d * m(i - 1) + (-2 * u3 + 3 * u2) * b[k] + (u3 - u2) * d * m(i);
-    }
-  };
-}
-
-/** When each name shows: as the visitor faces that side of the room. */
-const LEFT: [number, number] = [0.17, 0.5], RIGHT: [number, number] = [0.5, 0.78], AHEAD: [number, number] = [0.77, 2];
-const LABELS: Record<RoomThing | RoomToy, [number, number]> = {
-  monitor: [0.04, 2], laptop: AHEAD, tablet: AHEAD, phone: AHEAD, resume: AHEAD, sketchbook: AHEAD, cards: AHEAD, lamp: AHEAD,
-  truck: LEFT, guides: LEFT, coffee: LEFT, tea: LEFT, film: [0.06, 0.5], plant: [0.06, 0.4], chair: [0.06, 0.4], tv: RIGHT, frames: RIGHT, rollup: RIGHT,
-};
+/** From how many metres the names of the small things show; the rest can be read from anywhere. */
+const NEAR: Partial<Record<RoomThing | RoomToy, number>> = { laptop: 3.4, tablet: 3.2, phone: 3.4, resume: 3, sketchbook: 3, cards: 2.6, lamp: 3.6, coffee: 4.2, tea: 3.8, guides: 4.2, china: 3.6, plant: 4, chair: 4.4 };
 
 interface ThingOpts {
   id: RoomThing | RoomToy;
@@ -76,7 +54,7 @@ class Thing implements ScreenHandle {
   target = new THREE.Group();
   anchor: THREE.Vector3;
   window: [number, number] = [0.02, 2];
-  label: [number, number];
+  near?: number;
   hovered = false;
   private index = 0;
   private open = false;
@@ -87,7 +65,7 @@ class Thing implements ScreenHandle {
     this.slug = roomSlug(o.id);
     this.found = !o.tap;
     this.anchor = o.anchor;
-    this.label = LABELS[o.id];
+    this.near = NEAR[o.id];
     const air = new THREE.MeshBasicMaterial({ visible: false });
     for (const h of o.hits) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(...h.s), air);
@@ -123,15 +101,15 @@ class Thing implements ScreenHandle {
   dispose() { this.target.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); this.o.dispose?.(); }
 }
 
-export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality, narrow = false): Building<Room> {
+export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality): Building<Room> {
   const fine = quality.tier !== "low";
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0a0c");
   const time = { value: 0 };
   const light = { uDay: { value: 1 }, uLamp: { value: 0 }, uRing: { value: 0.5 } };
   const mat = roomMaterials(light);
-  const skin = surfaces(quality.tier === "high");
-  const range = mountains(quality.tier === "low" ? 1024 : 2048);
+  const skin = surfaces(fine);
+  const range = mountains(fine ? 3072 : 1536);
   const own = (id: RoomThing, draw: HTMLCanvasElement) => src.samples[id].map((x, i) => (i ? x : { ...x, draw }));
   const samples = { ...src.samples };
   samples.monitor = own("monitor", homeScreen(src.text, fonts));
@@ -139,6 +117,8 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   samples.phone = own("phone", contactScreen(src.text, fonts));
   yield;
   samples.sketchbook = own("sketchbook", sketchPage(src.text, fonts));
+  yield;
+  samples.tools = own("tools", toolBoard(src.text, fonts));
   yield;
 
   // ---------- light ----------
@@ -165,7 +145,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   }
 
   // ---------- materials ----------
-  const timber = (color: string, rough = 0.55, o: Parameters<typeof mat>[0] = {}) => mat({ color, map: skin.wood, bumpMap: skin.woodUp, bumpScale: 0.6, roughness: rough, ...o });
+  const timber = (color: string, rough = 0.55, o: Parameters<typeof mat>[0] = {}) => mat({ color, map: skin.wood, bumpMap: skin.woodUp, bumpScale: 0.28, roughness: rough, ...o });
   const walnut = timber("#8f6a4c"), dark = timber("#4a3222", 0.7);
   const ivory = mat({ color: "#ece3d0", bumpMap: skin.plaster, bumpScale: 1.5, roughness: 0.95 });
   const teal = mat({ color: "#3f8b92", bumpMap: skin.plaster, bumpScale: 1.6, roughness: 0.88 });
@@ -215,18 +195,43 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     s.holes.push(new THREE.Path([new THREE.Vector2(-WX, WY0), new THREE.Vector2(-WX, WY1), new THREE.Vector2(WX, WY1), new THREE.Vector2(WX, WY0)]));
     put(ivory, metres(new THREE.ExtrudeGeometry(s, { depth: T, bevelEnabled: false }), 0.7), M4(0, 0, ROOM.far - T));
   }
-  put(ivory, metres(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.top).rotateY(Math.PI).translate(0, ROOM.top / 2, ROOM.near), 0.7));
-  add(metres(new THREE.PlaneGeometry(ROOM.x * 2, depth).rotateX(Math.PI / 2).translate(0, ROOM.top, mid), 0.7), ivory);
-  put(teal, metres(new THREE.PlaneGeometry(depth, ROOM.top).translate(3.2 + mid, ROOM.top / 2, 0), 0.7), east);
+  add(metres(new THREE.PlaneGeometry(ROOM.x * 2 + 1, depth + 1).rotateX(Math.PI / 2).translate(0, ROOM.top, mid), 0.7), ivory);
+  put(teal, metres(new THREE.PlaneGeometry(depth + 1, ROOM.top + 0.3).translate(3.2 + mid, ROOM.top / 2, 0), 0.7), east);
   for (let i = 0; i < 9; i++) put(dark, parts.grain(box(0.12, 0.15, depth, -3.2 + i * 0.8, ROOM.top - 0.075, mid), "z", i * 0.31));
   for (const [w, s] of [[west, -1], [east, 1]] as const) put(ivory, metres(box(depth, 0.1, 0.02, s * (3.2 + mid), 0.05, 0.01), 0.7), w);
   put(ivory, metres(box(ROOM.x * 2, 0.1, 0.02, 0, 0.05, ROOM.far + 0.01), 0.7));
   yield;
 
+  // The wall behind the visitor: the star they came in by, the brands and the tools beside it.
+  {
+    const south = M4(0, 0, ROOM.near, Math.PI), R = 1.22, Y = 1.58;
+    const star = (r: number) => Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2, q = i % 2 ? r * 0.765 : r; return new THREE.Vector2(Math.cos(a) * q, Math.sin(a) * q); });
+    const wall = new THREE.Shape([new THREE.Vector2(-ROOM.x, 0), new THREE.Vector2(ROOM.x, 0), new THREE.Vector2(ROOM.x, ROOM.top), new THREE.Vector2(-ROOM.x, ROOM.top)]);
+    wall.holes.push(new THREE.Path(star(R).map((p) => new THREE.Vector2(p.x, p.y + Y))));
+    put(ivory, metres(new THREE.ShapeGeometry(wall), 0.7), south.clone());
+    put(ivory, parts.niche(star(R), 0.14), on(south, 0, Y, 0));
+    const rim = new THREE.Shape(star(R + 0.09));
+    rim.holes.push(new THREE.Path(star(R)));
+    put(brass, new THREE.ExtrudeGeometry(rim, { depth: 0.025, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 1 }), on(south, 0, Y, 0));
+    const glass = starDoor(new THREE.Shape(star(R)), light.uDay, time);
+    on(south, 0, Y, -0.13).decompose(glass.position, glass.quaternion, glass.scale);
+    scene.add(glass);
+    put(ivory, metres(box(ROOM.x * 2, 0.1, 0.02, 0, 0.05, 0.01), 0.7), south.clone());
+    things.push(new Thing({ id: "door", anchor: spot(on(south, 0, Y + 0.42, 0)).p, hits: [{ s: [R * 1.7, R * 1.7, 0.1], at: spot(on(south, 0, Y, -0.05)).p }], tap: () => {} }));
+    for (const [id, x] of [["clients", -2.42], ["tools", 2.42]] as const) {
+      const w = 1.38, h = 0.966, at = on(south, x, 1.62, 0.035), t = 0.045;
+      put(walnut, merge([parts.grain(parts.soft(w + t * 2, t, 0.05, 0.006, [0, h / 2 + t / 2, 0]), "x"), parts.grain(parts.soft(w + t * 2, t, 0.05, 0.006, [0, -h / 2 - t / 2, 0]), "x"), parts.grain(parts.soft(t, h, 0.05, 0.006, [w / 2 + t / 2, 0, 0]), "y"), parts.grain(parts.soft(t, h, 0.05, 0.006, [-w / 2 - t / 2, 0, 0]), "y")]), at.clone());
+      const paper = mat({ roughness: 0.7 }), p = new Print(samples[id], [paper]);
+      add(new THREE.PlaneGeometry(w, h).applyMatrix4(at), paper, scene, false);
+      things.push(new Thing({ id, anchor: spot(on(south, x, 1.62 + h / 2 + 0.1, 0.05)).p, hits: [{ s: [w + 0.1, h + 0.1, 0.1], at: spot(at).p }], views: [view(at, w + 0.1, h + 0.1)], show: (i) => p.show(i), update: (f, k, n) => p.update(f.dt, n, k), dispose: () => p.dispose() }));
+    }
+  }
+  yield;
+
   // Niches in the left wall, plastered white inside, the way old houses keep their china.
   const NICHES: [number, number, number, number][] = [[-1.5, 0.86, 1.4, 2.5], [0, 1.6, 1.4, 2.62], [1.5, 0.86, 1.4, 2.5]];
   {
-    const s = new THREE.Shape([new THREE.Vector2(-depth / 2, 0), new THREE.Vector2(depth / 2, 0), new THREE.Vector2(depth / 2, ROOM.top), new THREE.Vector2(-depth / 2, ROOM.top)].map((p) => p.add(new THREE.Vector2(-3.2 - mid, 0))));
+    const s = new THREE.Shape([new THREE.Vector2(-depth / 2 - 0.5, 0), new THREE.Vector2(depth / 2 + 0.5, 0), new THREE.Vector2(depth / 2 + 0.5, ROOM.top + 0.15), new THREE.Vector2(-depth / 2 - 0.5, ROOM.top + 0.15)].map((p) => p.add(new THREE.Vector2(-3.2 - mid, 0))));
     for (const [x, w, y0, y1] of NICHES) {
       const p = parts.archPoints(w, y0, y1);
       s.holes.push(new THREE.Path(p.map((q) => new THREE.Vector2(q.x + x, q.y))));
@@ -272,7 +277,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     at.decompose(g.position, g.quaternion, g.scale);
     add(m.shell, black, g);
     scene.add(g);
-    thing({ id: "monitor", anchor: V(0, DESK + m.y + h / 2 + 0.05, -5.94), hits: [{ s: [w, h + 0.05, 0.08], at: V(0, DESK + m.y, -5.95) }], views: [view(M4(0, DESK + m.y, -5.94), w, h)], body: g, ...lit(show("monitor", 16 / 9, m.screen, g)) });
+    thing({ id: "monitor", anchor: V(0, DESK + m.y + h / 2 + 0.05, -5.94), hits: [{ s: [w, h + 0.05, 0.08], at: V(0, DESK + m.y, -5.95) }, { s: [0.5, 0.06, 0.2], at: V(0.02, DESK + 0.02, -5.6) }, { s: [0.09, 0.07, 0.14], at: V(0.33, DESK + 0.02, -5.58) }], views: [view(M4(0, DESK + m.y, -5.94), w, h)], body: g, ...lit(show("monitor", 16 / 9, m.screen, g)) });
     yield;
     const k = parts.keyboard(), km = M4(0, DESK, -5.6);
     put(graphite, k.base, km); put(cream, k.cream, km); put(mat({ color: "#7d5a86", roughness: 0.6 }), k.dark, km); put(mat({ color: "#e25a3c", roughness: 0.5 }), k.accent, km);
@@ -282,7 +287,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   {
     const w = 0.37, h = 0.231, l = parts.laptop(w, h), g = new THREE.Group(), lid = new THREE.Group();
     g.position.set(-0.74, DESK, -5.72); g.rotation.y = 0.36;
-    add(l.base, silver, g); add(l.keys, black, g, false);
+    add(l.base, silver, g); add(l.keys, black, g, false); add(l.pad, steel, g, false);
     lid.position.set(0, 0.012, l.hinge); lid.rotation.x = -0.3;
     add(l.lid, silver, lid);
     g.add(lid);
@@ -421,7 +426,17 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   }
   yield;
   // China in the third niche.
-  for (const [x, r] of [[1.36, 0.21], [1.68, 0.16]] as const) { const g = parts.dish(r); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * 0.9); put(ware, g, on(west, x, 1.41 + r * 0.98, -0.2)); }
+  {
+    let spin = 0;
+    const plates = ([[1.36, 0.21], [1.68, 0.16]] as const).map(([x, r]) => {
+      const g = parts.dish(r).rotateX(0.22), uv = g.attributes.uv, stand = new THREE.Group();
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * 0.9);
+      on(west, x, 1.41 + r * 0.98, -0.2, 0, -0.22).decompose(stand.position, stand.quaternion, stand.scale);
+      scene.add(stand);
+      return add(g, ware, stand);
+    });
+    things.push(new Thing({ id: "china", anchor: spot(on(west, 1.5, 1.92, -0.05)).p, hits: [{ s: [0.26, 0.5, 0.74], at: spot(on(west, 1.5, 1.64, -0.16)).p }], tap: () => (spin = 11), update: (f) => { if (spin < 0.02) return; plates.forEach((p, i) => (p.rotation.z += spin * f.dt * (i ? -1.3 : 1))); spin = damp(spin, 0, 1.1, f.dt); } }));
+  }
   const steamM = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: time, uA: { value: 0 } },
     vertexShader: "varying vec2 vUv; void main(){ vUv=uv; vec4 c=modelViewMatrix*vec4(0.,position.y,0.,1.); c.x+=position.x; gl_Position=projectionMatrix*c; }",
@@ -439,7 +454,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     add(new THREE.PlaneGeometry(w, h).applyMatrix4(pm), ad);
     const puff = steam(spot(at.clone().multiply(M4(0, 0.1, 0.06))).p, 0.12, 0.3);
     thing({
-      id: "coffee", anchor: spot(on(west, -0.62, 1.29, 0.25)).p, hits: [{ s: [0.36, 0.42, 0.62], at: spot(on(west, -0.58, 1.05, 0.25)).p }], views: [view(on(west, -0.55, 1.03, 0.4), 0.62, 0.44)],
+      id: "coffee", anchor: spot(on(west, -0.62, 1.29, 0.25)).p, hits: [{ s: [0.36, 0.42, 0.62], at: spot(on(west, -0.58, 1.05, 0.25)).p }, { s: [0.44, 0.82, 1.34], at: spot(on(west, -0.68, 0.41, 0.24)).p }], views: [view(on(west, -0.55, 1.03, 0.4), 0.62, 0.44)],
       show: (i) => p.show(i), update: (f, k, n) => { p.update(f.dt, n, k); puff.value = 0.25 + 0.6 * k; lampM.color.setRGB(0.4 + 3 * k, 0.12 + 1.1 * k, 0.04 + 0.2 * k); }, dispose: () => p.dispose(),
     });
   }
@@ -452,7 +467,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     const puff = steam(spot(at.clone().multiply(M4(0.16, 0.05, 0.09))).p, 0.13, 0.3);
     let pour = 0;
     thing({
-      id: "tea", anchor: spot(on(west, 0.72, 1.1, 0.26)).p, hits: [{ s: [0.42, 0.24, 0.46], at: spot(on(west, 0.74, 0.95, 0.28)).p }], tap: () => (pour = 1),
+      id: "tea", anchor: spot(on(west, 0.72, 1.1, 0.26)).p, hits: [{ s: [0.42, 0.24, 0.46], at: spot(on(west, 0.74, 0.95, 0.28)).p }, { s: [0.44, 0.82, 1.34], at: spot(on(west, 0.68, 0.41, 0.24)).p }], tap: () => (pour = 1),
       update: (f) => { pour = Math.max(0, pour - f.dt / 2.6); const k = smooth(0, 0.25, pour) * smooth(1, 0.75, pour); pot.position.set(0.02 * k, 0.014 + 0.11 * k, 0.07 * k); pot.rotation.set(0, -0.55 * k, -0.62 * k); puff.value = 0.22 + 1.1 * smooth(0, 0.4, pour); },
     });
   }
@@ -551,23 +566,36 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   scene.add(dust);
 
   // ---------- the visitor's way ----------
-  // Yaw instead of a point to look at: from the left wall to the right one the head turns past the window.
-  const path = narrow
-    ? glide([[0, 0, EYE, 0, 0, 0], [0.12, 0, EYE, -0.7, 0, -0.03], [0.26, 1.7, 1.55, -2.5, 1.5, -0.07], [0.4, 1.5, 1.52, -4.2, 1.35, -0.09], [0.54, -1.7, 1.55, -4.1, -1.5, -0.05], [0.68, -1.6, 1.55, -2.3, -1.55, -0.1], [0.82, -0.62, 1.5, -3.6, 0, -0.17], [0.93, 0.62, 1.5, -3.6, 0, -0.17], [1, 0, 1.48, -3.3, 0, -0.12]])
-    : glide([[0, 0, EYE, 0, 0, 0], [0.12, 0.05, EYE, -0.8, 0, -0.03], [0.3, 0.1, 1.56, -2.7, 1.42, -0.07], [0.42, -0.1, 1.52, -3.3, 1.3, -0.09], [0.6, -0.2, 1.55, -3.2, -1.3, -0.05], [0.72, 0, 1.55, -2.9, -1.4, -0.07], [0.9, 0, 1.48, -3.75, 0, -0.12], [1, 0, 1.46, -3.95, 0, -0.12]]);
-  const step: number[] = [];
+  // The scroll only brings them in through the star; from there on they walk by themselves.
+  const START = { x: 0, z: -1.35, pitch: -0.05 };
+  const stroll = new Stroll(START, { x: ROOM.x, near: ROOM.near, far: ROOM.far }, [
+    { x: 0, z: DESK_Z, w: 1.35, d: 0.4 }, { x: -3.46, z: -3.2, w: 0.24, d: 1.35 }, { x: 3.48, z: -2.02, w: 0.22, d: 0.95 }, { x: 2.75, z: -5.85, w: 0.38, d: 0.16 },
+    { x: RING.x, z: RING.z, r: 0.27 }, { x: -3.1, z: -5.75, r: 0.2 }, { x: -1.5, z: -4.6, r: 0.33 },
+  ]);
+  const marker = new THREE.Group();
+  {
+    const shape = (r: number) => Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2, q = i % 2 ? r * 0.765 : r; return new THREE.Vector2(Math.cos(a) * q, Math.sin(a) * q); });
+    const ring = (r: number, t: number) => { const o = new THREE.Shape(shape(r)); o.holes.push(new THREE.Path(shape(r - t))); return new THREE.ShapeGeometry(o); };
+    const m = new THREE.Mesh(merge([ring(0.2, 0.022), ring(0.115, 0.014)]).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffd27a").multiplyScalar(1.4), transparent: true, opacity: 0.85, depthWrite: false }));
+    m.renderOrder = 13;
+    marker.add(m);
+    marker.visible = false;
+    scene.add(marker);
+  }
   const pose = (t: number, out: Pose) => {
-    path(t, step);
-    const [x, y, z, yaw, pitch] = step;
-    out.pos.set(x, y, z);
-    out.look.set(x - Math.sin(yaw) * Math.cos(pitch) * 5, y + Math.sin(pitch) * 5, z - Math.cos(yaw) * Math.cos(pitch) * 5);
+    // Leaving by scroll glides back to the door from wherever the visitor stands.
+    const k = smooth(0.5, 1, t), way = smooth(0, 1, t);
+    const yaw = Math.atan2(Math.sin(stroll.yaw), Math.cos(stroll.yaw)) * k, pitch = lerp(START.pitch * way, stroll.pitch, k);
+    const x = lerp(START.x * way, stroll.x, k), z = lerp(START.z * way, stroll.z, k);
+    out.pos.set(x, EYE, z);
+    out.look.set(x - Math.sin(yaw) * Math.cos(pitch) * 5, EYE + Math.sin(pitch) * 5, z - Math.cos(yaw) * Math.cos(pitch) * 5);
   };
 
   return {
-    scene, pose, screens: things,
+    scene, pose, stroll, screens: things,
     envFrom: studio, envIntensity: 0.9,
     bake: [...skin.bake, ...range.bake],
-    grade: { lift: new THREE.Color(0.01, 0.007, 0.006), gain: new THREE.Color(1.02, 1, 0.96), saturation: 1.06, contrast: 1.08, exposure: 1.06, vignette: 0.34, grain: 0.014, bloom: 0.22, rays: 0, crt: 0, ao: 0.32 },
+    grade: { lift: new THREE.Color(0.01, 0.007, 0.006), gain: new THREE.Color(1.02, 1, 0.96), saturation: 1.06, contrast: 1.12, exposure: 1.12, vignette: 0.14, grain: 0.004, bloom: 0.14, rays: 0, crt: 0, ao: 0.32 },
     setHover: (s) => things.forEach((t) => (t.hovered = t.slug === s)),
     update(f) {
       time.value = f.time;
@@ -578,6 +606,14 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       u.uTime.value = f.time;
       u.uCam.value.copy(f.camera.position);
       u.uA.value = 0.1 + 0.45 * light.uDay.value;
+      if (f.t < 0.45) stroll.reset();
+      const spot = f.active && f.t > 0.97 ? stroll.goal ?? stroll.spot : null;
+      marker.visible = !!spot;
+      if (spot) {
+        marker.position.set(damp(marker.position.x, spot.x, 26, f.dt), 0.016, damp(marker.position.z, spot.z, 26, f.dt));
+        marker.rotation.y = f.time * 0.5;
+        marker.scale.setScalar(stroll.goal ? 0.86 + 0.1 * Math.sin(f.time * 9) : 1);
+      }
       const n = near(f);
       budget.left = 1;
       things.forEach((t) => t.update(f, n));

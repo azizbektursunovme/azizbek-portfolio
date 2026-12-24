@@ -1,6 +1,8 @@
 /*
- * Decides resolution and effects from measured frame times. No three.js in
- * here, so its judgement is unit-tested without a graphics card.
+ * Decides resolution and effects from measured frame times. A sharp picture
+ * comes before a rich one: a little resolution goes first, then the costly
+ * effects, and only then the rest of the resolution. No three.js in here, so
+ * its judgement is unit-tested without a graphics card.
  */
 export type Verdict = "lower" | "raise" | "slow" | "stuck" | null;
 
@@ -12,6 +14,8 @@ export class Governor {
   /** 0 = every effect … LEVELS = the bare scene. */
   level = 0;
   static readonly LEVELS = 3;
+  /** Share of the pixels below which softness starts to show, even enlarged with care. */
+  static readonly CRISP = 0.6;
   private frames: number[] = [];
   private total = 0;
   private cut?: { ms: number; from: number; pixels: boolean };
@@ -76,8 +80,10 @@ export class Governor {
       this.cut = undefined;
       return "lower";
     }
-    if (!this.pixelsFree && this.scale > this.floor * 1.02) {
-      this.scale = Math.max(this.floor, this.scale * Math.min(0.85, Math.max(0.35, 16 / m)));
+    // First down to where it is still crisp; past that only once two levels of effects are gone.
+    const stop = this.level < 2 ? Math.max(this.floor, Governor.CRISP) : this.floor;
+    if (!this.pixelsFree && this.scale > stop * 1.02) {
+      this.scale = Math.max(stop, this.scale * Math.min(0.85, Math.max(0.35, 16 / m)));
       this.cut = { ms: m, from, pixels: true };
       return "lower";
     }
@@ -104,7 +110,9 @@ export class Governor {
     if (++this.good < 6 || this.locked || (this.level === 0 && this.scale >= 1)) return null;
     this.good = 0;
     this.raised = 4;
-    if (this.level > 0) this.level--;
+    if (this.level === Governor.LEVELS) this.level--;
+    else if (this.scale < Governor.CRISP) this.scale = Math.min(Governor.CRISP, this.scale * 1.35);
+    else if (this.level > 0) this.level--;
     else this.scale = Math.min(1, this.scale * 1.35);
     return "raise";
   }

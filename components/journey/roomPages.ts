@@ -1,6 +1,6 @@
 import { canvas } from "./util";
 
-/* The three pages the workshop writes itself: the monitor's home screen, the phone's contacts, the sketchbook. */
+/* The pages the workshop writes itself: the monitor's home screen, the phone's contacts, the sketchbook, the tool board. */
 export interface RoomText {
   name: string;
   title: string;
@@ -8,6 +8,7 @@ export interface RoomText {
   open: string;
   contacts: { label: string; at: string }[];
   concepts: { heading: string; names: string[] };
+  tools: { heading: string; groups: { name: string; items: string[] }[] };
 }
 export interface Fonts { serif: string; sans: string }
 
@@ -90,6 +91,28 @@ export function sketchPage(t: RoomText, f: Fonts) {
     g.fillStyle = "#b03c2c"; g.font = `400 46px ${f.serif}`; g.fillText(`${i + 1}.`, x, y);
     g.fillStyle = "#24304a"; fit(g, n, 420, 64, (p) => `400 ${p}px ${f.serif}`); g.fillText(n, x + 62, y);
     g.strokeStyle = "rgb(36 48 74 / 0.35)"; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 62, y + 22); g.bezierCurveTo(x + 180, y + 16, x + 300, y + 28, x + 440, y + 20); g.stroke();
+  });
+  return c;
+}
+
+export function toolBoard(t: RoomText, f: Fonts) {
+  const W = 1500, H = 1050;
+  const { c, g } = canvas(W, H);
+  g.fillStyle = "#123c40"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "rgb(143 226 214 / 0.13)"; g.lineWidth = 4;
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) star(g, i * 188, j * 188, 62);
+  g.fillStyle = "#fbf3e2"; fit(g, t.tools.heading, 900, 132, (p) => `400 ${p}px ${f.serif}`); g.fillText(t.tools.heading, 90, 180);
+  t.tools.groups.forEach((x, i) => {
+    let left = 90, y = 330 + i * 250;
+    g.fillStyle = "#f2c14e"; g.font = `600 40px ${f.sans}`; g.fillText(x.name, left, y - 44);
+    g.font = `600 44px ${f.sans}`;
+    for (const it of x.items) {
+      const w = g.measureText(it).width + 60;
+      if (left + w > W - 80) { left = 90; y += 98; }
+      g.fillStyle = "#f3ecdc"; g.beginPath(); g.roundRect(left, y - 14, w, 80, 16); g.fill();
+      g.fillStyle = "#16262e"; g.fillText(it, left + 30, y + 41);
+      left += w + 22;
+    }
   });
   return c;
 }

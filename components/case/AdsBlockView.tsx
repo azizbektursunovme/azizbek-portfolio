@@ -79,7 +79,7 @@ export default function AdsBlockView({ ads, locale }: { ads: AdsBlock; locale: L
                 <li key={m.src} className="min-w-0">
                   <figure>
                     <div className="overflow-hidden rounded-tile border border-rule">
-                      <Image
+                      <Image quality={92}
                         src={m.src}
                         alt={tr(m.alt, locale)}
                         width={m.width}

@@ -32,7 +32,7 @@ interface StopProps {
 type Phase = "idle" | "loading" | "ready" | "off";
 
 /** Each world's share of the scroll track. */
-const LENGTHS = [1, 1.15, 1.25, 1];
+const LENGTHS = [1, 1.15, 1.25, 0.35];
 const TOTAL = LENGTHS.reduce((a, b) => a + b, 0);
 /** Where each world begins on the track, 0..1. */
 const STARTS = LENGTHS.map((_, i) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / TOTAL);
@@ -47,7 +47,7 @@ const gaveUp = () => { try { return sessionStorage.getItem("walk") === "off"; } 
 /** Skipped on this visit: coming back from a case shows the light version again. A reload brings the walk back. */
 let skipped = false;
 
-const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onOpen() {}, onProgress() {}, onLabels() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
+const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
 
 /** A walk left for a case study is kept for two minutes, so Back returns to it at once. Phones let go of it to free memory. */
 let kept: { engine: Engine; key: string; timer: number } | undefined;
@@ -83,6 +83,11 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   const [open, setOpen] = useState<string | null>(null);
   /** Which of the things an open device holds is up. */
   const [sample, setSample] = useState(0);
+  /** In the workshop, steering by themselves. */
+  const [roam, setRoam] = useState(false);
+  /** What of it they have tried already: the hints for these are gone. */
+  const [tried, setTried] = useState({ turn: false, walk: false, open: false });
+  const press = useRef<{ id: number; x: number; y: number; far: number; label: boolean } | null>(null);
   /** World the visitor asked for while it is still being built. */
   const [waiting, setWaiting] = useState<number | null>(null);
   const [slow, setSlow] = useState<"no" | "yes" | "ignored">("no");
@@ -126,6 +131,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     const narrow = window.innerWidth / window.innerHeight < 0.8;
     const key = JSON.stringify([tape, name, narrow]);
     const sizes = new Map<string, { w: number; h: number; at: string }>();
+    let first: string | undefined;
     /** Boxes of the names already placed in this frame. */
     const spots: number[][] = [];
     const events: EngineEvents = {
@@ -138,12 +144,19 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
       onOpen: (slug, i) => {
         setSample(i);
         setOpen(slug);
+        if (inRoom(slug)) setTried((t) => ({ ...t, open: true }));
       },
       onProgress: (w, t) => {
         bar.current?.style.setProperty("--walk", ((w + t) / stops.length).toFixed(4));
         setCoda(t > 0.85);
       },
       onLabels: (list: LabelState[]) => {
+        // Another world: the labels of the one before go with it.
+        if (list[0]?.slug !== first) {
+          first = list[0]?.slug;
+          const here = new Set(list.map((l) => l.slug));
+          for (const [slug, b] of tags.current) if (!here.has(slug)) { b.dataset.show = "false"; b.tabIndex = -1; }
+        }
         for (const l of list) {
           const b = tags.current.get(l.slug);
           if (!b) continue;
@@ -177,6 +190,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
           b.style.transform = `translate3d(${l.x.toFixed(1)}px,${l.y.toFixed(1)}px,0) translate(-50%,-100%)`;
         }
       },
+      onRoam: setRoam,
       onWait: (w) => setWaiting(w ? Math.min(stops.length - 1, STARTS.findLastIndex((s) => s <= progress())) : null),
       onSlow: (hopeless) => {
         if (!hopeless) return setSlow((v) => (v === "no" ? "yes" : v));
@@ -256,7 +270,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
                   ...[`400 40px ${fonts.serif}`, `400 40px ${fonts.sans}`, `600 40px ${fonts.sans}`].map((f) => document.fonts.load(f, room.text.name + room.text.title).catch(() => [])),
                 ]);
                 const samples = Object.fromEntries(room.items.map((i) => [i.id, i.samples.map((s) => s.show)])) as Parameters<typeof m.createRoomWorld>[0]["samples"];
-                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q, narrow);
+                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q);
               },
             },
           ],
@@ -321,7 +335,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     };
     const key = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey || root.current?.dataset.roam) return;
       if (ev.code === "KeyW" || ev.code === "KeyS") window.scrollBy({ top: ev.code === "KeyW" ? 170 : -170, behavior: "smooth" });
     };
     size();
@@ -339,6 +353,38 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     };
   }, [phase, progress]);
 
+  // In the workshop the wheel and the keys walk instead of scrolling the page.
+  useEffect(() => {
+    const e = engine.current, el = root.current;
+    if (!roam || !e || !el) return;
+    const walked = () => setTried((t) => (t.walk ? t : { ...t, walk: true }));
+    const wheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey || (ev.target as HTMLElement).closest("[role=dialog]")) return;
+      if (!e.wheel(ev.deltaY * (ev.deltaMode === 1 ? 32 : ev.deltaMode === 2 ? 400 : 1))) return;
+      ev.preventDefault();
+      if (Math.abs(ev.deltaY) > 30) walked();
+    };
+    const key = (ev: KeyboardEvent) => {
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (!e.walkKey(ev.code, ev.type === "keydown")) return;
+      ev.preventDefault();
+      if (/^(Key[WASD]|Arrow(Up|Down))$/.test(ev.code)) walked();
+      else setTried((t) => (t.turn ? t : { ...t, turn: true }));
+    };
+    const stop = () => e.letGo();
+    el.addEventListener("wheel", wheel, { passive: false });
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    window.addEventListener("blur", stop);
+    return () => {
+      stop();
+      el.removeEventListener("wheel", wheel);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      window.removeEventListener("blur", stop);
+    };
+  }, [roam]);
+
   /** The small keys on the left: hop straight to a world. */
   const hop = useCallback((i: number) => {
     const el = root.current;
@@ -349,6 +395,26 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     engine.current?.setProgress(p);
     engine.current?.warp();
   }, []);
+  /** Out through the star door: back in front of the globe. */
+  const leave = useCallback(() => {
+    const el = root.current;
+    if (!el) return;
+    const p = STARTS[3] - 0.11 / TOTAL;
+    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
+    engine.current?.setProgress(p);
+    engine.current?.warp();
+  }, []);
+  /** A tap on the picture itself, not on a label. */
+  const poke = useCallback((x: number, y: number) => {
+    const e = engine.current;
+    if (!e) return;
+    // The canvas itself: the box around it has no height of its own.
+    const box = e.el.getBoundingClientRect();
+    const slug = e.click(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
+    if (slug === "room-door") leave();
+    else if (slug && !inRoom(slug)) setHits((h) => ({ ...h, [slug]: Math.min(3, (h[slug] ?? 0) + 1) }));
+    else if (!slug && root.current?.dataset.roam) setTried((t) => (t.walk ? t : { ...t, walk: true }));
+  }, [leave]);
 
   /** Swaps the walk for the light version in place; the link's own address does the same in a new tab. */
   const skip = useCallback((ev: MouseEvent) => {
@@ -411,20 +477,41 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   const fps = live && /[?&]fps\b/.test(window.location.search);
 
   return (
-    <section ref={root} aria-label={copy.region} data-testid="journey" data-phase={phase} className={css.track}>
-      <div className={css.stage}>
+    <section ref={root} aria-label={copy.region} data-testid="journey" data-phase={phase} data-roam={roam || undefined} className={css.track}>
+      <div
+        className={css.stage}
+        onPointerDown={(ev) => {
+          const on = ev.target as HTMLElement;
+          if (!roam || open || press.current || ev.button || on.closest("nav, a, [role=dialog], [role=status]")) return;
+          press.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, far: 0, label: !!on.closest("[data-thing]") };
+        }}
+        onPointerMove={(ev) => {
+          const p = press.current;
+          if (!p || p.id !== ev.pointerId) return;
+          const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+          p.far += Math.hypot(dx, dy);
+          // A hand is never quite still: a few pixels are still a tap.
+          if (p.far < 6) return;
+          // From here on it is a drag, also when it began on a label: that must not open.
+          if (!ev.currentTarget.hasPointerCapture(ev.pointerId)) ev.currentTarget.setPointerCapture(ev.pointerId);
+          engine.current?.drag(dx, dy);
+          p.x = ev.clientX;
+          p.y = ev.clientY;
+          if (p.far > 90 && !tried.turn) setTried((t) => ({ ...t, turn: true }));
+        }}
+        onPointerUp={(ev) => {
+          const p = press.current;
+          if (!p || p.id !== ev.pointerId) return;
+          press.current = null;
+          engine.current?.endDrag();
+          if (p.far < 6 && !p.label && !open) poke(ev.clientX, ev.clientY);
+        }}
+        onPointerCancel={() => { press.current = null; engine.current?.endDrag(); }}
+      >
         <div
           ref={holder}
           aria-hidden="true"
-          onClick={(ev) => {
-            const e = engine.current;
-            if (!e || open) return;
-            const r = ev.currentTarget.getBoundingClientRect();
-            const x = ((ev.clientX - r.left) / r.width) * 2 - 1;
-            const y = 1 - ((ev.clientY - r.top) / r.height) * 2;
-            const slug = e.click(x, y);
-            if (slug) setHits((h) => ({ ...h, [slug]: Math.min(3, (h[slug] ?? 0) + 1) }));
-          }}
+          onClick={(ev) => { if (!open && !roam) poke(ev.clientX, ev.clientY); }}
         />
         {fps ? <Meter engine={engine} /> : null}
 
@@ -488,7 +575,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
               tabIndex={-1}
               style={{ "--glow": i.glow } as React.CSSProperties}
               aria-label={`${i.name}: ${i.says}`}
-              onClick={() => engine.current?.hit(`room-${i.id}`)}
+              onClick={() => (i.id === "door" ? leave() : engine.current?.hit(`room-${i.id}`))}
             >
               <span className={css.spotName}><b>{i.name}</b><em>{i.says}</em></span>
               <i aria-hidden="true" />
@@ -507,6 +594,13 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
             <p className={css.placeName}>{current.name}</p>
             <p className={css.placeLine} key={String(coda)}>{coda && current.coda ? current.coda : current.line}</p>
           </div>
+          {roam ? (
+            <ul className={css.guide}>
+              {([["turn", copy.turnMouse, copy.turnTouch], ["walk", copy.walkMouse, copy.walkTouch], ["open", copy.openThing, copy.openThing]] as const).map(([k, mouse, touch]) => (
+                <li key={k} data-done={tried[k] || undefined}><span className={css.byMouse}>{mouse}</span><span className={css.byTouch}>{touch}</span></li>
+              ))}
+            </ul>
+          ) : null}
           <p className={cn(css.scroll, walked && css.scrollGone)} aria-hidden={walked}>
             <span aria-hidden="true" />
             {copy.scroll}

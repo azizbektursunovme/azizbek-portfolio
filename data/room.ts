@@ -2,6 +2,7 @@ import type { RoomSource, RoomThing, RoomToy } from "@/components/journey/roomWo
 import { projectTitle, tr } from "@/lib/localize";
 import { aboutCopy, contactCopy } from "./about";
 import { experience } from "./experience";
+import { heroCopy } from "./hero";
 import { profile } from "./profile";
 import { archive, getProject, redesignLinks } from "./projects";
 import { caseCopy } from "./sections";
@@ -46,6 +47,8 @@ const names: Record<RoomThing, [Localized, Localized, string]> = {
   coffee: [L("Coffee machine", "Кофемашина", "Qahva mashinasi"), L("Product ad", "Реклама товара", "Mahsulot reklamasi"), "#ffa14a"],
   guides: [L("Brand book", "Брендбук", "Brendbuk"), L("Pages of two guides", "Страницы двух гайдов", "Ikki qoʻllanma sahifalari"), "#c9a2f2"],
   sketchbook: [L("Sketchbook", "Скетчбук", "Eskiz daftar"), L("Redesign concepts", "Концепции редизайна", "Redizayn konsepsiyalari"), "#ffd27a"],
+  clients: [L("Brand board", "Доска брендов", "Brendlar taxtasi"), heroCopy.marksLabel, "#efe6d4"],
+  tools: [L("Tool board", "Доска инструментов", "Vositalar taxtasi"), L("What I work with", "С чем я работаю", "Nimalar bilan ishlayman"), "#8fe2d6"],
   resume: [L("Resume", "Резюме", "Rezyume"), L("Experience and study", "Опыт и учёба", "Tajriba va ta’lim"), "#fbf3e2"],
 };
 const toyNames: Record<RoomToy, [Localized, Localized]> = {
@@ -53,6 +56,8 @@ const toyNames: Record<RoomToy, [Localized, Localized]> = {
   chair: [L("Chair", "Кресло", "Kreslo"), L("Give it a spin", "Покрутить", "Aylantiring")],
   tea: [L("Teapot", "Чайник", "Choynak"), L("Pour some tea", "Налить чаю", "Choy quying")],
   plant: [L("Ficus", "Фикус", "Fikus"), L("Rustle the leaves", "Пошелестеть", "Shitirlating")],
+  china: [L("Lagan plates", "Блюда-ляганы", "Laganlar"), L("Set them spinning", "Раскрутить", "Aylantiring")],
+  door: [L("Star door", "Дверь-звезда", "Yulduz eshik"), L("Back to the globe", "Назад к глобусу", "Globusga qaytish")],
 };
 
 const own = {
@@ -84,10 +89,10 @@ export function roomFor(locale: Locale): RoomData {
   };
   const site = (slug: string, image = `/work/${slug}/desktop-full.webp`) => work(slug, { image, small: `/journey/s/${slug}.webp`, fit: "page" });
   const mobile = (slug: string) => work(slug, { image: `/work/${slug}/mobile-1.webp`, fit: "page" }, { role: t(own.mobile) });
-  const old = (name: string, full = false): RoomSample => {
+  const old = (name: string): RoomSample => {
     const a = archive.find((x) => x.src.includes(`/${name}-thumb`));
     if (!a) throw new Error(`Room: unknown picture "${name}"`);
-    return { title: t(a.label), role: a.year, text: [t(a.alt)], show: full && a.full ? { image: a.full.src, small: a.src } : { image: a.src } };
+    return { title: t(a.label), role: a.year, text: [t(a.alt)], show: { image: a.full?.src ?? a.src, small: a.src } };
   };
   const guide = (slug: string, key: string, pages: number[]): RoomSample[] => pages.map((n) => {
     const s = work(slug, { image: `/journey/room/guide-${key}-${n}.webp` }, { role: `${t(own.guidePage)} ${n}` });
@@ -131,16 +136,22 @@ export function roomFor(locale: Locale): RoomData {
     rollup: [
       old("flyer"),
       // The two sides carry Ijarachi's name.
-      { title: "Ijarachi", role: t(own.flyer), text: [t(own.front)], show: { image: "/images-portfolio/flyer-front-thumb.webp" } },
-      { title: "Ijarachi", role: t(own.flyer), text: [t(own.back)], show: { image: "/images-portfolio/flyer-back-thumb.webp" } },
+      { title: "Ijarachi", role: t(own.flyer), text: [t(own.front)], show: { image: "/images-portfolio/flyer-front-full.webp", small: "/images-portfolio/flyer-front-thumb.webp" } },
+      { title: "Ijarachi", role: t(own.flyer), text: [t(own.back)], show: { image: "/images-portfolio/flyer-back-full.webp", small: "/images-portfolio/flyer-back-thumb.webp" } },
     ],
     tv: [
       work("fragrise", { image: "/work/fragrise/app-stream.webp", fit: "whole", back: "#0a0a0b" }, { role: t(own.stream) }),
-      ...["ijarachi-banner1", "ijarachi-banner2", "banner-school2"].map((n) => { const s = old(n, true); return { ...s, show: { ...s.show, fit: "whole" as const, back: n === "banner-school2" ? "#0b3b2c" : "#eef0f2" } }; }),
+      ...["ijarachi-banner1", "ijarachi-banner2", "banner-school2"].map((n) => { const s = old(n); return { ...s, show: { ...s.show, fit: "whole" as const, back: n === "banner-school2" ? "#0b3b2c" : "#eef0f2" } }; }),
     ],
     coffee: [old("product-design")],
     guides: [...guide("jjr-transportation", "jjr", [1, 2, 4, 6]), ...guide("davr-group", "davr", [1, 2, 4, 7])],
     sketchbook: [{ title: t(own.concepts), text: [t(own.conceptsText)], links: redesignLinks.map((r) => ({ label: r.name, href: r.url, kind: "out" })), show: {} }],
+    clients: [{
+      title: t(heroCopy.marksLabel), text: [profile.clientMarks.map((m) => m.name).join(", ")],
+      links: ["jjr-transportation", "davr-group", "fragrise", "good-idea-cargo-ads", "8iz"].map((slug) => ({ label: getProject(slug)!.client, href: `/${locale}/work/${slug}`, kind: "case" })),
+      show: { image: "/journey/room/clients.webp" },
+    }],
+    tools: [{ title: t(aboutCopy.tools), facts: profile.tools.map((g) => ({ title: t(aboutCopy.toolGroups[g.group]), text: g.items.join(", ") })), show: {} }],
     resume: [{
       title: t(aboutCopy.experience), role: t(profile.status),
       facts: [
@@ -157,6 +168,7 @@ export function roomFor(locale: Locale): RoomData {
     text: {
       name: profile.name, title: t(profile.jobTitle), line: t(profile.tagline), open: t(profile.openTo),
       contacts: contacts.map(({ label, at }) => ({ label, at })), concepts: { heading: t(own.concepts), names: redesignLinks.map((r) => r.name) },
+      tools: { heading: t(aboutCopy.tools), groups: profile.tools.map((g) => ({ name: t(aboutCopy.toolGroups[g.group]), items: g.items })) },
     },
   };
 }

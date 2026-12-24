@@ -349,7 +349,7 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
     scene, pose, screens: sets,
     envFrom: studio, envIntensity: 0.85,
     portal: withPortal ? { origin: V(0, GLOBE.y - ROOM_EYE, STAR_Z), surface, from: WALK + 0.03 } : undefined,
-    grade: { lift: new THREE.Color(0.012, 0.006, 0.016), gain: new THREE.Color(1.02, 1, 0.98), saturation: 1.08, contrast: 1.08, exposure: 1, vignette: 0.42, grain: 0.02, bloom: 0.34, rays: 0, crt: 0.16, ao: 0.6 },
+    grade: { lift: new THREE.Color(0.012, 0.006, 0.016), gain: new THREE.Color(1.02, 1, 0.98), saturation: 1.08, contrast: 1.08, exposure: 1.1, vignette: 0.24, grain: 0.006, bloom: 0.26, rays: 0, crt: 0.07, ao: 0.6 },
     shake: () => shake,
     setHover: (s) => sets.forEach((x) => (x.hovered = x.slug === s)),
     update(f) {

@@ -92,7 +92,8 @@ export function laptop(w: number, h: number) {
   const D = h + 0.02;
   return {
     base: merge([soft(w + 0.016, 0.014, D, 0.006, [0, 0.007, 0])]),
-    keys: merge([box(w * 0.86, 0.002, D * 0.42, 0, 0.0145, -D * 0.16), box(w * 0.34, 0.0015, D * 0.26, 0, 0.0145, D * 0.27)]),
+    keys: merge(Array.from({ length: 65 }, (_, i) => { const c = i % 13, r = Math.floor(i / 13), u = (w * 0.86) / 13, v = (D * 0.42) / 5; return box(u - 0.0032, 0.0022, v - 0.0032, -w * 0.43 + u * (c + 0.5), 0.0152, -D * 0.37 + v * (r + 0.5)); })),
+    pad: box(w * 0.34, 0.0008, D * 0.28, 0, 0.0144, D * 0.27),
     lid: slab(w + 0.016, h + 0.018, 0.008, 0.01, 0.002).translate(0, h / 2 + 0.009, 0),
     screen: new THREE.PlaneGeometry(w, h).translate(0, h / 2 + 0.009, 0.0012),
     hinge: -D / 2 + 0.004,

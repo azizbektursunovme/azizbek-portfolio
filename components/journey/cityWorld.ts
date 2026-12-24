@@ -756,7 +756,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     envFrom: cloudSky(DAY, sunDir, 8).dome, envIntensity: 0.8,
     bake: [skin.bake, sky.bake, ...range.bake],
     portal: withPortal ? { origin, surface, from: 0.83 } : undefined,
-    grade: { lift: new THREE.Color(0.006, 0.012, 0.014), gain: new THREE.Color(1.0, 1.0, 0.985), saturation: 1.02, contrast: 1.12, exposure: 1.16, vignette: 0.26, grain: 0.012, bloom: 0.13, rays: 0.3, crt: 0, ao: 0.75 },
+    grade: { lift: new THREE.Color(0.002, 0.005, 0.007), gain: new THREE.Color(1.02, 1.0, 0.985), saturation: 1.16, contrast: 1.2, exposure: 1.3, vignette: 0.14, grain: 0.004, bloom: 0.13, rays: 0.3, crt: 0, ao: 0.75 },
     prepass(rd, eye) {
       const z = eye.position.z;
       if (light || !POOLS.some((p) => p[1] < z + 4 && p[1] > z - 34)) return;

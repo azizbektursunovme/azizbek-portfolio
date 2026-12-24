@@ -18,7 +18,11 @@ export interface ScreenSource {
 }
 
 /** Set once, from the quality tier. */
-export const screenOptions = { small: true };
+export const screenOptions = {
+  small: true,
+  /** Wide enough a window to show the full capture when a screen is looked at closely. */
+  close: false,
+};
 
 /*
  * A tall capture takes 100 ms and more to decode and upload in one go. So it is
@@ -102,6 +106,7 @@ export class LiveScreen {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private video?: HTMLVideoElement;
   private requested = false;
+  private looks = 0;
   private gone = new AbortController();
   private pageAspect = 1;
   on = 0;
@@ -144,28 +149,28 @@ export class LiveScreen {
     if (this.requested) return;
     this.requested = true;
     if (!this.src.image) return;
-    const u = this.mesh.material.uniforms;
-    const fit = (tex: THREE.Texture, w: number, h: number) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
-      this.pageAspect = w / h;
-      u.uFlip.value = 0;
-      u.uWindow.value = Math.min(1, this.pageAspect / this.src.aspect);
-      u.uMap.value = tex;
-    };
     if (this.src.video) {
       const v = document.createElement("video");
       Object.assign(v, { src: this.src.video, muted: true, loop: true, playsInline: true, preload: "auto", crossOrigin: "anonymous" });
       this.video = v;
-      v.addEventListener("loadeddata", () => fit(new THREE.VideoTexture(v), v.videoWidth, v.videoHeight), { once: true });
+      v.addEventListener("loadeddata", () => this.fit(new THREE.VideoTexture(v), v.videoWidth, v.videoHeight), { once: true });
     }
     const url = (screenOptions.small && this.src.small) || this.src.image;
     grab(this, url, this.gone.signal, (t, w, h) => {
       if (this.video && this.video.readyState >= 2) return;
-      fit(t, w, h);
-      // Its first row is on top, so the shader turns it over.
-      u.uFlip.value = 1;
+      this.fit(t, w, h, 1);
     });
+  }
+  /** flip: its first row is on top, so the shader has to turn it over. */
+  private fit(tex: THREE.Texture, w: number, h: number, flip = 0) {
+    const u = this.mesh.material.uniforms;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    this.pageAspect = w / h;
+    u.uFlip.value = flip;
+    u.uWindow.value = Math.min(1, this.pageAspect / this.src.aspect);
+    (u.uMap.value as THREE.Texture).dispose();
+    u.uMap.value = tex;
   }
 
   update(time: number, dt: number, visible: boolean) {
@@ -194,6 +199,8 @@ export class LiveScreen {
 
   /** Camera pose that frames the screen. */
   focus(out: Pose, aspect: number) {
+    // Asked every frame. Once the visitor has settled in front of it, the full capture replaces the small one.
+    if (++this.looks === 45 && screenOptions.small && screenOptions.close && this.src.small && !this.video) grab(this, this.src.image, this.gone.signal, (t, w, h) => this.fit(t, w, h, 1));
     const m = this.mesh;
     m.updateWorldMatrix(true, false);
     const s = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).x;

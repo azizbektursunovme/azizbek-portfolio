@@ -11,7 +11,7 @@ const onDisk = (p: string) => existsSync(path.join(process.cwd(), "public", p));
 describe("the workshop", () => {
   test.each(locales)("%s: every thing holds something, with all its files on disk", (locale) => {
     const room = roomFor(locale);
-    expect(room.items).toHaveLength(14);
+    expect(room.items).toHaveLength(16);
     for (const item of room.items) {
       expect(item.samples.length, item.id).toBeGreaterThan(0);
       expect(item.name && item.holds, item.id).toBeTruthy();

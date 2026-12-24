@@ -4,6 +4,7 @@ import { Governor } from "./governor";
 import type { Quality } from "./quality";
 import { nextTexture, screenOptions } from "./screens";
 import { clamp, damp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
+import type { Stroll } from "./stroll";
 import type { PortalInfo } from "./voxelWorld";
 
 /*
@@ -20,7 +21,7 @@ export interface Stop {
   /** Share of the scroll track. */
   length: number;
 }
-export type JourneyWorld = World & { portal?: PortalInfo; shake?: () => number; setHover?: (slug: string | null) => void };
+export type JourneyWorld = World & { portal?: PortalInfo; shake?: () => number; setHover?: (slug: string | null) => void; /** A world to walk about in once the scroll has brought the visitor inside. */ stroll?: Stroll };
 
 export interface LabelState {
   slug: string;
@@ -39,6 +40,8 @@ export interface EngineEvents {
   /** `sample`: which of the things it holds was tapped. */
   onOpen(slug: string, sample: number): void;
   onProgress(world: number, t: number): void;
+  /** The visitor can (or can no longer) walk about freely. */
+  onRoam(on: boolean): void;
   /** The visitor is waiting at a world that is still being built. */
   onWait(waiting: boolean): void;
   /** Everything is turned down and it is still slow. `hopeless` means a frame takes a quarter of a second. */
@@ -109,6 +112,10 @@ export class Engine {
   private at = 0;
   private world = -1;
   private pointer = new THREE.Vector2();
+  /** Set while the visitor steers. */
+  private roaming: Stroll | null = null;
+  private dragging = false;
+  private trail: { t: number; x: number }[] = [];
   private look = new THREE.Vector2();
   private hoverSlug: string | null = null;
   private focused: ScreenHandle | null = null;
@@ -122,6 +129,12 @@ export class Engine {
   private live = false;
   private tone?: Grade;
   private dpr = 1;
+  /** Nothing on the way for a moment: the picture is drawn as fine as the screen can show it. */
+  private still = false;
+  private busy = 0;
+  /** Pixels drawn then per pixel shown, and the frame times that is judged by. */
+  private rest = 0;
+  private restMs: number[] = [];
   private ray = new THREE.Raycaster();
   private entered = 0;
   private walk = 0;
@@ -144,6 +157,7 @@ export class Engine {
     // Asking for compile logs makes the page wait for every single shader.
     this.r.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
     screenOptions.small = !q.fullScreens || this.r.capabilities.maxTextureSize < 8192;
+    screenOptions.close = this.r.capabilities.maxTextureSize >= 8192 && window.innerWidth * Math.min(2, window.devicePixelRatio || 1) > 1000;
     el.addEventListener("webglcontextlost", this.lost);
     this.post = new Post(this.r, q);
     this.cam.layers.enable(1);
@@ -359,13 +373,18 @@ export class Engine {
     if (!this.css.w) this.css = { w: this.el.clientWidth, h: this.el.clientHeight };
     const { w, h } = this.css;
     if (!w || !h) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, this.q.dpr);
-    const full = Math.min(this.q.maxPixels, w * h * dpr * dpr);
-    this.gov.floor = Math.min(1, this.q.minPixels / full);
-    this.dpr = Math.sqrt((full * Math.max(this.gov.floor, this.gov.scale)) / (w * h));
-    this.r.setPixelRatio(this.dpr);
-    this.r.setSize(w, h, false);
-    this.post.size(Math.floor(w * this.dpr), Math.floor(h * this.dpr));
+    // The canvas has the screen's own pixels; only what is drawn into it varies.
+    const out = Math.min(window.devicePixelRatio || 1, this.q.dpr), W = Math.round(w * out), H = Math.round(h * out);
+    if (this.el.width !== W || this.el.height !== H) {
+      this.r.setPixelRatio(1);
+      this.r.setSize(W, H, false);
+    }
+    const full = Math.min(this.q.maxPixels, W * H);
+    // In a small window even the least still leaves something to give.
+    this.gov.floor = Math.min(1, Math.min(w * h * 0.75, Math.max(this.q.minPixels, w * h * 0.4)) / full);
+    const pixels = Math.max(full * Math.max(this.gov.floor, this.gov.scale), this.still ? Math.min(this.q.maxPixels * 1.2, W * H * this.rest) : 0);
+    this.dpr = Math.sqrt(pixels / (w * h));
+    this.post.size(Math.round(w * this.dpr), Math.round(h * this.dpr), W, H);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
   }
@@ -441,8 +460,45 @@ export class Engine {
     this.setPointer(x, y);
     const slug = this.pick();
     if (slug) this.hit(slug, this.sample);
+    else if (this.roaming) {
+      const p = this.ground();
+      if (p) this.roaming.go(p.x, p.z);
+    }
     return slug;
   }
+
+  // ---------- walking about ----------
+
+  /** Where the pointer's ray meets the floor. */
+  private ground() {
+    this.ray.setFromCamera(this.pointer, this.cam);
+    const { origin: o, direction: d } = this.ray.ray;
+    if (d.y > -0.06) return null;
+    const k = -o.y / d.y;
+    return { x: o.x + d.x * k, z: o.z + d.z * k };
+  }
+  /** Turn by a drag of so many CSS pixels; the room follows the pointer, a little ahead of it so that one sweep reaches the next wall. */
+  drag(dx: number, dy: number) {
+    const s = this.roaming;
+    if (!s || this.focused) return;
+    this.dragging = true;
+    const k = ((this.cam.fov * Math.PI) / 180 / Math.max(1, this.css.h)) * (this.css.w < this.css.h ? 2.4 : 1.4);
+    s.drag(dx * k, dy * k);
+    const t = performance.now();
+    this.trail.push({ t, x: dx * k });
+    while (this.trail[0].t < t - 90) this.trail.shift();
+  }
+  endDrag() {
+    if (!this.dragging) return;
+    this.dragging = false;
+    const t = performance.now(), last = this.trail.filter((p) => p.t > t - 90);
+    this.trail = [];
+    if (last.length > 1) this.roaming?.release(last.reduce((a, p) => a + p.x, 0) / Math.max(0.03, (t - last[0].t) / 1000));
+  }
+  /** Wheel in CSS pixels. True when it was a step in the room, so the page must not scroll. */
+  wheel(dy: number) { return !!this.roaming && !this.focused && this.roaming.wheel(clamp(dy, -240, 240) * 0.0045); }
+  walkKey(code: string, down: boolean) { return !!this.roaming && !this.focused && this.roaming.key(code, down); }
+  letGo() { this.roaming?.letGo(); this.endDrag(); }
 
   private local(i: number) { return clamp((this.at - this.starts[i]) / this.stops[i].length); }
 
@@ -482,7 +538,14 @@ export class Engine {
     if (!fixed && raw < 3) {
       this.recent[this.seen++ % this.recent.length] = raw * 1000;
       if (this.settle > 0) this.settle--;
-      else {
+      else if (this.still) {
+        // Standing still, half the frame rate is a fair price for a sharp picture; less than that is not.
+        if (this.restMs.push(raw * 1000) >= 10) {
+          const m = this.restMs.sort((a, b) => a - b)[5];
+          this.restMs = [];
+          if (m > 45 && this.rest > this.gov.scale) { this.rest = m > 120 ? Math.min(1, this.rest * 0.4) : this.rest * 0.72; this.settle = 2; this.resize(); }
+        }
+      } else {
         const v = this.gov.sample(raw * 1000);
         if (v === "lower" || v === "raise") this.apply();
         else if (v) this.ev.onSlow(v === "stuck" && !this.o.insist);
@@ -499,11 +562,24 @@ export class Engine {
     const i = this.indexAt(this.at);
     if (i !== this.world) {
       this.world = i;
+      this.rest = this.q.over;
       this.gov.newScene();
       this.ev.onWorld(i);
     }
     const w = this.slots[i].world!;
     const t = this.local(i);
+    const roam = w.stroll && t > 0.97 && this.target > this.total - 0.004 ? w.stroll : null;
+    if (roam !== this.roaming) {
+      this.letGo();
+      this.roaming = roam;
+      this.el.style.touchAction = roam ? "none" : "";
+      this.ev.onRoam(!!roam);
+    }
+    if (roam && !this.focused) {
+      const from = roam.walked;
+      roam.update(dt);
+      this.walk += (roam.walked - from) * 1.7;
+    }
     this.plan(i, t);
     this.ev.onProgress(i, t);
 
@@ -520,10 +596,12 @@ export class Engine {
     const free = 1 - k;
     // Near a threshold the head goes still, so both sides of the portal line up.
     const calm = free * (1 - smooth(0.93, 0.995, t) * (w.portal ? 1 : 0)) * (i ? smooth(0, 0.05, t) : 1);
+    // Where the visitor turns by hand, the head does not lean after the pointer as well.
+    const lean = w.stroll ? 0 : calm;
     pose.pos.lerp(this.focusPose.pos, k);
     pose.look.lerp(this.focusPose.look, k);
     const sway = this.o.still ? 0 : calm;
-    const bob = Math.sin(this.walk * 2.2) * 0.05 * sway;
+    const bob = Math.sin(this.walk * 2.2) * (w.stroll ? 0.022 : 0.05) * sway;
     this.cam.position.copy(pose.pos);
     this.cam.position.y += bob + Math.sin(this.time * 1.1) * 0.012 * sway;
     this.cam.position.x += Math.cos(this.walk * 1.1) * 0.035 * sway;
@@ -533,18 +611,29 @@ export class Engine {
     const fov = 60 * portrait;
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     const sh = this.o.still ? 0 : (w.shake?.() ?? 0) * 0.014;
-    this.cam.rotateY(-this.look.x * 0.2 * calm - this.look.x * 0.03 * k + Math.sin(this.time * 61) * sh);
-    this.cam.rotateX(this.look.y * 0.11 * calm + this.look.y * 0.02 * k + Math.cos(this.time * 53) * sh);
+    this.cam.rotateY(-this.look.x * 0.2 * lean - this.look.x * 0.03 * k + Math.sin(this.time * 61) * sh);
+    this.cam.rotateX(this.look.y * 0.11 * lean + this.look.y * 0.02 * k + Math.cos(this.time * 53) * sh);
     this.cam.updateMatrixWorld();
 
     // --- input feedback ---
     // Hover is only looked up for a mouse, a few times a second.
-    const slug = this.canHover && this.time - this.picked > 0.09 ? ((this.picked = this.time), this.pick()) : this.canHover ? this.hoverSlug : null;
-    if (slug !== this.hoverSlug) {
-      this.hoverSlug = slug;
-      this.el.style.cursor = slug ? "pointer" : "";
+    const slug = this.dragging ? null : this.canHover && this.time - this.picked > 0.09 ? ((this.picked = this.time), this.pick()) : this.canHover ? this.hoverSlug : null;
+    this.hoverSlug = slug;
+    const cursor = this.dragging ? "grabbing" : slug ? "pointer" : roam ? "grab" : "";
+    if (this.el.style.cursor !== cursor) this.el.style.cursor = cursor;
+    if (roam) {
+      const g = this.canHover && !this.dragging && !slug && !this.focused ? this.ground() : null;
+      roam.spot = g && roam.free(g.x, g.z);
     }
     w.setHover?.(slug);
+    // Any movement goes back to the quick picture at once; rest brings the fine one a moment later.
+    if (Math.abs(goal - this.at) > 0.0006 || Math.abs(this.focusK - (this.focused ? 1 : 0)) > 0.012 || this.entered < 1 || this.post.flash > 0.03 || roam?.moving) this.busy = this.time;
+    const still = !fixed && this.time - this.busy > 0.3;
+    if (still !== this.still) {
+      this.still = still;
+      this.restMs = [];
+      if (this.rest > this.gov.scale) { this.settle = Math.max(this.settle, 2); this.resize(); }
+    }
     // Nobody misses the work: anything left closed opens as the visitor walks on.
     for (const s of w.screens) if (!s.found && t > s.window[1] - 0.035) { s.reveal(); this.found(s.slug); }
 
@@ -570,9 +659,9 @@ export class Engine {
       this.window(p.surface);
       this.r.setRenderTarget(this.post.next);
       this.r.render(n.scene, this.cam2);
-      const u = p.surface.material.uniforms;
-      u.uNext.value = this.post.next.texture;
-      u.uRes.value.set(this.post.main.width, this.post.main.height);
+      const u = p.surface.material.uniforms, { next, main, part } = this.post;
+      u.uNext.value = next.texture;
+      u.uRes.value.set((main.width * next.width) / part.w, (main.height * next.height) / part.h);
     }
     this.cast(w);
     if (this.gov.level < 2) w.prepass?.(this.r, this.cam);
@@ -594,7 +683,8 @@ export class Engine {
   }
 
   private window(surface: THREE.Mesh) {
-    const { width: W, height: H, scissor } = this.post.next;
+    const { scissor, viewport } = this.post.next, { w: W, h: H } = this.post.part;
+    viewport.set(0, 0, W, H);
     surface.geometry.computeBoundingBox();
     const { min, max } = surface.geometry.boundingBox!;
     const v = new THREE.Vector4();
@@ -623,8 +713,9 @@ export class Engine {
     this.ev.onLabels(
       w.screens.map((s) => {
         v.copy(s.anchor).project(this.cam);
-        const [from, to] = s.label ?? s.window, hover = s.slug === this.hoverSlug;
-        const show = !this.focused && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1 && ((t > from && t < to) || (hover && !!s.label));
+        const [from, to] = s.window, hover = s.slug === this.hoverSlug;
+        const close = s.near === undefined || hover || s.anchor.distanceTo(this.cam.position) < s.near;
+        const show = !this.focused && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1 && t > from && t < to && close;
         return { slug: s.slug, x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, show, found: s.found, hover };
       }),
     );

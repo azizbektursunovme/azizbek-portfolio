@@ -125,7 +125,7 @@ function Tile({ project, slot, locale, index }: { project: Project; slot: Slot; 
             )}
           >
             {still ? (
-              <Image
+              <Image quality={92}
                 src={still}
                 alt={tr(project.cover.alt, locale)}
                 fill

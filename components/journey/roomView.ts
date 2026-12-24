@@ -15,9 +15,10 @@ const COMMON = /* glsl */ `
 export function outlook(h: Horizon, uDay: { value: number }) {
   const out = new THREE.Group();
   const back = new THREE.Mesh(
-    new THREE.PlaneGeometry(140, 80).translate(0, 8, -56),
+    // All the way round: from beside the window the visitor looks out sideways.
+    new THREE.SphereGeometry(58, 32, 16),
     new THREE.ShaderMaterial({
-      depthWrite: false, fog: false,
+      depthWrite: false, fog: false, side: THREE.BackSide,
       uniforms: { uDay, uLand: { value: h.texture }, uLandA: { value: new THREE.Vector3(h.halfAngle, h.from, h.height) } },
       vertexShader: "varying vec3 vP; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }",
       fragmentShader: /* glsl */ `
@@ -30,7 +31,7 @@ export function outlook(h: Horizon, uDay: { value: number }) {
           vec3 c=mix(dusk,day,uDay);
           // Seen from up here the range sits lower than it does from the avenue.
           vec2 q=vec2(a*1.3/uLandA.x*.5+.5,(y*1.7-uLandA.y+.02)/uLandA.z);
-          if(q.y<1.){ vec4 l=texture2D(uLand,vec2(q.x,max(q.y,.002))); vec3 r=l.rgb*l.rgb*1.5; r=mix(r*vec3(.09,.11,.21)+vec3(.05,.03,.05),r*vec3(1.05,.86,.68)+vec3(.09,.06,.025),uDay); c=mix(c,r,l.a); }
+          if(q.y<1.){ vec4 l=texture2D(uLand,vec2(q.x,max(q.y,.002))); vec3 r=l.rgb*l.rgb*1.5; r=mix(r*vec3(.09,.11,.21)+vec3(.05,.03,.05),r*vec3(1.05,.86,.68)+vec3(.09,.06,.025),uDay); c=mix(c,r,l.a*smoothstep(1.1,.98,abs(a))); }
           for(int i=0;i<4;i++){ float k=float(i); vec3 b=row(k,a); if(y<b.z&&b.y>.04){
             // The sun is behind them, so the sides we see are in shade; a lit edge gives them body.
             vec3 wall=mix(vec3(.17,.145,.135),vec3(.27,.22,.185),h1(b.x+5.)); float edge=smoothstep(.16,.04,b.y); wall=mix(wall,vec3(.95,.62,.34),edge*.8); wall=mix(wall,vec3(.7,.5,.32),smoothstep(.0025,.0,b.z-y)*.7);
@@ -75,8 +76,26 @@ export function shafts(w: number, y0: number, y1: number, z: number, sun: THREE.
     fragmentShader: `varying vec2 vUv; varying vec3 vP; uniform float uDay,uT; float h(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
       float n(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); float a=mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),b=mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y); return mix(a,b,f.z); }
       void main(){ if(vP.y<.0) discard; float e=smoothstep(0.,.12,vUv.x)*smoothstep(1.,.88,vUv.x)*(1.-smoothstep(.2,1.,vUv.y))*smoothstep(0.,.06,vUv.y); float a=.35+.9*n(vP*1.7+vec3(uT*.05,-uT*.03,uT*.04)); float near=smoothstep(.2,1.4,length(vP-cameraPosition));
-        gl_FragColor=vec4(vec3(1.,.72,.42)*e*a*near*.034*uDay,1.); }`,
+        gl_FragColor=vec4(vec3(1.,.72,.42)*e*a*near*.013*uDay,1.); }`,
   }));
   m.renderOrder = 12;
   return m;
+}
+
+/** The star the visitor came through: beyond it glows the world behind the glass, with its floor of keys. */
+export function starDoor(shape: THREE.Shape, uDay: { value: number }, time: { value: number }) {
+  return new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.ShaderMaterial({
+      uniforms: { uDay, uT: time },
+      vertexShader: "varying vec3 vP; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }",
+      fragmentShader: `varying vec3 vP; uniform float uDay,uT; float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+        void main(){ vec3 d=normalize(vP-cameraPosition); d.z=max(d.z,.05); float y=d.y/length(d.xz);
+          vec3 c=mix(vec3(.3,.085,.085),vec3(.035,.014,.05),smoothstep(-.02,.4,y)); c+=vec3(.5,.2,.09)*exp(-abs(y)*8.)*.5;
+          if(y<0.){ float k=(cameraPosition.y+.9)/max(-d.y,.02); vec2 p=vec2(vP.x,vP.z)+d.xz*k*.55; vec2 g=p*vec2(1.5,1.7); g.x+=step(1.,mod(g.y,2.))*.4; vec2 i=floor(g),f=abs(fract(g)-.5); float r=h(i); float cap=smoothstep(.47,.41,max(f.x,f.y)); float top=smoothstep(.4,.3,max(f.x,f.y));
+            vec3 q=r<.45?vec3(.09,.06,.1):r<.6?vec3(.8,.75,.62):r<.72?vec3(.85,.28,.12):r<.84?vec3(.08,.5,.45):r<.93?vec3(.95,.62,.12):vec3(.75,.16,.38); vec3 keys=q*(.35+.65*top)*cap+vec3(.015,.008,.02); c=mix(keys,c,smoothstep(7.,46.,k)); }
+          float s=step(.9975,h(floor(d.xy*160.)))*step(.12,y); c+=vec3(1.,.8,.6)*s*(.5+.5*sin(uT*2.+d.x*90.));
+          gl_FragColor=vec4(c,1.); }`,
+    }),
+  );
 }

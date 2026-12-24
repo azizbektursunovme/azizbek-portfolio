@@ -12,7 +12,10 @@ export interface Quality {
   /** Most pixels per frame the 3D is ever drawn with, and the fewest it may fall to. */
   maxPixels: number;
   minPixels: number;
+  /** Pixel density of the canvas itself, which never drops: a smaller picture is enlarged to it with care. */
   dpr: number;
+  /** Pixels drawn per pixel shown while standing still, where there is power for it: edges come out smooth. */
+  over: number;
   samples: number;
   shadow: number;
   ao: number;
@@ -26,9 +29,9 @@ export interface Quality {
 }
 
 export const QUALITY: Record<Tier, Quality> = {
-  high: { tier: "high", detail: 1, maxPixels: 3840 * 2160, minPixels: 900 * 560, dpr: 2, samples: 4, shadow: 4096, ao: 10, rays: 28, bloomShift: 1, mirror: 1024, fullScreens: true, worlds: 4 },
-  mid: { tier: "mid", detail: 0.6, maxPixels: 1920 * 1080, minPixels: 760 * 480, dpr: 1.5, samples: 2, shadow: 2048, ao: 6, rays: 14, bloomShift: 1, mirror: 512, fullScreens: false, worlds: 4 },
-  low: { tier: "low", detail: 0.42, maxPixels: 900 * 1000, minPixels: 330 * 560, dpr: 1.5, samples: 0, shadow: 1024, ao: 0, rays: 0, bloomShift: 2, mirror: 0, fullScreens: false, worlds: 2 },
+  high: { tier: "high", detail: 1, maxPixels: 3840 * 2160, minPixels: 1600 * 900, dpr: 2, over: 2, samples: 4, shadow: 4096, ao: 12, rays: 28, bloomShift: 1, mirror: 1024, fullScreens: true, worlds: 4 },
+  mid: { tier: "mid", detail: 0.6, maxPixels: 2560 * 1600, minPixels: 1180 * 664, dpr: 2, over: 1.8, samples: 4, shadow: 2048, ao: 8, rays: 14, bloomShift: 1, mirror: 512, fullScreens: false, worlds: 4 },
+  low: { tier: "low", detail: 0.42, maxPixels: 1500 * 1000, minPixels: 460 * 780, dpr: 2, over: 1.4, samples: 2, shadow: 1024, ao: 0, rays: 0, bloomShift: 2, mirror: 0, fullScreens: false, worlds: 2 },
 };
 
 /** none: no WebGL2. software: WebGL2 without a graphics chip, far too slow to walk in. */

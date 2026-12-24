@@ -130,8 +130,8 @@ export interface ScreenHandle {
   found: boolean;
   /** Local progress window in which it can be tapped and its label shows. */
   window: [number, number];
-  /** A narrower window for the label alone. */
-  label?: [number, number];
+  /** From how many metres its label shows; from anywhere when left out. */
+  near?: number;
   /** One click on it. Returns true when that click revealed the project. */
   hit(): boolean;
   /** Reveal it without the visitor (they walked past, or use a keyboard shortcut). */

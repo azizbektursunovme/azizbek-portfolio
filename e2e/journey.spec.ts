@@ -9,8 +9,10 @@ test.use({ viewport: { width: 640, height: 400 } });
 test.describe.configure({ timeout: 90_000 });
 
 const stage = (page: Page) => page.getByTestId("journey");
+/** The notice for slow devices carries the same link; this is the one that is always there. */
+const skip = (page: Page) => page.getByRole("link", { name: "Skip the walk" }).first();
 /** Lengths of the four worlds together (LENGTHS in Journey.tsx). */
-const END = 4.4;
+const END = 3.75;
 /** `at`: how far along, in world lengths. */
 const walkTo = (page: Page, at: number) =>
   page.evaluate((k) => {
@@ -47,7 +49,7 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   await expect(card).toHaveCount(0);
   await expect(hirara).toBeFocused();
   // Skipping swaps the walk for the light version in place.
-  await page.getByRole("link", { name: "Skip the walk" }).dispatchEvent("click");
+  await skip(page).dispatchEvent("click");
   await expect(stage(page)).toHaveCount(0);
   await expect(name).toBeVisible();
   await expect(page.locator("#hero-title")).toBeInViewport();
@@ -70,13 +72,13 @@ test("nothing follows the walk, and its far end gives the name", async ({ page }
   await expect(page.getByText("The Workshop", { exact: true }).last()).toBeVisible({ timeout: 40_000 });
   await walkTo(page, END);
   await expect(name).toBeVisible({ timeout: 40_000 });
-  await expect(page.getByRole("link", { name: "Skip the walk" })).toHaveCount(0);
+  await expect(page.locator('[data-testid=journey] a[href="?3d=0"]:not([role=status] a)')).toHaveCount(0);
 });
 
 test("the light version stays when a visitor who skipped comes back from a case", async ({ page }) => {
   await page.goto("/en?3d=1");
   await expect(stage(page)).toHaveAttribute("data-phase", /loading|ready/);
-  await page.getByRole("link", { name: "Skip the walk" }).click();
+  await skip(page).click();
   await page.locator('#work a[href="/en/work/hirara"]').first().click();
   await expect(page).toHaveURL(/\/en\/work\/hirara/);
   await page.goBack();
@@ -151,6 +153,49 @@ test("things in the workshop open, turn through the work they hold and close aga
   expect(errors).toEqual([]);
 });
 
+test("the workshop is walked with the mouse: turn, step, open what is pointed at, leave by the star", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/en?3d=1");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  const worlds = page.getByRole("navigation", { name: "Worlds" });
+  await worlds.getByRole("button", { name: "The Workshop" }).click();
+  await expect(worlds.getByRole("button", { name: "The Workshop" })).toHaveAttribute("aria-current", "step", { timeout: 40_000 });
+  await walkTo(page, END);
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 40_000 });
+  const thing = (id: string) => page.locator(`[data-thing=${id}]`);
+  await expect(thing("monitor")).toHaveAttribute("data-show", "true", { timeout: 20_000 });
+
+  // The monitor itself, just under its label.
+  const label = (await thing("monitor").boundingBox())!;
+  await page.mouse.click(label.x + label.width / 2, label.y + label.height + 14);
+  const card = page.getByRole("dialog");
+  await expect(card).toHaveAccessibleName("Azizbek Tursunov");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+
+  // Dragging to the right brings the left wall into view.
+  await expect(thing("monitor")).toHaveAttribute("data-show", "true", { timeout: 20_000 });
+  await expect(thing("truck")).toHaveAttribute("data-show", "false");
+  await page.mouse.move(200, 330);
+  await page.mouse.down();
+  await page.mouse.move(420, 330, { steps: 8 });
+  await page.mouse.move(600, 330, { steps: 8 });
+  await page.mouse.up();
+  await expect(thing("truck")).toHaveAttribute("data-show", "true", { timeout: 20_000 });
+
+  // The wheel takes a step instead of scrolling the page away.
+  const at = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+
+  await thing("door").dispatchEvent("click");
+  await expect(worlds.getByRole("button", { name: "Behind the Glass" })).toHaveAttribute("aria-current", "step", { timeout: 40_000 });
+  await expect(stage(page)).not.toHaveAttribute("data-roam");
+  expect(errors).toEqual([]);
+});
+
 test.describe("reduced motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
   test("the walk waits for a click and stays one screen tall", async ({ page }) => {
@@ -178,7 +223,7 @@ test("the walk can be skipped while it is still loading", async ({ page }) => {
   });
   await page.goto("/en?3d=1");
   await expect(stage(page)).toHaveAttribute("data-phase", "loading");
-  await page.getByRole("link", { name: "Skip the walk" }).click();
+  await skip(page).click();
   await expect(page.locator("#hero-title")).toBeInViewport({ timeout: 1500 });
 });
 
@@ -239,7 +284,7 @@ test("a visitor who outruns the loading waits at a closed gate, then walks throu
   await walkTo(page, 1.15);
   await expect(keys.nth(1)).toHaveAttribute("aria-busy", "true", { timeout: 20_000 });
   // The page itself is alive meanwhile.
-  await expect(page.getByRole("link", { name: "Skip the walk" })).toBeVisible();
+  await expect(skip(page)).toBeVisible();
   release();
   await expect(keys.nth(1)).not.toHaveAttribute("aria-busy", { timeout: 40_000 });
   await expect(page.getByText("The Green Avenue", { exact: true }).last()).toBeVisible();

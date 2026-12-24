@@ -77,9 +77,9 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop] 
     name: { en: "The Workshop", ru: "Мастерская", uz: "Ustaxona" },
     action: { en: "Look inside", ru: "Заглянуть", uz: "Ichini koʻring" },
     line: {
-      en: "This is where the signal comes from. Tap anything you see.",
-      ru: "Сигнал идёт отсюда. Нажмите на любую вещь.",
-      uz: "Signal shu yerdan chiqadi. Istalgan narsaga bosing.",
+      en: "This is where the signal comes from. Walk anywhere, open anything.",
+      ru: "Сигнал идёт отсюда. Ходите где угодно, открывайте что угодно.",
+      uz: "Signal shu yerdan chiqadi. Istalgan joyga yuring, istalgan narsani oching.",
     },
     coda: {
       en: "Write to me: my contacts are on the phone on the desk.",
@@ -117,6 +117,12 @@ export const journeyCopy = {
   next: { en: "Next", ru: "Следующий", uz: "Keyingisi" },
   prev: { en: "Previous", ru: "Предыдущий", uz: "Oldingisi" },
   back: { en: "Back to the room", ru: "Назад в комнату", uz: "Xonaga qaytish" },
+  /** How to get about in the workshop; each line goes once it has been done. */
+  turnMouse: { en: "Look around: drag with the mouse", ru: "Осмотреться: тяните мышью", uz: "Atrofga qarash: sichqonchani bosib torting" },
+  turnTouch: { en: "Look around: drag with a finger", ru: "Осмотреться: тяните пальцем", uz: "Atrofga qarash: barmogʻingiz bilan torting" },
+  walkMouse: { en: "Walk: click the floor, or W A S D", ru: "Идти: щёлкните по полу или W A S D", uz: "Yurish: polga bosing yoki W A S D" },
+  walkTouch: { en: "Walk: tap the floor", ru: "Идти: коснитесь пола", uz: "Yurish: polga bosing" },
+  openThing: { en: "Open: click any object", ru: "Открыть: нажмите на предмет", uz: "Ochish: istalgan buyumga bosing" },
   start: { en: "Start the 3D walk", ru: "Начать 3D-прогулку", uz: "3D sayohatni boshlash" },
   calm: {
     en: "Your device asks for less motion, so the walk waits for you.",
