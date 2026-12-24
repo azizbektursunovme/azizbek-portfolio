@@ -221,13 +221,22 @@ test("the entrance asks one question, and Y answers it", async ({ page }) => {
   await page.mouse.wheel(0, 900);
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  await expect(page.getByRole("navigation", { name: "Worlds" })).toHaveCount(0);
+  const keys = page.locator('nav[aria-label="Worlds"] button');
+  expect(await keys.first().evaluate((b: HTMLButtonElement) => { b.focus(); return document.activeElement === b; })).toBe(false);
+  const reached: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Tab");
+    reached.push(await page.evaluate(() => document.activeElement?.textContent ?? ""));
+  }
+  expect(reached).toEqual(["Skip to content", "YYes, let me in", "Skip the walk"]);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await expect(stage(page)).toHaveAttribute("data-gate", "shut");
   await page.keyboard.press("y");
   await expect(gate).toHaveCount(0, { timeout: 40_000 });
   await expect(page.getByRole("banner")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Worlds" })).toBeVisible();
+  expect(await keys.first().evaluate((b: HTMLButtonElement) => { b.focus(); return document.activeElement === b; })).toBe(true);
   expect(errors).toEqual([]);
 });
 
