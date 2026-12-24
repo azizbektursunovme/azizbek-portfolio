@@ -3,14 +3,12 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { projects } from "@/data/projects";
 import { roomFor } from "@/data/room";
-import type { Locale } from "@/data/types";
 
-const locales: Locale[] = ["en", "ru", "uz"];
 const onDisk = (p: string) => existsSync(path.join(process.cwd(), "public", p));
 
 describe("the workshop", () => {
-  test.each(locales)("%s: every thing holds something, with all its files on disk", (locale) => {
-    const room = roomFor(locale);
+  test("every thing holds something, with all its files on disk", () => {
+    const room = roomFor("en");
     expect(room.items).toHaveLength(16);
     for (const item of room.items) {
       expect(item.samples.length, item.id).toBeGreaterThan(0);
@@ -37,7 +35,7 @@ describe("the workshop", () => {
     for (const l of links) expect(hidden.some((h) => l.href.startsWith(h)), l.href).toBe(false);
   });
 
-  test("case links stay in the visitor's language", () => {
-    for (const l of roomFor("uz").items.flatMap((i) => i.samples.flatMap((s) => s.links ?? []))) if (l.kind === "case") expect(l.href).toMatch(/^\/uz\/work\//);
+  test("case links lead to the case pages", () => {
+    for (const l of roomFor("en").items.flatMap((i) => i.samples.flatMap((s) => s.links ?? []))) if (l.kind === "case") expect(l.href).toMatch(/^\/en\/work\//);
   });
 });

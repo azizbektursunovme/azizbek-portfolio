@@ -3,10 +3,7 @@ Fonts in this directory (app/fonts) and their licenses
 Instrument Serif (InstrumentSerif-Regular.ttf)
 Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
 
-Oranienbaum (Oranienbaum-Regular.ttf)
-Copyright (c) 2012, Oleg Pospelov (oleg@pospelov.com), Jovanny Lemonad (lemonad@jovanny.ru), with Reserved Font Name 'Oranienbaum'
-
-Both are licensed under the SIL Open Font License, Version 1.1, reproduced below.
+It is licensed under the SIL Open Font License, Version 1.1, reproduced below.
 (Satoshi-Variable.woff2 is covered by its own license and is not part of this file.)
 
 -----------------------------------------------------------

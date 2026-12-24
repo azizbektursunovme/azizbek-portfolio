@@ -36,7 +36,6 @@ test.describe("about", () => {
 test.describe("copy email layout", () => {
   for (const loc of [
     { lang: "en", copied: "Copied" },
-    { lang: "ru", copied: "Скопировано" },
   ]) {
     for (const vp of [
       { width: 1440, height: 900 },

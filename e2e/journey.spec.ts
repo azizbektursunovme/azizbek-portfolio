@@ -200,9 +200,9 @@ test("the workshop is walked with the mouse: turn, step, open what is pointed at
 test.describe("reduced motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
   test("the walk waits for a click and stays one screen tall", async ({ page }) => {
-    await page.goto("/uz?3d=1");
+    await page.goto("/en?3d=1");
     await expect(stage(page)).toHaveAttribute("data-phase", "idle");
-    await expect(page.getByRole("button", { name: "3D sayohatni boshlash" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start the 3D walk" })).toBeVisible();
     const h = await stage(page).evaluate((el) => el.getBoundingClientRect().height);
     expect(h).toBeLessThanOrEqual(401);
   });

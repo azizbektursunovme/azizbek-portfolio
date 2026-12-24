@@ -7,9 +7,9 @@ import { profile } from "@/data/profile";
 import { DEFAULT_THEME, THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 
 /*
- * 404 for paths outside the three locales (/anything, /favicon.ico ...).
+ * 404 for paths outside /en (/anything, /favicon.ico ...).
  * The root layout only passes children through, so this page brings its
- * own <html> and <body>. English, since there is no locale to go on.
+ * own <html> and <body>.
  */
 export const metadata: Metadata = { title: `Page not found — ${profile.name}` };
 export const viewport: Viewport = { themeColor: THEME_COLOR[DEFAULT_THEME] };

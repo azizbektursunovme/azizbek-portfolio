@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "@/app/globals.css";
-import { fontVariables, cyrillicFontVars } from "@/app/fonts";
+import { fontVariables } from "@/app/fonts";
 import { resolveLocale } from "@/i18n/dictionaries";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -13,13 +13,13 @@ import { SITE_URL, languageAlternates, ogLocale } from "@/lib/site";
 import { DEFAULT_THEME, THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 
 /**
- * Only en, ru and uz exist. Language-like codes (/de, /fr-CA) are sent to /en
- * by next.config.ts; any other first segment is a 404 (app/not-found.tsx).
+ * Only en exists. /ru, /uz and other language-like codes (/de, /fr-CA) are
+ * sent to /en by next.config.ts; any other first segment is a 404 (app/not-found.tsx).
  */
 export const dynamicParams = false;
 
 export async function generateStaticParams() {
-  return [{ lang: "en" }, { lang: "ru" }, { lang: "uz" }];
+  return [{ lang: "en" }];
 }
 
 interface LayoutProps {
@@ -74,8 +74,6 @@ export default async function RootLayout(props: LayoutProps) {
     <html
       lang={locale}
       className={fontVariables}
-      // Satoshi and Instrument Serif have no Cyrillic: on /ru, Cyrillic falls through to Manrope / Oranienbaum.
-      style={locale === "ru" ? cyrillicFontVars : undefined}
       // Dark by default, also without JavaScript. THEME_SCRIPT swaps in a stored light choice before paint.
       data-theme={DEFAULT_THEME}
       suppressHydrationWarning

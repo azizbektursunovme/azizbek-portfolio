@@ -29,10 +29,11 @@ test.describe("case pages render", () => {
     });
   }
 
-  test("ru and uz case pages are built too", async ({ request }) => {
-    for (const lang of ["ru", "uz"]) {
-      const res = await request.get(`/${lang}/work/${cases[0].slug}`);
-      expect(res.status()).toBe(200);
+  test("the former Russian and Uzbek addresses lead to the same page in English", async ({ request }) => {
+    for (const lang of ["ru", "uz"]) for (const path of ["", `/work/${cases[0].slug}`]) {
+      const res = await request.get(`/${lang}${path}`, { maxRedirects: 0 });
+      expect(res.status()).toBe(308);
+      expect(new URL(res.headers()["location"], "http://x").pathname).toBe(`/en${path}`);
     }
   });
 
@@ -83,7 +84,7 @@ test.describe("old urls redirect", () => {
         const res = await request.get(`/${lang}/projects/${id}`, { maxRedirects: 0 });
         expect(res.status()).toBe(308);
         const loc = new URL(res.headers()["location"], "http://x");
-        expect(loc.pathname + loc.hash).toBe(`/${lang}${target}`);
+        expect(loc.pathname + loc.hash).toBe(`/en${target}`);
       });
     }
   }

@@ -29,12 +29,10 @@ describe("PhoneVideo", () => {
     expect(html).toContain('aria-label="Creative A1"');
     expect(html).not.toContain("<iframe");
   });
-  test("always renders a localized play/pause toggle (WCAG 2.2.2)", () => {
+  test("always renders a play/pause toggle (WCAG 2.2.2)", () => {
     expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="Play video: Creative A1"/);
-    const ru = renderToStaticMarkup(h(PhoneVideo, { media: { ...media, alt: { en: "A", ru: "Б", uz: "B" } }, locale: "ru" }));
-    expect(ru).toContain('aria-label="Воспроизвести видео: Б"');
   });
-  test("every locale has a pause label", () => {
-    expect(copy.pause).toEqual({ en: "Pause video", ru: "Пауза", uz: "Pauza" });
+  test("has a pause label", () => {
+    expect(copy.pause).toEqual({ en: "Pause video" });
   });
 });

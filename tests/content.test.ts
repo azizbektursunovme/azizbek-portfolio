@@ -187,10 +187,8 @@ describe("content model", () => {
     expect(todos).toEqual([]);
   });
 
-  test("tr falls back to en", () => {
-    expect(tr({ en: "a", ru: "b" }, "ru")).toBe("b");
-    expect(tr({ en: "a" }, "uz")).toBe("a");
-    expect(tr({ en: "a", uz: "" }, "uz")).toBe("a");
+  test("tr reads the text", () => {
+    expect(tr({ en: "a" }, "en")).toBe("a");
   });
 });
 

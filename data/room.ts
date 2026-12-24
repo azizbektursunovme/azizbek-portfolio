@@ -31,52 +31,50 @@ export interface RoomData {
   text: RoomSource["text"];
 }
 
-const L = (en: string, ru: string, uz: string): Localized => ({ en, ru, uz });
+const L = (en: string): Localized => ({ en });
 
 const names: Record<RoomThing, [Localized, Localized, string]> = {
-  monitor: [L("Monitor", "Монитор", "Monitor"), L("Who I am, and websites", "Обо мне и сайты", "Men haqimda va saytlar"), "#8fe2d6"],
-  laptop: [L("Laptop", "Ноутбук", "Noutbuk"), L("Web products", "Веб-продукты", "Veb mahsulotlar"), "#bfe4ff"],
-  tablet: [L("Tablet", "Планшет", "Planshet"), L("Brand identities", "Фирменный стиль", "Brend uslublari"), "#ffb48f"],
-  phone: [L("Phone", "Телефон", "Telefon"), L("Contacts, mobile sites", "Контакты и мобильные сайты", "Aloqa va mobil saytlar"), "#f2c14e"],
-  film: [L("Ring light", "Кольцевой свет", "Halqa chiroq"), L("Ad videos", "Рекламные видео", "Reklama videolari"), "#fff1dc"],
-  cards: [L("Business cards", "Визитки", "Vizitkalar"), L("CleanPro", "CleanPro", "CleanPro"), "#1dc9a5"],
-  truck: [L("Model truck", "Модель тягача", "Yuk mashinasi modeli"), L("Trailer liveries", "Оформление прицепов", "Tirkama dizaynlari"), "#ff8a4c"],
-  frames: [L("Framed posters", "Постеры в рамах", "Ramkadagi postlar"), L("Social media posts", "Посты для соцсетей", "Ijtimoiy tarmoq postlari"), "#f2c14e"],
-  rollup: [L("Roll-up stand", "Ролл-ап", "Roll-ap stend"), L("Flyers", "Флаеры", "Flayerlar"), "#a9d68a"],
-  tv: [L("Television", "Телевизор", "Televizor"), L("Banners and a stream screen", "Баннеры и экран трансляции", "Bannerlar va strim ekrani"), "#ff6a5c"],
-  coffee: [L("Coffee machine", "Кофемашина", "Qahva mashinasi"), L("Product ad", "Реклама товара", "Mahsulot reklamasi"), "#ffa14a"],
-  guides: [L("Brand book", "Брендбук", "Brendbuk"), L("Pages of two guides", "Страницы двух гайдов", "Ikki qoʻllanma sahifalari"), "#c9a2f2"],
-  sketchbook: [L("Sketchbook", "Скетчбук", "Eskiz daftar"), L("Redesign concepts", "Концепции редизайна", "Redizayn konsepsiyalari"), "#ffd27a"],
-  clients: [L("Brand board", "Доска брендов", "Brendlar taxtasi"), heroCopy.marksLabel, "#efe6d4"],
-  tools: [L("Tool board", "Доска инструментов", "Vositalar taxtasi"), L("What I work with", "С чем я работаю", "Nimalar bilan ishlayman"), "#8fe2d6"],
-  resume: [L("Resume", "Резюме", "Rezyume"), L("Experience and study", "Опыт и учёба", "Tajriba va ta’lim"), "#fbf3e2"],
+  monitor: [L("Monitor"), L("Who I am, and websites"), "#8fe2d6"],
+  laptop: [L("Laptop"), L("Web products"), "#bfe4ff"],
+  tablet: [L("Tablet"), L("Brand identities"), "#ffb48f"],
+  phone: [L("Phone"), L("Contacts, mobile sites"), "#f2c14e"],
+  film: [L("Ring light"), L("Ad videos"), "#fff1dc"],
+  cards: [L("Business cards"), L("CleanPro"), "#1dc9a5"],
+  truck: [L("Model truck"), L("Trailer liveries"), "#ff8a4c"],
+  frames: [L("Framed posters"), L("Social media posts"), "#f2c14e"],
+  rollup: [L("Roll-up stand"), L("Flyers"), "#a9d68a"],
+  tv: [L("Television"), L("Banners and a stream screen"), "#ff6a5c"],
+  coffee: [L("Coffee machine"), L("Product ad"), "#ffa14a"],
+  guides: [L("Brand book"), L("Pages of two guides"), "#c9a2f2"],
+  sketchbook: [L("Sketchbook"), L("Redesign concepts"), "#ffd27a"],
+  clients: [L("Brand board"), heroCopy.marksLabel, "#efe6d4"],
+  tools: [L("Tool board"), L("What I work with"), "#8fe2d6"],
+  resume: [L("Resume"), L("Experience and study"), "#fbf3e2"],
 };
 const toyNames: Record<RoomToy, [Localized, Localized]> = {
-  lamp: [L("Lamp", "Лампа", "Chiroq"), L("Day or evening", "День или вечер", "Kunduz yoki oqshom")],
-  chair: [L("Chair", "Кресло", "Kreslo"), L("Give it a spin", "Покрутить", "Aylantiring")],
-  tea: [L("Teapot", "Чайник", "Choynak"), L("Pour some tea", "Налить чаю", "Choy quying")],
-  plant: [L("Ficus", "Фикус", "Fikus"), L("Rustle the leaves", "Пошелестеть", "Shitirlating")],
-  china: [L("Lagan plates", "Блюда-ляганы", "Laganlar"), L("Set them spinning", "Раскрутить", "Aylantiring")],
-  door: [L("Star door", "Дверь-звезда", "Yulduz eshik"), L("Back to the globe", "Назад к глобусу", "Globusga qaytish")],
+  lamp: [L("Lamp"), L("Day or evening")],
+  chair: [L("Chair"), L("Give it a spin")],
+  tea: [L("Teapot"), L("Pour some tea")],
+  plant: [L("Ficus"), L("Rustle the leaves")],
+  china: [L("Lagan plates"), L("Set them spinning")],
+  door: [L("Star door"), L("Back to the globe")],
 };
 
 const own = {
-  concepts: L("Redesign concepts", "Концепции редизайна", "Redizayn konsepsiyalari"),
-  conceptsText: L("Redesign concepts for GFS Group companies. Each opens as a working page.", "Концепции редизайна для компаний GFS Group. Каждая открывается как рабочая страница.", "GFS Group kompaniyalari uchun redizayn konsepsiyalari. Har biri ishlaydigan sahifa boʻlib ochiladi."),
-  mobile: L("Mobile version", "Мобильная версия", "Mobil koʻrinishi"),
-  trailer: L("Trailer livery", "Оформление прицепа", "Tirkama dizayni"),
-  stream: L("Stream screen for a break between maps", "Экран трансляции на перерыве между картами", "Xaritalar orasidagi tanaffus uchun strim ekrani"),
-  social: L("Social media post", "Пост для соцсетей", "Ijtimoiy tarmoq posti"),
-  flyer: L("Tall flyer", "Вытянутый флаер", "Uzun flayer"),
-  front: L("Front", "Лицевая сторона", "Old tomoni"),
-  back: L("Back", "Оборотная сторона", "Orqa tomoni"),
-  guidePage: L("Brand guide, page", "Брендбук, страница", "Brend qoʻllanmasi, sahifa"),
+  concepts: L("Redesign concepts"),
+  conceptsText: L("Redesign concepts for GFS Group companies. Each opens as a working page."),
+  mobile: L("Mobile version"),
+  trailer: L("Trailer livery"),
+  stream: L("Stream screen for a break between maps"),
+  social: L("Social media post"),
+  flyer: L("Tall flyer"),
+  front: L("Front"),
+  back: L("Back"),
+  guidePage: L("Brand guide, page"),
 };
 
 export function roomFor(locale: Locale): RoomData {
   const t = (x: Localized) => tr(x, locale);
-  const years = (s: string) => s.replace(/present/i, t(aboutCopy.present)).replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g, (m) => t(aboutCopy.months[m]));
-  const term = (s: string) => (aboutCopy.terms[s] ? t(aboutCopy.terms[s]) : s);
 
   /** A project's facts and the links it may have: its case page, its live site, never the address of one that is not out yet. */
   const work = (slug: string, show: RoomSample["show"], o: { role?: string; text?: string } = {}): RoomSample => {
@@ -155,9 +153,9 @@ export function roomFor(locale: Locale): RoomData {
     resume: [{
       title: t(aboutCopy.experience), role: t(profile.status),
       facts: [
-        ...experience.filter((e) => e.showOnSite).map((e) => ({ title: term(e.company), text: t(e.role), when: years(e.years) })),
-        ...profile.education.map((e) => ({ title: e.school, text: e.detail || t(aboutCopy.education), when: years(e.years) })),
-        { title: t(aboutCopy.languages), text: profile.languages.map((l) => `${term(l.name)} ${term(l.level)}`).join(", ") },
+        ...experience.filter((e) => e.showOnSite).map((e) => ({ title: e.company, text: t(e.role), when: e.years })),
+        ...profile.education.map((e) => ({ title: e.school, text: e.detail || t(aboutCopy.education), when: e.years })),
+        { title: t(aboutCopy.languages), text: profile.languages.map((l) => `${l.name} ${l.level}`).join(", ") },
       ],
       links: [cv], show: { image: "/journey/room/cv.webp" },
     }],
@@ -172,4 +170,4 @@ export function roomFor(locale: Locale): RoomData {
     },
   };
 }
-const caseLabel = L("Read the case", "Читать кейс", "Loyiha haqida");
+const caseLabel = L("Read the case");

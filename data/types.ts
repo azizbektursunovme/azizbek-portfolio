@@ -1,5 +1,6 @@
-export type Locale = "en" | "ru" | "uz";
-export type Localized<T = string> = { en: T; ru?: T; uz?: T };
+/** The site speaks English only; the shape stays, so another language could be added back per text. */
+export type Locale = "en";
+export type Localized<T = string> = { en: T };
 export type Discipline = "web" | "brand" | "ads";
 export type LiveStatus = "live" | "soon" | "none";
 

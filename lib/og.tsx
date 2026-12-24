@@ -16,25 +16,15 @@ async function serifFont() {
   return readFile(path.join(process.cwd(), "app/fonts/InstrumentSerif-Regular.ttf"));
 }
 
-/**
- * Instrument Serif has no Cyrillic. Satori falls back to the next loaded font
- * for those glyphs, so Oranienbaum (the site's Cyrillic display face, OFL, also
- * committed under app/fonts) is read from disk, never fetched at request time.
- */
-async function cyrillicFont() {
-  return readFile(path.join(process.cwd(), "app/fonts/Oranienbaum-Regular.ttf"));
-}
-
-/** Neither card font has the Uzbek modifier letter ʻ (U+02BB); draw the close ’ instead. */
+/** The card font lacks the Uzbek modifier letter ʻ (U+02BB); draw the close ’ instead. */
 const glyphSafe = (s: string) => s.replace(/ʻ/g, "’");
 
 export async function renderOg(raw: { eyebrow: string; title: string; titleSize: number; body: string; footer: string }) {
   const opts = { ...raw, eyebrow: glyphSafe(raw.eyebrow), title: glyphSafe(raw.title), body: glyphSafe(raw.body), footer: glyphSafe(raw.footer) };
-  const [data, extra] = await Promise.all([serifFont(), cyrillicFont()]);
+  const data = await serifFont();
   const fonts: { name: string; data: ArrayBuffer | Buffer; style: "normal"; weight: 400 }[] = [
     { name: "Instrument Serif", data, style: "normal", weight: 400 },
   ];
-  fonts.push({ name: "Oranienbaum", data: extra, style: "normal", weight: 400 });
   return new ImageResponse(
     (
       <div

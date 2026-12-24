@@ -1,4 +1,4 @@
-export const locales = ["en", "ru", "uz"] as const;
+export const locales = ["en"] as const;
 export type Locale = (typeof locales)[number];
 
 export const resolveLocale = (locale: string): Locale => {

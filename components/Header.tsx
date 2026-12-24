@@ -14,53 +14,9 @@ import type { Locale } from "@/data/types";
 import { tr } from "@/lib/localize";
 import { cn } from "@/lib/cn";
 
-const LOCALES: { code: Locale; name: string }[] = [
-  { code: "en", name: "English" },
-  { code: "ru", name: "Русский" },
-  { code: "uz", name: "Oʻzbekcha" },
-];
-
 const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-
-/** Same path in another locale: /en/work/jjr → /ru/work/jjr. */
-function localizedPath(pathname: string | null, target: Locale) {
-  const segments = (pathname ?? "/").split("/");
-  if (segments.length < 2 || segments[1] === "") return `/${target}`;
-  segments[1] = target;
-  return segments.join("/");
-}
-
-function LanguageSwitch({ lang, className }: { lang: Locale; className?: string }) {
-  const pathname = usePathname();
-  return (
-    <nav aria-label={tr(shellCopy.languageNav, lang)} className={className}>
-      <ul className="flex items-center gap-1 font-mono text-label">
-        {LOCALES.map(({ code, name }) => {
-          const current = code === lang;
-          return (
-            <li key={code}>
-              <Link
-                href={localizedPath(pathname, code)}
-                hrefLang={code}
-                lang={code}
-                aria-label={`${name}, ${code}`}
-                aria-current={current ? "true" : undefined}
-                className={cn(
-                  "inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2 uppercase transition-colors duration-200",
-                  current ? "bg-ink text-paper" : "text-muted hover:text-ink",
-                )}
-              >
-                {code}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
 
 const cvIcon = <ArrowDown className="h-4 w-4" strokeWidth={1.8} />;
 
@@ -128,7 +84,6 @@ export default function Header({ lang }: { lang: Locale }) {
           scrolled || open ? "border-rule bg-paper/90 backdrop-blur-md" : "border-transparent bg-paper",
         )}
       >
-        {/* lg gaps run tighter so RU/UZ labels plus the theme toggle still fit at 1024px. */}
         <Container className="flex h-16 items-center justify-between gap-6 md:h-[4.5rem] lg:gap-4 xl:gap-6">
           <div data-wordmark className="flex items-center gap-4">
             <Link
@@ -137,13 +92,7 @@ export default function Header({ lang }: { lang: Locale }) {
             >
               {profile.name}
             </Link>
-            {/* RU/UZ labels run longer: the status pill only joins the bar from 2xl there. */}
-            <span
-              className={cn(
-                "hidden items-center gap-2 whitespace-nowrap border-l border-rule pl-4 font-mono text-label text-green",
-                lang === "en" ? "xl:inline-flex" : "2xl:inline-flex",
-              )}
-            >
+            <span className="hidden items-center gap-2 whitespace-nowrap border-l border-rule pl-4 font-mono text-label text-green xl:inline-flex">
               <span aria-hidden="true" className="relative flex h-2 w-2">
                 <span className="absolute inset-0 rounded-full bg-green/40 motion-safe:animate-ping" />
                 <span className="relative h-2 w-2 rounded-full bg-green" />
@@ -173,9 +122,8 @@ export default function Header({ lang }: { lang: Locale }) {
             </ul>
           </nav>
 
-          {/* Theme toggle sits in the bar at every width: between language and CV on desktop, beside Menu on mobile. */}
+          {/* Theme toggle sits in the bar at every width: beside the CV on desktop, beside Menu on mobile. */}
           <div className="flex items-center gap-2 lg:gap-3">
-            <LanguageSwitch lang={lang} className="hidden lg:block" />
             <ThemeToggle lang={lang} />
             <Button
               href={profile.cvPath}
@@ -256,13 +204,10 @@ export default function Header({ lang }: { lang: Locale }) {
               </nav>
 
               <div className="mt-auto flex flex-col gap-6 pt-10">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="inline-flex items-center gap-2 font-mono text-label text-green">
-                    <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green" />
-                    {tr(profile.openTo, lang)}
-                  </span>
-                  <LanguageSwitch lang={lang} />
-                </div>
+                <span className="inline-flex items-center gap-2 font-mono text-label text-green">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green" />
+                  {tr(profile.openTo, lang)}
+                </span>
                 <Button
                   href={profile.cvPath}
                   download

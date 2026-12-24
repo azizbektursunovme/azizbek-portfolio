@@ -11,4 +11,4 @@ export function languageAlternates(path = ""): Record<string, string> {
   return map;
 }
 
-export const ogLocale: Record<Locale, string> = { en: "en_US", ru: "ru_RU", uz: "uz_UZ" };
+export const ogLocale: Record<Locale, string> = { en: "en_US" };

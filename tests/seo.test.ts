@@ -7,15 +7,13 @@ describe("sitemap", () => {
   const entries = sitemap();
   const urls = entries.map((e) => e.url);
   const cases = projects.filter((p) => p.caseStudy);
-  it("lists locale x (home + case pages)", () => {
-    expect(entries).toHaveLength(3 * (1 + cases.length));
-    for (const l of ["en", "ru", "uz"]) {
-      expect(urls).toContain(`https://azizbektursunov.uz/${l}`);
-      for (const c of cases) expect(urls).toContain(`https://azizbektursunov.uz/${l}/work/${c.slug}`);
-    }
+  it("lists the home page and every case page", () => {
+    expect(entries).toHaveLength(1 + cases.length);
+    expect(urls).toContain("https://azizbektursunov.uz/en");
+    for (const c of cases) expect(urls).toContain(`https://azizbektursunov.uz/en/work/${c.slug}`);
   });
-  it("has hreflang alternates", () => {
-    expect(entries[0].alternates?.languages).toMatchObject({ en: expect.any(String), ru: expect.any(String), uz: expect.any(String) });
+  it("names English as the only language", () => {
+    expect(Object.keys(entries[0].alternates?.languages ?? {}).sort()).toEqual(["en", "x-default"]);
   });
 });
 

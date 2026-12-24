@@ -75,18 +75,6 @@ test.describe("theme", () => {
     expect(errors.filter((e) => /hydrat/i.test(e))).toEqual([]);
   });
 
-  test("toggle label is localized on /ru and /uz", async ({ page }) => {
-    await page.goto("/ru");
-    await expect(page.getByRole("button", { name: "Включить светлую тему" })).toBeVisible();
-    await page.getByRole("button", { name: "Включить светлую тему" }).click();
-    await expect(page.getByRole("button", { name: "Включить тёмную тему" })).toBeVisible();
-
-    await page.goto("/uz");
-    await expect(page.getByRole("button", { name: "Tungi rejimga oʻtish" })).toBeVisible();
-    await page.getByRole("button", { name: "Tungi rejimga oʻtish" }).click();
-    await expect(page.getByRole("button", { name: "Yorugʻ rejimga oʻtish" })).toBeVisible();
-  });
-
   test("toggle is in the bar at a 375px mobile viewport, keyboard operable, 44px target", async ({ browser }) => {
     const context = await ctx(browser, { viewport: { width: 375, height: 812 } });
     const page = await context.newPage();

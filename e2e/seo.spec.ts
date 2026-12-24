@@ -6,9 +6,9 @@ test.describe("metadata", () => {
   test("/en has canonical, hreflang, og:image, icon", async ({ page }) => {
     await page.goto("/en");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `${SITE}/en`);
-    for (const l of ["en", "ru", "uz"]) {
-      await expect(page.locator(`link[rel="alternate"][hreflang="${l}"]`)).toHaveAttribute("href", `${SITE}/${l}`);
-    }
+    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute("href", `${SITE}/en`);
+    await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(2);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute("href", `${SITE}/en`);
     const og = await page.locator('meta[property="og:image"]').getAttribute("content");
     expect(og).toContain(SITE);
@@ -32,14 +32,13 @@ test.describe("metadata", () => {
     await page.goto("/en/work/hirara");
     await expect(page).toHaveTitle(/^Hirara — Azizbek Tursunov$/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `${SITE}/en/work/hirara`);
-    await expect(page.locator('link[rel="alternate"][hreflang="uz"]')).toHaveAttribute("href", `${SITE}/uz/work/hirara`);
+    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute("href", `${SITE}/en/work/hirara`);
     const og = await page.locator('meta[property="og:image"]').getAttribute("content");
     expect(og).toContain("/en/work/hirara/opengraph-image");
   });
 
   test("og image routes return png", async ({ request }) => {
-    // One card per locale (generateImageMetadata id "card"), so og:image:alt can be localized.
-    for (const p of ["/en/opengraph-image/card", "/ru/opengraph-image/card", "/en/work/hirara/opengraph-image/card", "/uz/work/hirara/opengraph-image/card"]) {
+    for (const p of ["/en/opengraph-image/card", "/en/work/hirara/opengraph-image/card"]) {
       const res = await request.get(p);
       expect(res.status(), p).toBe(200);
       expect(res.headers()["content-type"]).toContain("image/png");
@@ -47,33 +46,14 @@ test.describe("metadata", () => {
   });
 });
 
-test.describe("translations", () => {
-  const cases = [
-    { lang: "ru", title: "Frontend-разработчик и бренд-дизайнер", nav: "Эл. почта", alt: "Azizbek Tursunov — Frontend-разработчик и бренд-дизайнер" },
-    { lang: "uz", title: "Frontend dasturchi va brend dizayner", nav: "Elektron pochta", alt: "Azizbek Tursunov — Frontend dasturchi va brend dizayner" },
-  ];
-  for (const c of cases) {
-    test(`/${c.lang} sets html lang and renders translated copy`, async ({ page }) => {
-      await page.goto(`/${c.lang}`);
-      await expect(page.locator("html")).toHaveAttribute("lang", c.lang);
-      await expect(page.locator("[data-testid=hero]")).toContainText(c.title);
-      await expect(page.getByRole("banner").getByRole("link", { name: c.nav })).toBeVisible();
-      await expect(page).toHaveTitle(`Azizbek Tursunov — ${c.title}`);
-      await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", c.alt);
-      await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute("content", c.lang === "ru" ? "ru_RU" : "uz_UZ");
-    });
-  }
-});
-
-test("sitemap lists every locale x (home + case pages)", async ({ request }) => {
+test("sitemap lists the home and case pages, in English only", async ({ request }) => {
   const res = await request.get("/sitemap.xml");
   expect(res.status()).toBe(200);
   const xml = await res.text();
-  for (const l of ["en", "ru", "uz"]) {
-    expect(xml).toContain(`<loc>${SITE}/${l}</loc>`);
-    expect(xml).toContain(`<loc>${SITE}/${l}/work/hirara</loc>`);
-    expect(xml).toContain(`<loc>${SITE}/${l}/work/jjr-transportation</loc>`);
-  }
+  expect(xml).toContain(`<loc>${SITE}/en</loc>`);
+  expect(xml).toContain(`<loc>${SITE}/en/work/hirara</loc>`);
+  expect(xml).toContain(`<loc>${SITE}/en/work/jjr-transportation</loc>`);
+  expect(xml).not.toMatch(/\/(ru|uz)(\/|<|")/);
 });
 
 test("robots.txt returns 200 with sitemap", async ({ request }) => {

@@ -49,19 +49,14 @@ test("menu button opens and closes a menu with every way to get in touch", async
   await expect(menu).toBeHidden();
 });
 
-test("desktop nav lists items in order with CV and language switch", async ({ page }) => {
+test("desktop nav lists items in order with CV and no language switch", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/en");
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link")).toHaveText(NAV);
   await expect(nav.getByRole("link", { name: /^Telegram/ })).toHaveAttribute("href", profile.telegram);
   await expect(nav.getByRole("link", { name: "Email" })).toHaveAttribute("href", `mailto:${profile.email}`);
-  const lang = page.getByRole("navigation", { name: "Language" });
-  const ru = lang.getByRole("link", { name: /^Русский/ });
-  await expect(ru).toHaveAttribute("href", "/ru");
-  await expect(ru).toHaveAttribute("hreflang", "ru");
-  await expect(ru).toHaveAttribute("lang", "ru");
-  await expect(lang.getByRole("link", { name: /^English/ })).toHaveAttribute("aria-current", "true");
+  await expect(page.locator("a[hreflang]")).toHaveCount(0);
   await expect(page.getByRole("banner").getByRole("link", { name: /Download CV/ })).toHaveAttribute("download", "");
 });
 

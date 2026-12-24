@@ -17,6 +17,7 @@ const LEGACY_ARCHIVE = [
   "advertising-banners",
   "personal-projects",
 ];
+/** The site used to come in Russian and Uzbek too; those addresses lead to the same page in English. */
 const LANG = ":lang(en|ru|uz)";
 
 const nextConfig: NextConfig = {
@@ -30,23 +31,24 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      // A language code we don't have (/de, /de/anything, /fr-CA) goes to the English site.
-      // /cv is the CV page (app/cv), not a language.
-      {
-        source: "/:lang((?!(?:en|ru|uz|cv)(?:/|$))[a-zA-Z]{2}(?:-[a-zA-Z]{2,4})?)/:rest*",
-        destination: "/en",
-        permanent: false,
-      },
       ...Object.entries(LEGACY_CASES).map(([id, path]) => ({
         source: `/${LANG}/projects/${id}`,
-        destination: `/:lang${path}`,
+        destination: `/en${path}`,
         permanent: true,
       })),
       ...LEGACY_ARCHIVE.map((id) => ({
         source: `/${LANG}/projects/${id}`,
-        destination: "/:lang#ads",
+        destination: "/en#ads",
         permanent: true,
       })),
+      { source: "/:lang(ru|uz)/:rest*", destination: "/en/:rest*", permanent: true },
+      // A language code we never had (/de, /de/anything, /fr-CA) goes to the home page.
+      // /cv is the CV page (app/cv), not a language.
+      {
+        source: "/:lang((?!(?:en|cv)(?:/|$))[a-zA-Z]{2}(?:-[a-zA-Z]{2,4})?)/:rest*",
+        destination: "/en",
+        permanent: false,
+      },
     ];
   },
 };
