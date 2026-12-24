@@ -1,23 +1,27 @@
 import * as THREE from "three";
 import { LiveScreen, type ScreenSource } from "./screens";
-import { makeMotes } from "./parts";
+import { makeMotes, makePortalSurface } from "./parts";
 import { merge } from "./cityParts";
 import { cabinet, keyboard, tapeGeometry, tapeTexture } from "./signalParts";
 import type { Quality } from "./quality";
-import { clamp, damp, lerp, rng, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import type { PortalInfo } from "./voxelWorld";
+import { ROOM_EYE, clamp, damp, lerp, rng, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
 
 /*
  * The third world, behind the glass: a dark studio with a floor of giant keys,
  * towers of televisions strung with printed tape, and a wire globe with one
- * light on it, Tashkent. The globe hands over to the name and the biography.
+ * light on it, Tashkent. The star over it opens, and behind it is the room the
+ * signal comes from.
  */
 const EYE = 1.72;
 const FLOOR = 0;
 const GLOBE = new THREE.Vector3(0, 5.6, -63);
+/** Share of this world that is the walk past the towers; the rest is the flight to the star. */
+const WALK = 0.84;
 
-type Signal = World & { shake: () => number; setHover: (s: string | null) => void };
+type Signal = World & { portal?: PortalInfo; shake: () => number; setHover: (s: string | null) => void };
 
-export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource], words: string[], quality: Quality, narrow = false): Building<Signal> {
+export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSource], words: string[], quality: Quality, narrow = false, withPortal = false): Building<Signal> {
   const { detail } = quality;
   // Upright phones see a narrow slice: the towers stand closer to the path and are smaller.
   const nx = narrow ? 0.62 : 1;
@@ -196,11 +200,11 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   const y3 = prop(-4 * nx, FLOOR, -37.4, 0.52, 2.4 * nw, RED, true);
   yield;
   const sets: Set[] = [];
-  sets.push(new Set(src[0], new THREE.Vector3(-4.1 * nx, y1, -13), 0.42, 3.5 * nw, RED, [0.05, 0.38], 0.3));
+  sets.push(new Set(src[0], new THREE.Vector3(-4.1 * nx, y1, -13), 0.42, 3.5 * nw, RED, [0.05 * WALK, 0.38 * WALK], 0.3));
   yield;
-  sets.push(new Set(src[1], new THREE.Vector3(4.3 * nx, y2, -25.2), -0.44, 3.6 * nw, TEAL, [0.32, 0.62], 1.3));
+  sets.push(new Set(src[1], new THREE.Vector3(4.3 * nx, y2, -25.2), -0.44, 3.6 * nw, TEAL, [0.32 * WALK, 0.62 * WALK], 1.3));
   yield;
-  sets.push(new Set(src[2], new THREE.Vector3(-3.9 * nx, y3, -37.2), 0.4, 3.5 * nw, SAND, [0.56, 0.83], 2.1));
+  sets.push(new Set(src[2], new THREE.Vector3(-3.9 * nx, y3, -37.2), 0.4, 3.5 * nw, SAND, [0.56 * WALK, 0.83 * WALK], 2.1));
   yield;
   // Neighbours: smaller towers that make the towers feel like a place.
   for (const [x, z, a, w, n] of [[-8.6, -10.5, 0.75, 1.9, 3], [7.6, -11.5, -0.6, 2.1, 2], [8.9, -20, -0.7, 1.8, 3], [-7.8, -23, 0.65, 2.2, 2], [-8.6, -31.5, 0.6, 1.8, 3], [8, -34.5, -0.55, 2.2, 2], [7.2, -43.5, -0.5, 1.9, 3], [-8.4, -45, 0.55, 2, 2]] as const) {
@@ -238,6 +242,7 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   const R = 5.2;
   const beacon = new THREE.Group();
   const arcs: THREE.ShaderMaterial[] = [];
+  const arcFade = { value: 1 };
   {
     const at = (lat: number, lon: number, rad = R) => { const a = (lat * Math.PI) / 180, b = (lon * Math.PI) / 180; return V(Math.cos(a) * Math.sin(b) * rad, Math.sin(a) * rad, Math.cos(a) * Math.cos(b) * rad); };
     const wire: number[] = [];
@@ -264,7 +269,7 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       const end = at(rnd(-35, 65), 69 + rnd(-105, 95));
       const mid = home.clone().add(end).normalize().multiplyScalar(R * (1.12 + home.distanceTo(end) * 0.045));
       const tube = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(home, mid, end), 48, 0.022, 5);
-      const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: time, uO: { value: r() } }, vertexShader: "varying float vU; void main(){ vU=uv.x; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", fragmentShader: "varying float vU; uniform float uT,uO; void main(){ float h=fract(uT*.22+uO)*1.5; float a=smoothstep(h-.45,h,vU)*step(vU,h); gl_FragColor=vec4(vec3(1.6,.95,.36)*(a*1.6+.16),1.); }" });
+      const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: time, uK: arcFade, uO: { value: r() } }, vertexShader: "varying float vU; void main(){ vU=uv.x; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", fragmentShader: "varying float vU; uniform float uT,uO,uK; void main(){ float h=fract(uT*.22+uO)*1.5; float a=smoothstep(h-.45,h,vU)*step(vU,h); gl_FragColor=vec4(vec3(1.6,.95,.36)*(a*1.6+.16)*uK,1.); }" });
       arcs.push(m);
       globe.add(new THREE.Mesh(tube, m));
     }
@@ -280,6 +285,24 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   globeLight.position.copy(GLOBE).add(V(0, 1, 9));
   scene.add(globeLight);
 
+  // The star itself: eight points, like the lattices in the city.
+  const STAR_Z = GLOBE.z + R + 0.34;
+  const star = new THREE.Group();
+  star.position.set(0, GLOBE.y, STAR_Z);
+  const starShape = (s: number) => new THREE.Shape(Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2, q = i % 2 ? s * 0.765 : s; return new THREE.Vector2(Math.cos(a) * q, Math.sin(a) * q); }));
+  const surface = makePortalSurface(1, 1, 2);
+  surface.geometry.dispose();
+  surface.geometry = new THREE.ShapeGeometry(starShape(1.7)) as unknown as THREE.PlaneGeometry;
+  { const p = surface.geometry.attributes.position, uv = surface.geometry.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3.4 + 0.5, p.getY(i) / 3.4 + 0.5); }
+  surface.material.uniforms.uA.value.set("#5a2a10");
+  surface.material.uniforms.uB.value.set("#ffb84a");
+  const rimShape = starShape(1.86);
+  rimShape.holes.push(new THREE.Path(starShape(1.68).getPoints()));
+  const rimM = new THREE.MeshBasicMaterial({ color: "#ffc261", fog: false });
+  const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(rimShape, { depth: 0.05, bevelEnabled: false }), rimM);
+  star.add(surface, rim);
+  if (withPortal) scene.add(star);
+
   const dust = makeMotes({ count: Math.round(260 * detail), box: V(22, 11, 22), size: 0.026, color: "#ffd9a6", color2: "#8fe6dc", fall: V(0.05, 0.05, 0.03), sway: 0.6, soft: true, additive: true, opacity: 0.6 });
   scene.add(dust);
 
@@ -293,7 +316,8 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
     return (2 * u3 - 3 * u2 + 1) * z0 + (u3 - 2 * u2 + u) * d * m(i - 1) + (-2 * u3 + 3 * u2) * z1 + (u3 - u2) * d * m(i);
   };
   const xAt = (z: number) => 0.7 * smooth(-3, -10, z) * (1 - smooth(-14, -20, z)) - 0.8 * smooth(-16, -22, z) * (1 - smooth(-26, -32, z)) + 0.7 * smooth(-28, -34, z) * (1 - smooth(-38, -46, z));
-  const pose = (t: number, out: Pose) => {
+  const pose = (at: number, out: Pose) => {
+    const t = Math.min(1, at / WALK), fly = clamp((at - WALK) / (1 - WALK));
     const z = zAt(t);
     const rise = smooth(-3, -9, z);
     const end = smooth(-38, -47, z);
@@ -312,11 +336,19 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
     lx = lerp(lx, GLOBE.x, end);
     ly = lerp(ly, lerp(out.pos.y, GLOBE.y, 0.42), end);
     out.look.set(lerp(out.pos.x, lx, calm), lerp(EYE, ly, calm), z - 9);
+    // Up to the star over Tashkent and through it, level at the end.
+    if (fly) {
+      const e = fly * fly * (1.6 - 0.6 * fly), up = smooth(0, 0.8, fly);
+      out.pos.lerp(new THREE.Vector3(0, GLOBE.y, STAR_Z), e);
+      out.pos.y = lerp(EYE + 1.15 + 1.5, GLOBE.y, up);
+      out.look.lerp(new THREE.Vector3(0, GLOBE.y, out.pos.z - 9), up);
+    }
   };
 
   const world: Signal = {
     scene, pose, screens: sets,
     envFrom: studio, envIntensity: 0.85,
+    portal: withPortal ? { origin: V(0, GLOBE.y - ROOM_EYE, STAR_Z), surface, from: WALK + 0.03 } : undefined,
     grade: { lift: new THREE.Color(0.012, 0.006, 0.016), gain: new THREE.Color(1.02, 1, 0.98), saturation: 1.08, contrast: 1.08, exposure: 1, vignette: 0.42, grain: 0.02, bloom: 0.34, rays: 0, crt: 0.16, ao: 0.6 },
     shake: () => shake,
     setHover: (s) => sets.forEach((x) => (x.hovered = x.slug === s)),
@@ -341,8 +373,19 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       sets.forEach((s) => s.update(f, f.active && Math.abs(s.target.position.z - c.z) < 24));
       filler.forEach((s, i) => s.update(f.time + i * 3.1, f.dt, false));
       tapes.forEach((t, i) => (t.t.offset.x = f.time * 0.022 * (i % 2 ? -1 : 1)));
-      globe.rotation.y = (-69.24 * Math.PI) / 180 + Math.sin(f.time * 0.17) * 0.32;
-      globe.rotation.x = 0.36;
+      // It stops swaying and turns Tashkent to the visitor as they come up to it.
+      const come = withPortal ? smooth(WALK - 0.06, WALK + 0.02, f.t) : 0;
+      globe.rotation.y = (-69.24 * Math.PI) / 180 + Math.sin(f.time * 0.17) * 0.32 * (1 - come);
+      globe.rotation.x = lerp(0.36, (41.3 * Math.PI) / 180, come);
+      const grown = smooth(WALK - 0.02, WALK + 0.05, f.t);
+      arcFade.value = 1 - smooth(0.2, 0.8, grown);
+      beacon.visible = grown < 0.6;
+      star.visible = grown > 0.001;
+      star.scale.setScalar(Math.max(0.001, grown));
+      star.rotation.z = (1 - grown) * 1.2;
+      rimM.color.set("#ffc261").multiplyScalar(1.5 + 0.35 * Math.sin(f.time * 2.6));
+      surface.material.uniforms.uTime.value = f.time;
+      surface.material.uniforms.uOpen.value = withPortal ? smooth(WALK + 0.04, WALK + 0.11, f.t) : 0;
       const b = 1 + 0.16 * Math.sin(f.time * 2.6);
       beacon.children.forEach((o, i) => { if (i) { o.scale.setScalar(b + (i - 1) * 0.1); o.rotation.z = f.time * (i === 1 ? 0.3 : -0.2); } });
       shake = damp(shake, 0, 6, f.dt);

@@ -1,6 +1,7 @@
 import Journey, { type JourneyProject } from "./Journey";
 import { journeyCopy, journeyStops, journeyTape } from "@/data/journey";
 import { getProject } from "@/data/projects";
+import { roomFor } from "@/data/room";
 import { profile } from "@/data/profile";
 import type { Locale } from "@/data/types";
 import { projectTitle, tr } from "@/lib/localize";
@@ -43,7 +44,7 @@ export default function JourneySection({ locale }: { locale: Locale }) {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: PROBE }} />
-      <Journey copy={copy} stops={stops} tape={tr(journeyTape, locale)} name={profile.name} />
+      <Journey copy={copy} stops={stops} room={roomFor(locale)} tape={tr(journeyTape, locale)} name={profile.name} />
     </>
   );
 }

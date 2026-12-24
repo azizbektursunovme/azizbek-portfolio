@@ -111,7 +111,7 @@ export function makeMotes(o: {
  * The portal surface samples the next world, rendered with the same lens, in
  * screen space. That makes it a real window: step through and nothing jumps.
  */
-export function makePortalSurface(w: number, h: number, style: 0 | 1) {
+export function makePortalSurface(w: number, h: number, style: 0 | 1 | 2) {
   const m = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: {
@@ -125,6 +125,8 @@ export function makePortalSurface(w: number, h: number, style: 0 | 1) {
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       void main(){
         vec2 c=vUv-.5; float edge=max(abs(c.x),abs(c.y))*2.;
+        // A lit star that clears from the middle.
+        if(uStyle>1.5){ float r=length(c)*2.; float k=smoothstep(r-.16,r+.02,uOpen*1.2); vec3 g=uA*(.4+1.1*(1.-r))+uB*pow(max(1.-r,0.),2.)*1.5; gl_FragColor=vec4(mix(g,texture2D(uNext,gl_FragCoord.xy/uRes).rgb,k)+uB*k*(1.-k)*2.6,1.); return; }
         if(uStyle<.5){
           vec2 g=floor(vUv*vec2(32.,40.))/vec2(32.,40.);
           float a=atan(g.y-.5,g.x-.5), r=length((g-.5)*vec2(1.,1.15));

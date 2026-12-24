@@ -186,3 +186,18 @@ export function dome() {
   g.computeVertexNormals();
   return { dome: g, drum: new THREE.CylinderGeometry(7, 7.2, 8, 64, 1, true).translate(0, -4, 0), R };
 }
+
+/** The television mast, 150 m of it: three raking legs that meet a third of the way up. */
+export function mast() {
+  const H = 150;
+  const m: THREE.BufferGeometry[] = [];
+  const leg = (a: number) => {
+    const foot = new THREE.Vector3(Math.cos(a) * 21, 0, Math.sin(a) * 21), head = new THREE.Vector3(Math.cos(a) * 2, H * 0.36, Math.sin(a) * 2);
+    const l = foot.distanceTo(head);
+    m.push(new THREE.CylinderGeometry(1.5, 2.6, l, 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), head.clone().sub(foot).normalize())).translate(foot.x, foot.y, foot.z));
+  };
+  for (const a of [0.4, 0.4 + 2.094, 0.4 + 4.189]) leg(a);
+  m.push(new THREE.CylinderGeometry(2.6, 4.2, H * 0.6, 14).translate(0, H * 0.3, 0), new THREE.CylinderGeometry(1.1, 2, H * 0.24, 10).translate(0, H * 0.7, 0), new THREE.CylinderGeometry(0.25, 0.8, H * 0.2, 8).translate(0, H * 0.92, 0));
+  for (const [y, r, t] of [[0.36, 7.5, 3], [0.4, 9, 2.4], [0.44, 7, 2], [0.6, 4.4, 2.4], [0.82, 2.4, 1.2]] as const) m.push(new THREE.CylinderGeometry(r, r * 0.86, t, 24).translate(0, H * y, 0));
+  return merge(m);
+}

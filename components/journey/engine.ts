@@ -28,13 +28,16 @@ export interface LabelState {
   y: number;
   show: boolean;
   found: boolean;
+  /** The pointer is on the thing itself. */
+  hover: boolean;
 }
 export interface EngineEvents {
   onWorld(i: number): void;
   onLabels(l: LabelState[]): void;
   onReady(): void;
   onFound(slug: string): void;
-  onOpen(slug: string): void;
+  /** `sample`: which of the things it holds was tapped. */
+  onOpen(slug: string, sample: number): void;
   onProgress(world: number, t: number): void;
   /** The visitor is waiting at a world that is still being built. */
   onWait(waiting: boolean): void;
@@ -45,6 +48,7 @@ export interface EngineEvents {
   /** A world could not be built. */
   onFail(err: unknown): void;
 }
+/** i: the world it raises, or -1 for clearing one away. */
 interface Job { i: number; steps: Building<void>; waiting: boolean }
 interface Slot { world?: JourneyWorld; env?: THREE.WebGLRenderTarget; job?: Job; ready: boolean }
 
@@ -58,9 +62,13 @@ const breathe = (ms = 0) => new Promise<void>((done) => {
   c.port2.postMessage(0);
 });
 
-/** Hands every buffer, texture and program below `root` back to the graphics card. */
-function free(root: THREE.Object3D) {
-  root.traverse((o) => {
+/** Hands every buffer, texture and program below `root` back to the graphics card, a few objects per step. */
+function* freeing(root: THREE.Object3D): Building<void> {
+  const all: THREE.Object3D[] = [];
+  root.traverse((o) => void all.push(o));
+  let n = 0;
+  for (const o of all) {
+    if (++n % 12 === 0) yield;
     const m = o as THREE.Mesh;
     m.geometry?.dispose();
     if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
@@ -69,8 +77,9 @@ function free(root: THREE.Object3D) {
       for (const v of [...Object.values(x), ...Object.values((x as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u?.value)]) if (v instanceof THREE.Texture && !v.isRenderTargetTexture && !v.userData.shared) v.dispose();
       x.dispose();
     }
-  });
+  }
 }
+function drain(steps: Building<void>) { while (!steps.next().done); }
 
 export class Engine {
   private r: THREE.WebGLRenderer;
@@ -88,6 +97,8 @@ export class Engine {
   private hopTo: number | null = null;
   private waiting = false;
   private picked = 0;
+  /** Which part of the picked thing the pointer is on. */
+  private sample = 0;
   private recent = new Float32Array(120);
   private seen = 0;
   private uploaded = 0;
@@ -165,7 +176,7 @@ export class Engine {
       w.scene.environment = slot.env.texture;
       w.scene.environmentIntensity = w.envIntensity ?? 1;
       pm.dispose();
-      free(sc);
+      drain(freeing(sc));
       yield;
     }
     for (const step of w.bake ?? []) { step(this.r); yield; }
@@ -250,6 +261,7 @@ export class Engine {
       const { value, done } = step;
       if (done) {
         this.queue = this.queue.filter((q) => q !== j);
+        if (j.i < 0) continue;
         this.slots[j.i].job = undefined;
         this.slots[j.i].ready = true;
       } else if (value) {
@@ -280,10 +292,15 @@ export class Engine {
     const slot = this.slots[i];
     if (!slot.job && !slot.world) return;
     this.queue = this.queue.filter((j) => j !== slot.job);
-    slot.world?.dispose();
-    if (slot.world) free(slot.world.scene);
-    slot.env?.dispose();
     this.slots[i] = { ready: false };
+    // First in the queue: its memory is wanted for the next world.
+    if (slot.world) this.queue.unshift({ i: -1, steps: this.clear(slot.world, slot.env), waiting: false });
+  }
+  private *clear(w: JourneyWorld, env?: THREE.WebGLRenderTarget): Building<void> {
+    w.dispose();
+    env?.dispose();
+    yield;
+    yield* freeing(w.scene);
   }
 
   /**
@@ -384,20 +401,27 @@ export class Engine {
   private handle(slug: string) { return this.slots.flatMap((s) => s.world?.screens ?? []).find((s) => s.slug === slug); }
 
   /** One tap on a project: crack it, or open it once it is out. */
-  hit(slug: string) {
+  hit(slug: string, sample = 0) {
     const s = this.handle(slug);
     if (!s) return;
-    if (s.found) return this.open(slug);
+    if (s.found) return this.open(slug, sample);
     if (s.hit()) this.found(slug);
   }
-  open(slug: string) {
+  open(slug: string, sample = 0) {
     const s = this.handle(slug);
     if (!s) return;
     if (!s.found) { s.reveal(); this.found(slug); }
     this.focused = s;
-    this.ev.onOpen(slug);
+    s.engage?.(true);
+    s.show?.(sample);
+    this.ev.onOpen(slug, sample);
   }
-  close() { this.focused = null; }
+  /** Turn the open thing to its i-th sample. */
+  show(i: number) { this.focused?.show?.(i); }
+  close() {
+    this.focused?.engage?.(false);
+    this.focused = null;
+  }
   private found(slug: string) { this.opened.add(slug); this.ev.onFound(slug); }
 
   private pick(): string | null {
@@ -409,13 +433,14 @@ export class Engine {
     const list = w.screens.filter((s) => t > s.window[0] && t < s.window[1] + 0.08).map((s) => s.target);
     const hit = this.ray.intersectObjects(list, true)[0];
     let o: THREE.Object3D | null = hit?.object ?? null;
+    this.sample = (o?.userData.sample as number) ?? 0;
     while (o && !o.userData.slug) o = o.parent;
     return (o?.userData.slug as string) ?? null;
   }
   click(x: number, y: number) {
     this.setPointer(x, y);
     const slug = this.pick();
-    if (slug) this.hit(slug);
+    if (slug) this.hit(slug, this.sample);
     return slug;
   }
 
@@ -598,8 +623,9 @@ export class Engine {
     this.ev.onLabels(
       w.screens.map((s) => {
         v.copy(s.anchor).project(this.cam);
-        const show = !this.focused && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1 && t > s.window[0] && t < s.window[1];
-        return { slug: s.slug, x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, show, found: s.found };
+        const [from, to] = s.label ?? s.window, hover = s.slug === this.hoverSlug;
+        const show = !this.focused && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1 && ((t > from && t < to) || (hover && !!s.label));
+        return { slug: s.slug, x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, show, found: s.found, hover };
       }),
     );
   }
@@ -620,8 +646,9 @@ export class Engine {
     this.gone = true;
     cancelAnimationFrame(this.raf);
     this.el.removeEventListener("webglcontextlost", this.lost);
-    this.queue = [];
     this.slots.forEach((_, i) => this.drop(i));
+    this.queue.forEach((j) => j.i < 0 && drain(j.steps));
+    this.queue = [];
     this.post.dispose();
     this.r.dispose();
     // Browsers keep a dropped context alive until garbage collection; this frees it now.

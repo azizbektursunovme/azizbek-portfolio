@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEv
 import Link from "next/link";
 import type { Engine, EngineEvents, LabelState } from "./engine";
 import type { journeyCopy } from "@/data/journey";
+import type { RoomData, RoomLink } from "@/data/room";
 import { cn } from "@/lib/cn";
 import { classify, forced, pickTier, QUALITY, renderer, walks, type Tier } from "./quality";
 import css from "./journey.module.css";
@@ -31,10 +32,13 @@ interface StopProps {
 type Phase = "idle" | "loading" | "ready" | "off";
 
 /** Each world's share of the scroll track. */
-const LENGTHS = [1, 1.15, 1.05];
+const LENGTHS = [1, 1.15, 1.25, 1];
 const TOTAL = LENGTHS.reduce((a, b) => a + b, 0);
 /** Where each world begins on the track, 0..1. */
 const STARTS = LENGTHS.map((_, i) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / TOTAL);
+
+/** Things in the workshop go by this name in the engine. */
+const inRoom = (slug: string) => slug.startsWith("room-");
 
 /** Remembered for the visit when 3D turned out hopeless here, so later pages open on the light version. */
 const giveUp = () => { try { sessionStorage.setItem("walk", "off"); } catch {} };
@@ -59,7 +63,7 @@ function letGo() {
  * follows its object on screen, so keyboard and screen-reader visitors get the
  * same work. Three.js loads only here and only in the browser.
  */
-export default function Journey({ copy, stops, tape, name }: { copy: Record<keyof typeof journeyCopy, string>; stops: StopProps[]; tape: string[]; name: string }) {
+export default function Journey({ copy, stops, room, tape, name }: { copy: Record<keyof typeof journeyCopy, string>; stops: StopProps[]; room: RoomData; tape: string[]; name: string }) {
   const root = useRef<HTMLElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
@@ -77,6 +81,8 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
   const [hits, setHits] = useState<Record<string, number>>({});
   const [found, setFound] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<string | null>(null);
+  /** Which of the things an open device holds is up. */
+  const [sample, setSample] = useState(0);
   /** World the visitor asked for while it is still being built. */
   const [waiting, setWaiting] = useState<number | null>(null);
   const [slow, setSlow] = useState<"no" | "yes" | "ignored">("no");
@@ -120,6 +126,8 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     const narrow = window.innerWidth / window.innerHeight < 0.8;
     const key = JSON.stringify([tape, name, narrow]);
     const sizes = new Map<string, { w: number; h: number; at: string }>();
+    /** Boxes of the names already placed in this frame. */
+    const spots: number[][] = [];
     const events: EngineEvents = {
       onReady: () => setPhase("ready"),
       onWorld: setWorld,
@@ -127,7 +135,10 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
         seen.current.push(slug);
         setFound((f) => ({ ...f, [slug]: true }));
       },
-      onOpen: setOpen,
+      onOpen: (slug, i) => {
+        setSample(i);
+        setOpen(slug);
+      },
       onProgress: (w, t) => {
         bar.current?.style.setProperty("--walk", ((w + t) / stops.length).toFixed(4));
         setCoda(t > 0.85);
@@ -146,11 +157,24 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
           if (!l.show) continue;
           // Measured when it appears and when its text changes, not on every frame.
           if (!size || b.dataset.text !== size.at) sizes.set(l.slug, (size = { w: b.offsetWidth, h: b.offsetHeight, at: b.dataset.text ?? "" }));
+          if (inRoom(l.slug)) continue;
           // Keep the whole label on screen, below the site header.
           const half = size.w / 2 + 8;
           const x = Math.min(Math.max(l.x, half), window.innerWidth - half);
           const y = Math.max(l.y, 76 + size.h);
           b.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
+        }
+        spots.length = 0;
+        const W = window.innerWidth;
+        const seen = list.filter((l) => l.show && inRoom(l.slug)).sort((a, b) => Number(b.hover) - Number(a.hover) || Math.abs(a.x - W / 2) - Math.abs(b.x - W / 2));
+        for (const l of seen) {
+          // Every thing keeps its dot; its name shows where there is room for it.
+          const b = tags.current.get(l.slug)!, s = sizes.get(l.slug)!;
+          const box = [l.x - s.w / 2 - 6, l.y - s.h - 6, l.x + s.w / 2 + 6, l.y + 6];
+          const clear = box[0] > 0 && box[2] < W && box[1] > 70 && !spots.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1]);
+          if (clear || l.hover) spots.push(box);
+          b.dataset.name = String(clear || l.hover);
+          b.style.transform = `translate3d(${l.x.toFixed(1)}px,${l.y.toFixed(1)}px,0) translate(-50%,-100%)`;
         }
       },
       onWait: (w) => setWaiting(w ? Math.min(stops.length - 1, STARTS.findLastIndex((s) => s <= progress())) : null),
@@ -217,7 +241,22 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
                   import("./signalWorld").then((x) => (m = x)),
                   document.fonts.load(`900 40px ${getComputedStyle(document.body).fontFamily}`, tape.join("")).catch(() => []),
                 ]);
-                return yield* m.createSignalWorld(source(2), tape, q, narrow);
+                return yield* m.createSignalWorld(source(2), tape, q, narrow, true);
+              },
+            },
+            {
+              length: LENGTHS[3],
+              build: function* () {
+                let m!: typeof import("./roomWorld");
+                const style = getComputedStyle(document.body);
+                const fonts = { sans: style.fontFamily, serif: style.getPropertyValue("--font-serif") || "serif" };
+                yield Promise.all([
+                  import("./roomWorld").then((x) => (m = x)),
+                  // The monitor, the phone and the sketchbook are set in the site's own typefaces.
+                  ...[`400 40px ${fonts.serif}`, `400 40px ${fonts.sans}`, `600 40px ${fonts.sans}`].map((f) => document.fonts.load(f, room.text.name + room.text.title).catch(() => [])),
+                ]);
+                const samples = Object.fromEntries(room.items.map((i) => [i.id, i.samples.map((s) => s.show)])) as Parameters<typeof m.createRoomWorld>[0]["samples"];
+                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q, narrow);
               },
             },
           ],
@@ -237,7 +276,7 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     return () => {
       dead = true;
     };
-  }, [phase, stops, tape, name, off, progress]);
+  }, [phase, stops, room, tape, name, off, progress]);
 
   useEffect(
     () => () => {
@@ -328,25 +367,41 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     });
   }, []);
 
+  const tap = useCallback((slug: string) => {
+    setHits((h) => ({ ...h, [slug]: Math.min(3, (h[slug] ?? 0) + 1) }));
+    engine.current?.hit(slug);
+  }, []);
+
+  const item = open && inRoom(open) ? room.items.find((i) => `room-${i.id}` === open) : undefined;
+  const count = item?.samples.length ?? 0;
+  /** Turns the open device to its next or previous sample. */
+  const leaf = useCallback((by: number) => {
+    setSample((s) => {
+      const n = (s + by + count) % count;
+      engine.current?.show(n);
+      return n;
+    });
+  }, [count]);
+
   // While a project is open the page holds still; Escape steps back.
   useEffect(() => {
     if (!open) return;
     const html = document.documentElement;
     const before = html.style.overflow;
     html.style.overflow = "hidden";
-    card.current?.focus({ preventScroll: true });
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+      if (count > 1 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) leaf(e.key === "ArrowRight" ? 1 : -1);
+    };
     window.addEventListener("keydown", key);
     return () => {
       html.style.overflow = before;
       window.removeEventListener("keydown", key);
     };
-  }, [open, close]);
-
-  const tap = useCallback((slug: string) => {
-    setHits((h) => ({ ...h, [slug]: Math.min(3, (h[slug] ?? 0) + 1) }));
-    engine.current?.hit(slug);
-  }, []);
+  }, [open, close, count, leaf]);
+  useEffect(() => {
+    if (open) card.current?.focus({ preventScroll: true });
+  }, [open]);
 
   if (phase === "off") return null;
 
@@ -422,6 +477,24 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
             );
           })}
 
+          {[...room.items.map((i) => ({ ...i, says: i.holds })), ...room.toys.map((i) => ({ ...i, says: i.action }))].map((i) => (
+            <button
+              key={i.id}
+              type="button"
+              ref={(b) => { if (b) tags.current.set(`room-${i.id}`, b); else tags.current.delete(`room-${i.id}`); }}
+              data-thing={i.id}
+              className={css.spot}
+              data-show="false"
+              tabIndex={-1}
+              style={{ "--glow": i.glow } as React.CSSProperties}
+              aria-label={`${i.name}: ${i.says}`}
+              onClick={() => engine.current?.hit(`room-${i.id}`)}
+            >
+              <span className={css.spotName}><b>{i.name}</b><em>{i.says}</em></span>
+              <i aria-hidden="true" />
+            </button>
+          ))}
+
           <nav aria-label={copy.worlds} className={css.keys}>
             {stops.map((s, i) => (
               <button key={s.id} type="button" className={css.key} aria-label={s.name} aria-current={i === (waiting ?? world) ? "step" : undefined} aria-busy={waiting === i || undefined} onClick={() => hop(i)}>
@@ -469,8 +542,48 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
             </div>
           </div>
         ) : null}
+
+        {item ? (
+          <div ref={card} role="dialog" aria-modal="true" aria-labelledby="journey-card-title" tabIndex={-1} className={cn(css.card, css.sheet)}>
+            <Held item={item} sample={item.samples[Math.min(sample, count - 1)]} soon={copy.soon} />
+            <div className={css.pager}>
+              {count > 1 ? (
+                <>
+                  <button type="button" className={css.turn} aria-label={copy.prev} onClick={() => leaf(-1)}>←</button>
+                  <span aria-live="polite">{sample + 1} / {count}</span>
+                  <button type="button" className={css.turn} aria-label={copy.next} onClick={() => leaf(1)}>→</button>
+                </>
+              ) : null}
+              <button type="button" className={css.line} onClick={close}>{copy.back}</button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>
+  );
+}
+
+/** One sample from a thing in the workshop: what it is, the facts, where it leads. */
+function Held({ item, sample, soon }: { item: RoomData["items"][number]; sample: RoomData["items"][number]["samples"][number]; soon: string }) {
+  const link = (l: RoomLink, i: number) => {
+    const look = i ? css.line : css.solid;
+    if (l.kind === "case") return <Link key={l.href} href={l.href} className={look}>{l.label}</Link>;
+    if (l.kind === "file") return <a key={l.href} href={l.href} download className={look}>{l.label}</a>;
+    return <a key={l.href} href={l.href} {...(l.href.startsWith("mailto:") ? {} : { target: "_blank", rel: "noopener noreferrer" })} className={look}>{l.label}</a>;
+  };
+  return (
+    <div className={css.held} key={sample.title + (sample.role ?? "")}>
+      <p className={css.role} style={{ color: item.glow }}>{item.name}{sample.role ? ` · ${sample.role}` : ""}</p>
+      <h2 id="journey-card-title">{sample.title}</h2>
+      {sample.text?.map((p) => <p key={p} className={css.summary}>{p}</p>)}
+      {sample.facts ? (
+        <dl className={css.facts}>
+          {sample.facts.map((f) => <div key={f.title + f.when}><dt>{f.title}</dt><dd>{f.text}</dd>{f.when ? <dd>{f.when}</dd> : null}</div>)}
+        </dl>
+      ) : null}
+      {sample.soon ? <p className={css.soon}>{soon}</p> : null}
+      {sample.links?.length ? <div className={css.actions}>{sample.links.map(link)}</div> : null}
+    </div>
   );
 }
 

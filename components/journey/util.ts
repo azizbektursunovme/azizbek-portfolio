@@ -54,6 +54,8 @@ export const smooth = (a: number, b: number, x: number) => {
 };
 /** Frame-rate independent smoothing toward a target. */
 export const damp = (a: number, b: number, lambda: number, dt: number) => lerp(a, b, 1 - Math.exp(-lambda * dt));
+/** Eye level at the workshop's door, where the star in the globe lets the visitor in. */
+export const ROOM_EYE = 1.6;
 /** Overshooting ease for things that pop out. */
 export const backOut = (t: number) => {
   const c = 1.9;
@@ -126,14 +128,20 @@ export interface ScreenHandle {
   anchor: THREE.Vector3;
   /** 0 = hidden inside its block / ivy, 1 = open. */
   found: boolean;
-  /** Local progress window in which the label shows. */
+  /** Local progress window in which it can be tapped and its label shows. */
   window: [number, number];
+  /** A narrower window for the label alone. */
+  label?: [number, number];
   /** One click on it. Returns true when that click revealed the project. */
   hit(): boolean;
   /** Reveal it without the visitor (they walked past, or use a keyboard shortcut). */
   reveal(): void;
   /** Pose for looking straight at the open screen. */
   focus(out: Pose, aspect: number): void;
+  /** The visitor picks it up (true) or puts it down. */
+  engage?(on: boolean): void;
+  /** Turn to the i-th thing it holds. */
+  show?(i: number): void;
 }
 
 /**

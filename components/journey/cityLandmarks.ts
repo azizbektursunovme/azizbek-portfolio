@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, merge } from "./cityParts";
+import { box, mast, merge } from "./cityParts";
 import { noise2 } from "./util";
 import { weathered } from "./weather";
 
@@ -53,22 +53,11 @@ export function landmarks() {
   const houses = new THREE.Mesh(merge(g), wall);
   out.add(houses);
 
-  // The mast: three raking legs that meet a third of the way up.
-  const H = 150, at = new THREE.Vector3(-7, 0, -300);
-  const m: THREE.BufferGeometry[] = [];
-  const leg = (a: number) => {
-    const foot = new THREE.Vector3(Math.cos(a) * 21, 0, Math.sin(a) * 21), head = new THREE.Vector3(Math.cos(a) * 2, H * 0.36, Math.sin(a) * 2);
-    const l = foot.distanceTo(head);
-    m.push(new THREE.CylinderGeometry(1.5, 2.6, l, 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), head.clone().sub(foot).normalize())).translate(foot.x, foot.y, foot.z));
-  };
-  for (const a of [0.4, 0.4 + 2.094, 0.4 + 4.189]) leg(a);
-  m.push(new THREE.CylinderGeometry(2.6, 4.2, H * 0.6, 14).translate(0, H * 0.3, 0), new THREE.CylinderGeometry(1.1, 2, H * 0.24, 10).translate(0, H * 0.7, 0), new THREE.CylinderGeometry(0.25, 0.8, H * 0.2, 8).translate(0, H * 0.92, 0));
-  for (const [y, r, t] of [[0.36, 7.5, 3], [0.4, 9, 2.4], [0.44, 7, 2], [0.6, 4.4, 2.4], [0.82, 2.4, 1.2]] as const) m.push(new THREE.CylinderGeometry(r, r * 0.86, t, 24).translate(0, H * y, 0));
   // Fog would bleach it until the mountains showed through, so its haze is in the paint.
   const steel = weathered({ color: "#8f989c", color2: "#6f7a80", rough: 0.85, bump: 0.2, streak: 0.8 });
   steel.fog = false;
-  const mast = new THREE.Mesh(merge(m).translate(at.x, at.y, at.z), steel);
-  out.add(mast);
-  for (const o of [houses, mast]) o.receiveShadow = false;
+  const spire = new THREE.Mesh(mast().translate(-7, 0, -300), steel);
+  out.add(spire);
+  for (const o of [houses, spire]) o.receiveShadow = false;
   return out;
 }

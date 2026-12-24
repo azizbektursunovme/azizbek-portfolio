@@ -26,8 +26,8 @@ export interface Quality {
 }
 
 export const QUALITY: Record<Tier, Quality> = {
-  high: { tier: "high", detail: 1, maxPixels: 3840 * 2160, minPixels: 900 * 560, dpr: 2, samples: 4, shadow: 4096, ao: 10, rays: 28, bloomShift: 1, mirror: 1024, fullScreens: true, worlds: 3 },
-  mid: { tier: "mid", detail: 0.6, maxPixels: 1920 * 1080, minPixels: 760 * 480, dpr: 1.5, samples: 2, shadow: 2048, ao: 6, rays: 14, bloomShift: 1, mirror: 512, fullScreens: false, worlds: 3 },
+  high: { tier: "high", detail: 1, maxPixels: 3840 * 2160, minPixels: 900 * 560, dpr: 2, samples: 4, shadow: 4096, ao: 10, rays: 28, bloomShift: 1, mirror: 1024, fullScreens: true, worlds: 4 },
+  mid: { tier: "mid", detail: 0.6, maxPixels: 1920 * 1080, minPixels: 760 * 480, dpr: 1.5, samples: 2, shadow: 2048, ao: 6, rays: 14, bloomShift: 1, mirror: 512, fullScreens: false, worlds: 4 },
   low: { tier: "low", detail: 0.42, maxPixels: 900 * 1000, minPixels: 330 * 560, dpr: 1.5, samples: 0, shadow: 1024, ao: 0, rays: 0, bloomShift: 2, mirror: 0, fullScreens: false, worlds: 2 },
 };
 

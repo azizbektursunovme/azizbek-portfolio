@@ -3,7 +3,7 @@ import type { Localized } from "./types";
 /* Copy and casting for the 3D walk that opens the home page. */
 
 export interface JourneyStop {
-  id: "valley" | "city" | "signal";
+  id: "valley" | "city" | "signal" | "room";
   name: Localized;
   /** What to do with the thing that hides a project. */
   action: Localized;
@@ -20,7 +20,7 @@ const shot = (slug: string) => `/work/${slug}/desktop-full.webp`;
 const strip = (slug: string) => `/journey/${slug}.webp`;
 const small = (slug: string) => `/journey/s/${slug}.webp`;
 
-export const journeyStops: [JourneyStop, JourneyStop, JourneyStop] = [
+export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop] = [
   {
     id: "valley",
     name: { en: "Lantern Valley", ru: "Долина фонарей", uz: "Fonuslar vodiysi" },
@@ -71,6 +71,23 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop] = [
       { slug: "silk-road", image: shot("silk-road"), small: small("silk-road"), glow: "#f2c14e" },
     ],
   },
+  {
+    // What stands in it is in room.ts.
+    id: "room",
+    name: { en: "The Workshop", ru: "Мастерская", uz: "Ustaxona" },
+    action: { en: "Look inside", ru: "Заглянуть", uz: "Ichini koʻring" },
+    line: {
+      en: "This is where the signal comes from. Tap anything you see.",
+      ru: "Сигнал идёт отсюда. Нажмите на любую вещь.",
+      uz: "Signal shu yerdan chiqadi. Istalgan narsaga bosing.",
+    },
+    coda: {
+      en: "Write to me: my contacts are on the phone on the desk.",
+      ru: "Напишите мне: контакты в телефоне на столе.",
+      uz: "Menga yozing: aloqa stol ustidagi telefonda.",
+    },
+    projects: [],
+  },
 ];
 
 /** Words printed on the tape in the last world. */
@@ -97,6 +114,9 @@ export const journeyCopy = {
     ru: "На этом устройстве 3D-прогулка идёт медленно.",
     uz: "3D sayohat bu qurilmada sekin ishlayapti.",
   },
+  next: { en: "Next", ru: "Следующий", uz: "Keyingisi" },
+  prev: { en: "Previous", ru: "Предыдущий", uz: "Oldingisi" },
+  back: { en: "Back to the room", ru: "Назад в комнату", uz: "Xonaga qaytish" },
   start: { en: "Start the 3D walk", ru: "Начать 3D-прогулку", uz: "3D sayohatni boshlash" },
   calm: {
     en: "Your device asks for less motion, so the walk waits for you.",

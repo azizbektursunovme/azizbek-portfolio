@@ -25,8 +25,52 @@ export const screenOptions = { small: true };
  * decoded on the browser's image threads, then waits here until the engine has
  * a frame to spare for it.
  */
-const arrived: { owner: LiveScreen; show(): THREE.Texture }[] = [];
+const arrived: { owner: object; show(): THREE.Texture }[] = [];
 export function nextTexture() { return arrived.shift()?.show(); }
+
+/** Fetches a picture for `owner`; `show` gets it on a frame that has room for the upload. Its first row is on top. */
+export function grab(owner: object, url: string, signal: AbortSignal, show: (t: THREE.Texture, w: number, h: number) => void) {
+  fetch(url, { signal })
+    .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
+    .then((b) => createImageBitmap(b))
+    .then((bmp) => {
+      if (signal.aborted) return bmp.close();
+      arrived.push({
+        owner,
+        show: () => {
+          const t = new THREE.Texture(bmp);
+          t.flipY = false;
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.anisotropy = 8;
+          t.needsUpdate = true;
+          t.addEventListener("dispose", () => bmp.close());
+          show(t, bmp.width, bmp.height);
+          return t;
+        },
+      });
+    })
+    .catch((err: unknown) => { if (!signal.aborted) console.warn("Journey: a project picture did not load", err); });
+}
+/** Drops whatever is still waiting for `owner`. */
+export function forget(owner: object) {
+  for (let i = arrived.length - 1; i >= 0; i--) if (arrived[i].owner === owner) arrived.splice(i, 1);
+}
+
+/** Something flat to look at: its middle, the way it faces (+z of `q`), and its size. */
+export interface View { p: THREE.Vector3; q: THREE.Quaternion; w: number; h: number }
+/** Camera pose that frames it, leaving room for the info card. */
+export function frameTo(out: Pose, { p, q, w, h }: View, aspect: number, fov = 60) {
+  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  const r = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+  const tan = Math.tan((fov * Math.PI) / 360);
+  const wide = aspect > 1;
+  const d = Math.max(h / (wide ? 0.78 : 0.5) / (2 * tan), w / (wide ? 0.58 : 0.92) / (2 * tan * aspect));
+  const shiftX = wide ? 0.17 * 2 * tan * aspect * d : 0;
+  const shiftY = wide ? 0 : -0.2 * 2 * tan * d;
+  out.look.copy(p).addScaledVector(r, shiftX).addScaledVector(up, shiftY);
+  out.pos.copy(out.look).addScaledVector(n, d);
+}
 
 const vert = /* glsl */ `
 varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
@@ -116,25 +160,12 @@ export class LiveScreen {
       v.addEventListener("loadeddata", () => fit(new THREE.VideoTexture(v), v.videoWidth, v.videoHeight), { once: true });
     }
     const url = (screenOptions.small && this.src.small) || this.src.image;
-    fetch(url, { signal: this.gone.signal })
-      .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
-      .then((b) => createImageBitmap(b))
-      .then((bmp) => {
-        if (this.gone.signal.aborted) return bmp.close();
-        arrived.push({
-          owner: this,
-          show: () => {
-            const t = new THREE.Texture(bmp);
-            // Bitmaps keep their first row on top, so the shader turns them over.
-            t.flipY = false;
-            t.needsUpdate = true;
-            t.addEventListener("dispose", () => bmp.close());
-            if (!(this.video && this.video.readyState >= 2)) { fit(t, bmp.width, bmp.height); u.uFlip.value = 1; }
-            return t;
-          },
-        });
-      })
-      .catch((err: unknown) => { if (!this.gone.signal.aborted) console.warn("Journey: a project picture did not load", err); });
+    grab(this, url, this.gone.signal, (t, w, h) => {
+      if (this.video && this.video.readyState >= 2) return;
+      fit(t, w, h);
+      // Its first row is on top, so the shader turns it over.
+      u.uFlip.value = 1;
+    });
   }
 
   update(time: number, dt: number, visible: boolean) {
@@ -161,30 +192,21 @@ export class LiveScreen {
     }
   }
 
-  /** Camera pose that frames the screen, leaving room for the info card. */
-  focus(out: Pose, aspect: number, fov = 60) {
+  /** Camera pose that frames the screen. */
+  focus(out: Pose, aspect: number) {
     const m = this.mesh;
     m.updateWorldMatrix(true, false);
-    const p = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
-    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m.matrixWorld));
     const s = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).x;
-    const n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-    const r = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-    const w = this.width * s;
-    const h = w / this.src.aspect;
-    const tan = Math.tan((fov * Math.PI) / 360);
-    const wide = aspect > 1;
-    const d = Math.max(h / 0.78 / (2 * tan), w / (wide ? 0.58 : 0.92) / (2 * tan * aspect));
-    const shiftX = wide ? 0.17 * 2 * tan * aspect * d : 0;
-    const shiftY = wide ? 0 : -0.2 * 2 * tan * d;
-    out.look.copy(p).addScaledVector(r, shiftX).addScaledVector(up, shiftY);
-    out.pos.copy(out.look).addScaledVector(n, d);
+    frameTo(out, {
+      p: new THREE.Vector3().setFromMatrixPosition(m.matrixWorld),
+      q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m.matrixWorld)),
+      w: this.width * s, h: (this.width * s) / this.src.aspect,
+    }, aspect);
   }
 
   dispose() {
     this.gone.abort();
-    for (let i = arrived.length - 1; i >= 0; i--) if (arrived[i].owner === this) arrived.splice(i, 1);
+    forget(this);
     this.video?.pause();
     this.video?.removeAttribute("src");
     this.video?.load();
