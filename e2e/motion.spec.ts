@@ -39,7 +39,7 @@ for (const mode of modes) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto("/en");
       const nav = page.getByRole("navigation", { name: "Main" });
-      await expectShown(nav.getByRole("link", { name: "Websites" }));
+      await expectShown(nav.getByRole("link", { name: /^Telegram/ }));
       await expectShown(page.getByRole("link", { name: /Download CV/ }).first());
       const footer = page.locator("footer");
       await footer.scrollIntoViewIfNeeded();

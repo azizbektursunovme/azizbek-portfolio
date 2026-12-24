@@ -37,13 +37,16 @@ export default async function HomePage(props: PageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(person).replaceAll("<", String.fromCharCode(92) + "u003c") }}
       />
       <JourneySection locale={locale} />
-      <Hero locale={locale} />
-      <WorkBento locale={locale} />
-      <WebsitesSection locale={locale} />
-      <BrandingSection locale={locale} />
-      <AdsSection locale={locale} />
-      <About locale={locale} />
-      <Contact locale={locale} />
+      {/* The walk is the whole page. This is the light version: shown where 3D cannot run or was skipped (app/globals.css). */}
+      <div data-light>
+        <Hero locale={locale} />
+        <WorkBento locale={locale} />
+        <WebsitesSection locale={locale} />
+        <BrandingSection locale={locale} />
+        <AdsSection locale={locale} />
+        <About locale={locale} />
+        <Contact locale={locale} />
+      </div>
     </>
   );
 }

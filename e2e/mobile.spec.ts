@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { profile } from "../data/profile";
 
-const NAV = ["Websites", "Branding", "Ads & Content", "About", "Contact"];
+const NAV = [/^Telegram/, /^Instagram/, /^LinkedIn/, /^Email$/];
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -10,7 +11,7 @@ test("no horizontal overflow at 390px", async ({ page }) => {
   expect(scrollWidth).toBeLessThanOrEqual(390);
 });
 
-test("menu button opens and closes a menu with all 5 nav items", async ({ page }) => {
+test("menu button opens and closes a menu with every way to get in touch", async ({ page }) => {
   await page.goto("/en");
   const button = page.getByRole("button", { name: /menu/i });
   await expect(button).toBeVisible();
@@ -25,7 +26,7 @@ test("menu button opens and closes a menu with all 5 nav items", async ({ page }
   await expect(menu).toBeVisible();
 
   // Focus moves into the sheet; the page behind is inert.
-  await expect(menu.getByRole("link", { name: "Websites" })).toBeFocused();
+  await expect(menu.getByRole("link", { name: /^Telegram/ })).toBeFocused();
   await expect(page.locator("#main")).toHaveAttribute("inert", "");
   await expect(page.locator("#site-footer")).toHaveAttribute("inert", "");
   const links = menu.getByRole("navigation", { name: "Main" }).getByRole("link");
@@ -44,7 +45,7 @@ test("menu button opens and closes a menu with all 5 nav items", async ({ page }
 
   // Choosing an item closes the menu.
   await button.click();
-  await menu.getByRole("link", { name: "About" }).click();
+  await menu.getByRole("link", { name: "Email", exact: true }).click();
   await expect(menu).toBeHidden();
 });
 
@@ -53,8 +54,8 @@ test("desktop nav lists items in order with CV and language switch", async ({ pa
   await page.goto("/en");
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link")).toHaveText(NAV);
-  await expect(nav.getByRole("link", { name: "Websites" })).toHaveAttribute("href", "#websites");
-  await expect(page.getByRole("link", { name: "Ads & Content" }).first()).toHaveAttribute("href", "#ads");
+  await expect(nav.getByRole("link", { name: /^Telegram/ })).toHaveAttribute("href", profile.telegram);
+  await expect(nav.getByRole("link", { name: "Email" })).toHaveAttribute("href", `mailto:${profile.email}`);
   const lang = page.getByRole("navigation", { name: "Language" });
   const ru = lang.getByRole("link", { name: /^Русский/ });
   await expect(ru).toHaveAttribute("href", "/ru");

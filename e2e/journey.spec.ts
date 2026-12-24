@@ -43,10 +43,44 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
   await expect(hirara).toBeFocused();
+  // Skipping swaps the walk for the light version in place.
   await page.getByRole("link", { name: "Skip the walk" }).dispatchEvent("click");
-  // A smooth scroll over the whole track takes a while on software WebGL.
-  await expect(name).toBeVisible({ timeout: 30_000 });
+  await expect(stage(page)).toHaveCount(0);
+  await expect(name).toBeVisible();
+  await expect(page.locator("#hero-title")).toBeInViewport();
+  await expect(page.locator("#site-footer")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("nothing follows the walk, and its far end gives the name", async ({ page }) => {
+  // A link into one of the old sections opens the walk as well.
+  await page.goto("/en?3d=1#work");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await expect(page.locator("#hero-title")).toBeHidden();
+  await expect(page.locator("#contact")).toBeHidden();
+  await expect(page.locator("#site-footer")).toBeHidden();
+  const below = await stage(page).evaluate((el) => document.documentElement.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY));
+  expect(Math.abs(below)).toBeLessThanOrEqual(1);
+  const name = page.locator("header [data-wordmark]");
+  await expect(name).toBeHidden();
+  await page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "Behind the Glass" }).click();
+  await expect(page.getByText("Behind the Glass", { exact: true }).last()).toBeVisible({ timeout: 40_000 });
+  await walkTo(page, 1);
+  await expect(name).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByRole("link", { name: "Skip the walk" })).toHaveCount(0);
+});
+
+test("the light version stays when a visitor who skipped comes back from a case", async ({ page }) => {
+  await page.goto("/en?3d=1");
+  await expect(stage(page)).toHaveAttribute("data-phase", /loading|ready/);
+  await page.getByRole("link", { name: "Skip the walk" }).click();
+  await page.locator('#work a[href="/en/work/hirara"]').first().click();
+  await expect(page).toHaveURL(/\/en\/work\/hirara/);
+  await page.goBack();
+  await expect(page.locator("#work")).toBeVisible();
+  await expect(stage(page)).toHaveCount(0);
+  await page.reload();
+  await expect(stage(page)).toHaveCount(1);
 });
 
 test("8iz is shown as launching soon, without a live link", async ({ page }) => {

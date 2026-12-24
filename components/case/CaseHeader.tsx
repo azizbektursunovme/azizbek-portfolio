@@ -105,7 +105,7 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
   return (
     <header className="pt-6 md:pt-10">
       <Link
-        href={`/${locale}#work`}
+        href={`/${locale}`}
         className="group/back inline-flex min-h-10 items-center gap-2 text-[0.9375rem] font-medium text-muted transition-colors hover:text-ink"
       >
         <ArrowLeft

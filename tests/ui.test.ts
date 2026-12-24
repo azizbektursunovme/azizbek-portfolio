@@ -7,6 +7,7 @@ import Reveal from "@/components/ui/Reveal";
 import Tag from "@/components/ui/Tag";
 import Container from "@/components/ui/Container";
 import { navItems } from "@/data/nav";
+import { profile } from "@/data/profile";
 import { tr } from "@/lib/localize";
 
 describe("Button", () => {
@@ -57,13 +58,12 @@ describe("Tag and Container", () => {
 });
 
 describe("navItems", () => {
-  test("are the five sections in order", () => {
+  test("are the ways to reach the owner, in order, straight from the profile", () => {
     expect(navItems.map((n) => [tr(n.label, "en"), n.href])).toEqual([
-      ["Websites", "#websites"],
-      ["Branding", "#branding"],
-      ["Ads & Content", "#ads"],
-      ["About", "#about"],
-      ["Contact", "#contact"],
+      ["Telegram", profile.telegram],
+      ["Instagram", profile.instagram],
+      ["LinkedIn", profile.linkedin],
+      ["Email", `mailto:${profile.email}`],
     ]);
   });
 });

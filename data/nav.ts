@@ -1,16 +1,20 @@
+import { profile } from "./profile";
 import type { Localized } from "./types";
 
+/** A name that reads the same in every language. */
+const same = (s: string): Localized => ({ en: s, ru: s, uz: s });
+
 /**
- * Header navigation, in order. Labels are Localized (EN, RU, UZ); the Header
- * reads them with `tr()`.
+ * Header navigation and the footer's first column: ways to reach the owner, in
+ * order. The home page is the walk, so there are no sections to link to.
+ * Socials with an empty URL are left out.
  */
-export const navItems: { id: string; href: `#${string}`; label: Localized }[] = [
-  { id: "websites", href: "#websites", label: { en: "Websites", ru: "Сайты", uz: "Saytlar" } },
-  { id: "branding", href: "#branding", label: { en: "Branding", ru: "Брендинг", uz: "Brending" } },
-  { id: "ads", href: "#ads", label: { en: "Ads & Content", ru: "Реклама и контент", uz: "Reklama va kontent" } },
-  { id: "about", href: "#about", label: { en: "About", ru: "Обо мне", uz: "Men haqimda" } },
-  { id: "contact", href: "#contact", label: { en: "Contact", ru: "Контакты", uz: "Aloqa" } },
-];
+export const navItems = [
+  { id: "telegram", href: profile.telegram, label: same("Telegram"), external: true },
+  { id: "instagram", href: profile.instagram, label: same("Instagram"), external: true },
+  { id: "linkedin", href: profile.linkedin, label: same("LinkedIn"), external: true },
+  { id: "email", href: `mailto:${profile.email}`, label: { en: "Email", ru: "Эл. почта", uz: "Elektron pochta" } as Localized, external: false },
+].filter((n) => n.href.trim() !== "");
 
 /** Small UI strings used by the layout shell. */
 export const shellCopy = {
@@ -25,8 +29,6 @@ export const shellCopy = {
   skipToContent: { en: "Skip to content", ru: "Перейти к содержанию", uz: "Asosiy qismga oʻtish" } as Localized,
   backToTop: { en: "Back to top", ru: "Наверх", uz: "Yuqoriga" } as Localized,
   elsewhere: { en: "Elsewhere", ru: "Соцсети", uz: "Ijtimoiy tarmoqlar" } as Localized,
-  sections: { en: "On this page", ru: "На этой странице", uz: "Ushbu sahifada" } as Localized,
-  email: { en: "Email", ru: "Эл. почта", uz: "Elektron pochta" } as Localized,
   /** Screen-reader suffix on links with target="_blank". */
   newTab: { en: "(opens in a new tab)", ru: "(откроется в новой вкладке)", uz: "(yangi oynada ochiladi)" } as Localized,
   mainNav: { en: "Main", ru: "Основное меню", uz: "Asosiy menyu" } as Localized,

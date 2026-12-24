@@ -7,13 +7,12 @@ import { projectTitle, tr } from "@/lib/localize";
 import { readRenderer, SOFTWARE } from "./quality";
 
 /*
- * Runs while the page is still being parsed: the tall track is only laid out
- * where the walk will really run, so nothing below it jumps, and with it the
- * header starts in its walk style. Machines that draw WebGL on the processor go
- * straight to the hero, as do those where an earlier try was hopeless.
+ * Runs while the page is still being parsed and settles which of the two pages
+ * this is: the walk, or the light version. Machines that draw WebGL on the
+ * processor get the light one, as do those where an earlier try was hopeless.
  * Client-side navigation is covered in Journey itself.
  */
-const PROBE = `(function(){var d=document.documentElement,n=(${readRenderer.toString()})(),q=/[?&]3d=(\\w+)/.exec(location.search),s="";d.dataset.gpu=n||"";try{s=sessionStorage.getItem("walk")||""}catch(e){}if(n===null||(q?q[1]==="0":s==="off"||${SOFTWARE}.test(n)))return;d.classList.add("webgl");location.hash||scrollY||d.setAttribute("data-journey","")})()`;
+const PROBE = `(function(){var d=document.documentElement,n=(${readRenderer.toString()})(),q=/[?&]3d=(\\w+)/.exec(location.search),s="";d.dataset.gpu=n||"";try{s=sessionStorage.getItem("walk")||""}catch(e){}if(n===null||(q?q[1]==="0":s==="off"||${SOFTWARE}.test(n)))return;d.classList.add("webgl");d.setAttribute("data-journey","")})()`;
 
 /** Server side of the 3D walk: resolves copy and project facts, ships no project data beyond these. */
 export default function JourneySection({ locale }: { locale: Locale }) {

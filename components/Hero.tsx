@@ -41,8 +41,10 @@ export default function Hero({ locale }: { locale: Locale }) {
     <section
       id="intro"
       data-testid="hero"
+      // Takes the focus when the walk is skipped.
+      tabIndex={-1}
       aria-labelledby="hero-title"
-      className="relative flex min-h-[calc(100svh-4rem)] flex-col md:min-h-[min(calc(100svh-4.5rem),62rem)]"
+      className="relative flex min-h-[calc(100svh-4rem)] flex-col outline-none md:min-h-[min(calc(100svh-4.5rem),62rem)]"
     >
       <Container className="flex flex-1 flex-col">
         <div className="flex flex-1 flex-col justify-center pb-10 pt-8 md:pb-14 md:pt-12">

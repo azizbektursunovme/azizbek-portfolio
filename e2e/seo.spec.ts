@@ -49,8 +49,8 @@ test.describe("metadata", () => {
 
 test.describe("translations", () => {
   const cases = [
-    { lang: "ru", title: "Frontend-разработчик и бренд-дизайнер", nav: "Обо мне", alt: "Azizbek Tursunov — Frontend-разработчик и бренд-дизайнер" },
-    { lang: "uz", title: "Frontend dasturchi va brend dizayner", nav: "Men haqimda", alt: "Azizbek Tursunov — Frontend dasturchi va brend dizayner" },
+    { lang: "ru", title: "Frontend-разработчик и бренд-дизайнер", nav: "Эл. почта", alt: "Azizbek Tursunov — Frontend-разработчик и бренд-дизайнер" },
+    { lang: "uz", title: "Frontend dasturchi va brend dizayner", nav: "Elektron pochta", alt: "Azizbek Tursunov — Frontend dasturchi va brend dizayner" },
   ];
   for (const c of cases) {
     test(`/${c.lang} sets html lang and renders translated copy`, async ({ page }) => {

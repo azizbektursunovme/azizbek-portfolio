@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import type { Engine, EngineEvents, LabelState } from "./engine";
 import type { journeyCopy } from "@/data/journey";
@@ -30,18 +30,18 @@ interface StopProps {
 }
 type Phase = "idle" | "loading" | "ready" | "off";
 
-/** The walk is over once its end is this close to the top: just past where #intro lands (5.5rem). */
-const STAGE_END = 96;
-
 /** Each world's share of the scroll track. */
 const LENGTHS = [1, 1.15, 1.05];
 const TOTAL = LENGTHS.reduce((a, b) => a + b, 0);
 /** Where each world begins on the track, 0..1. */
 const STARTS = LENGTHS.map((_, i) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / TOTAL);
 
-/** Remembered for the visit when 3D turned out hopeless here, so later pages open straight on the hero. */
+/** Remembered for the visit when 3D turned out hopeless here, so later pages open on the light version. */
 const giveUp = () => { try { sessionStorage.setItem("walk", "off"); } catch {} };
 const gaveUp = () => { try { return sessionStorage.getItem("walk") === "off"; } catch { return false; } };
+
+/** Skipped on this visit: coming back from a case shows the light version again. A reload brings the walk back. */
+let skipped = false;
 
 const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onOpen() {}, onProgress() {}, onLabels() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
 
@@ -72,6 +72,8 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
   const [world, setWorld] = useState(0);
   const [coda, setCoda] = useState(false);
   const [walked, setWalked] = useState(false);
+  /** At the far end of the last world. */
+  const end = coda && world === stops.length - 1;
   const [hits, setHits] = useState<Record<string, number>>({});
   const [found, setFound] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<string | null>(null);
@@ -81,15 +83,13 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
 
   const start = useCallback(() => setPhase((p) => (p === "idle" ? "loading" : p)), []);
 
-  /** Ends the 3D for good and leaves the visitor where the page below begins. */
+  /** Ends the 3D for good and shows the light version from its top. */
   const off = useCallback(() => {
-    const r = root.current?.getBoundingClientRect();
-    const top = r && r.height > 0 ? (r.bottom > STAGE_END ? 0 : window.scrollY - r.height) : null;
     engine.current?.dispose();
     engine.current = null;
     setOpen(null);
     setPhase("off");
-    if (top !== null) requestAnimationFrame(() => window.scrollTo({ top, behavior: "instant" }));
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
   }, []);
 
   /** Where the page is scrolled to, as a share of the walk. */
@@ -98,17 +98,12 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     return -r.top / Math.max(1, r.height - window.innerHeight);
   }, []);
 
-  // Build the worlds only once the stage is on screen, so a visit to #contact
-  // never pays for them. Motion-sensitive visitors start it themselves.
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    if (!walks(classify(renderer()), window.location.search, gaveUp())) return setPhase("off");
+  // Which page this is gets settled before the first paint. Motion-sensitive
+  // visitors start the walk themselves.
+  useLayoutEffect(() => {
+    if (skipped || !walks(classify(renderer()), window.location.search, gaveUp())) return setPhase("off");
     document.documentElement.classList.add("webgl");
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && start());
-    io.observe(el);
-    return () => io.disconnect();
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) start();
   }, [start]);
 
   useEffect(() => {
@@ -260,19 +255,14 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     [],
   );
 
-  // While the stage is under it, the header wears its walk style and holds the name back.
-  useEffect(() => {
+  // On the walk the header wears its own style, and the light version and the
+  // footer are gone; at the far end the header gives the name (app/globals.css).
+  useLayoutEffect(() => {
     const html = document.documentElement;
-    const el = root.current;
-    if (phase === "off" || !el) return html.removeAttribute("data-journey");
-    const read = () => html.toggleAttribute("data-journey", el.getBoundingClientRect().bottom > STAGE_END);
-    read();
-    window.addEventListener("scroll", read, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", read);
-      html.removeAttribute("data-journey");
-    };
-  }, [phase]);
+    if (phase === "off") return;
+    html.setAttribute("data-journey", end ? "end" : "");
+    return () => html.removeAttribute("data-journey");
+  }, [phase, end]);
 
   // Scroll, size, visibility and pointer all feed the engine.
   useEffect(() => {
@@ -284,7 +274,7 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
       const p = progress();
       e.setProgress(p);
       if (p > 0.012) setWalked(true);
-      e.setPaused(el.getBoundingClientRect().bottom < -40 || document.hidden);
+      e.setPaused(document.hidden);
     };
     const size = () => { e.measure(); read(); };
     const move = (ev: PointerEvent) => {
@@ -292,7 +282,7 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     };
     const key = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey || el.getBoundingClientRect().bottom < STAGE_END) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (ev.code === "KeyW" || ev.code === "KeyS") window.scrollBy({ top: ev.code === "KeyW" ? 170 : -170, behavior: "smooth" });
     };
     size();
@@ -321,14 +311,14 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
     engine.current?.warp();
   }, []);
 
-  /** Leaving the walk is a jump: gliding over the whole track would mean drawing all of it. */
+  /** Swaps the walk for the light version in place; the link's own address does the same in a new tab. */
   const skip = useCallback((ev: MouseEvent) => {
     if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
-    engine.current?.setPaused(true);
-    const html = document.documentElement;
-    html.style.scrollBehavior = "auto";
-    setTimeout(() => (html.style.scrollBehavior = ""), 60);
-  }, []);
+    ev.preventDefault();
+    skipped = true;
+    off();
+    requestAnimationFrame(() => document.getElementById("intro")?.focus({ preventScroll: true }));
+  }, [off]);
 
   const close = useCallback(() => {
     engine.current?.close();
@@ -452,13 +442,13 @@ export default function Journey({ copy, stops, tape, name }: { copy: Record<keyo
         </div>
 
         {/* Outside the overlay, so it can be used while the worlds are still loading. */}
-        {open ? null : <a href="#intro" className={css.skip} onClick={skip}>{copy.skip}</a>}
+        {open || end ? null : <a href="?3d=0" className={css.skip} onClick={skip}>{copy.skip}</a>}
 
         {slow === "yes" && live && !open ? (
           <div role="status" className={css.heavy}>
             <p>{copy.heavy}</p>
             <div className={css.actions}>
-              <a href="#intro" className={css.solid} onClick={skip}>{copy.skip}</a>
+              <a href="?3d=0" className={css.solid} onClick={skip}>{copy.skip}</a>
               <button type="button" className={css.line} onClick={() => setSlow("ignored")}>{copy.close}</button>
             </div>
           </div>

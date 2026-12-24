@@ -20,6 +20,8 @@ const LOCALES: { code: Locale; name: string }[] = [
   { code: "uz", name: "Oʻzbekcha" },
 ];
 
+const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
+
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 /** Same path in another locale: /en/work/jjr → /ru/work/jjr. */
@@ -68,9 +70,6 @@ export default function Header({ lang }: { lang: Locale }) {
   const [scrolled, setScrolled] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
-
-  const isHome = pathname === `/${lang}` || pathname === `/${lang}/`;
-  const hrefFor = (hash: string) => (isHome ? hash : `/${lang}${hash}`);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -158,10 +157,12 @@ export default function Header({ lang }: { lang: Locale }) {
               {navItems.map((item) => (
                 <li key={item.id}>
                   <a
-                    href={hrefFor(item.href)}
+                    href={item.href}
+                    {...(item.external ? EXTERNAL : {})}
                     className="group relative inline-flex h-10 items-center whitespace-nowrap px-2.5 text-[0.9375rem] xl:px-3 text-ink/80 transition-colors hover:text-ink"
                   >
                     {tr(item.label, lang)}
+                    {item.external ? <span className="sr-only">{tr(shellCopy.newTab, lang)}</span> : null}
                     <span
                       aria-hidden="true"
                       className="absolute inset-x-2.5 bottom-1.5 xl:inset-x-3 h-px origin-left scale-x-0 bg-accent transition-transform duration-300 ease-out-quint group-hover:scale-x-100"
@@ -239,11 +240,15 @@ export default function Header({ lang }: { lang: Locale }) {
                       className="border-b border-rule"
                     >
                       <a
-                        href={hrefFor(item.href)}
+                        href={item.href}
+                        {...(item.external ? EXTERNAL : {})}
                         onClick={() => setOpen(false)}
                         className="flex items-baseline justify-between py-4 font-serif text-[2.25rem] leading-none text-ink transition-colors active:text-accent-ink"
                       >
-                        {tr(item.label, lang)}
+                        <span>
+                          {tr(item.label, lang)}
+                          {item.external ? <span className="sr-only">{tr(shellCopy.newTab, lang)}</span> : null}
+                        </span>
                       </a>
                     </motion.li>
                   ))}
