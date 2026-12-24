@@ -6,6 +6,7 @@ import type { Engine, EngineEvents, LabelState } from "./engine";
 import type { journeyCopy } from "@/data/journey";
 import type { RoomData, RoomLink } from "@/data/room";
 import { cn } from "@/lib/cn";
+import Gate, { type GateState } from "./Gate";
 import { classify, forced, pickTier, QUALITY, renderer, walks, type Tier } from "./quality";
 import css from "./journey.module.css";
 
@@ -44,6 +45,9 @@ const inRoom = (slug: string) => slug.startsWith("room-");
 const giveUp = () => { try { sessionStorage.setItem("walk", "off"); } catch {} };
 const gaveUp = () => { try { return sessionStorage.getItem("walk") === "off"; } catch { return false; } };
 
+/** Said yes on this visit: coming back from a case goes straight on. A reload asks again. */
+let inside = false;
+
 /** Skipped on this visit: coming back from a case shows the light version again. A reload brings the walk back. */
 let skipped = false;
 
@@ -73,9 +77,13 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   const lost = useRef(0);
   const seen = useRef<string[]>([]);
   const [phase, setPhase] = useState<Phase>("idle");
+  const [gate, setGate] = useState<GateState>(() => (inside ? "open" : "shut"));
+  const [tier, setTier] = useState<Tier | null>(null);
   const [world, setWorld] = useState(0);
   const [coda, setCoda] = useState(false);
   const [walked, setWalked] = useState(false);
+  /** Still outside, in front of the question. */
+  const outside = gate === "shut" || gate === "asked";
   /** At the far end of the last world. */
   const end = coda && world === stops.length - 1;
   const [hits, setHits] = useState<Record<string, number>>({});
@@ -124,8 +132,25 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   useLayoutEffect(() => {
     if (skipped || !walks(classify(renderer()), window.location.search, gaveUp())) return setPhase("off");
     document.documentElement.classList.add("webgl");
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) start();
+    if (inside || !window.matchMedia("(prefers-reduced-motion: reduce)").matches) start();
   }, [start]);
+
+  /** The answer at the entrance. Given early, it opens by itself once the world is there. */
+  const yes = useCallback(() => {
+    start();
+    setGate((g) => (g === "shut" ? "asked" : g));
+  }, [start]);
+  useEffect(() => {
+    if (gate !== "asked" || phase !== "ready") return;
+    inside = true;
+    engine.current?.enter();
+    setGate("opening");
+  }, [gate, phase]);
+  useEffect(() => {
+    if (gate !== "opening") return;
+    const id = setTimeout(() => setGate("open"), 1300);
+    return () => clearTimeout(id);
+  }, [gate]);
 
   useEffect(() => {
     if (phase !== "loading" || engine.current) return;
@@ -138,6 +163,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     let tier: Tier = want.tier ?? pickTier({ renderer: renderer() ?? "", touch: window.matchMedia("(pointer: coarse)").matches, width: window.innerWidth, cores: nav.hardwareConcurrency, memory: nav.deviceMemory });
     // A lost context usually means the graphics memory ran out: come back lighter.
     if (lost.current) tier = "low";
+    setTier(tier);
     const narrow = window.innerWidth / window.innerHeight < 0.8;
     const key = JSON.stringify([tape, name, narrow]);
     const sizes = new Map<string, { w: number; h: number; at: string }>();
@@ -287,7 +313,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
           ],
           events,
           q,
-          { insist: want.on, still, key, opened: seen.current },
+          { insist: want.on, still, hold: !inside, key, opened: seen.current },
         );
         engine.current = e;
         await e.start(progress());
@@ -324,13 +350,13 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   useLayoutEffect(() => {
     const html = document.documentElement;
     if (phase === "off") return;
-    html.setAttribute("data-journey", end ? "end" : "");
+    html.setAttribute("data-journey", outside ? "gate" : end ? "end" : "");
     return () => html.removeAttribute("data-journey");
-  }, [phase, end]);
+  }, [phase, end, outside]);
 
   // Scroll, size, visibility and pointer all feed the engine.
   useEffect(() => {
-    if (phase !== "ready") return;
+    if (phase !== "ready" || outside) return;
     const e = engine.current;
     const el = root.current;
     if (!e || !el) return;
@@ -362,7 +388,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
       window.removeEventListener("keydown", key);
       document.removeEventListener("visibilitychange", read);
     };
-  }, [phase, progress]);
+  }, [phase, outside, progress]);
 
   // In the workshop the wheel and the keys walk instead of scrolling the page.
   useEffect(() => {
@@ -474,11 +500,11 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
 
   const current = stops[world];
   const project = open ? stops.flatMap((s) => s.projects).find((p) => p.slug === open) : undefined;
-  const live = phase === "ready";
+  const live = phase === "ready" && !outside;
   const fps = live && /[?&]fps\b/.test(window.location.search);
 
   return (
-    <section ref={root} aria-label={copy.region} data-testid="journey" data-phase={phase} data-roam={roam || undefined} className={css.track}>
+    <section ref={root} aria-label={copy.region} data-testid="journey" data-phase={phase} data-gate={gate} data-roam={roam || undefined} className={css.track}>
       <div
         className={css.stage}
         onPointerDown={(ev) => {
@@ -516,22 +542,15 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
         />
         {fps ? <Meter engine={engine} /> : null}
 
-        <div className={cn(css.veil, live && css.veilGone)} aria-hidden={live}>
+        {/* Only when the picture has to be built again: after a lost graphics context, or back on a small device. */}
+        <div className={cn(css.veil, (live || gate !== "open") && css.veilGone)} aria-hidden={live || gate !== "open"}>
           <span className={css.cube} aria-hidden="true">
             <i /><i /><i />
           </span>
-          {phase === "idle" ? (
-            // Only shown under reduced motion (see the stylesheet).
-            <div className={css.calm}>
-              <p>{copy.calm}</p>
-              <button type="button" className={css.solid} onClick={start}>{copy.start}</button>
-            </div>
-          ) : (
-            <p className={css.loading} role="status">{live ? "" : copy.loading}</p>
-          )}
+          <p className={css.loading} role="status">{live || gate !== "open" ? "" : copy.loading}</p>
         </div>
 
-        <div className={cn(css.hud, live && css.hudOn, open && css.hudDim)}>
+        <div className={cn(css.hud, live && css.hudOn, open && css.hudDim)} inert={!live}>
           {stops.flatMap((s) => s.projects.map((p) => ({ p, s }))).map(({ p, s }) => {
             const n = hits[p.slug] ?? 0;
             const done = found[p.slug];
@@ -608,6 +627,18 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
           </p>
           <span ref={bar} className={css.bar} aria-hidden="true" />
         </div>
+
+        {gate === "open" ? null : (
+          <Gate
+            state={gate}
+            copy={{ title: copy.ready, hint: copy.yesHint, yes: copy.yes, wait: copy.wait, granted: copy.granted, calm: copy.calm }}
+            worlds={stops.map((s) => s.name)}
+            found={`${stops.reduce((n, s) => n + s.projects.length, 0)} projects · ${room.items.length} things to open`}
+            gpu={renderer}
+            tier={tier}
+            onYes={yes}
+          />
+        )}
 
         {/* Outside the overlay, so it can be used while the worlds are still loading. */}
         {open || end ? null : <a href="?3d=0" className={css.skip} onClick={skip}>{copy.skip}</a>}

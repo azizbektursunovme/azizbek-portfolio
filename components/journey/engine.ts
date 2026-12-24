@@ -127,6 +127,8 @@ export class Engine {
   private last = 0;
   private time = 0;
   private running = false;
+  /** Built and waiting behind the entrance. */
+  private held = false;
   private gone = false;
   private live = false;
   private tone?: Grade;
@@ -147,7 +149,7 @@ export class Engine {
    * insist: the visitor asked for the walk, so a slow device is no reason to stop.
    * still: less motion wanted, so no head-bob, shake or flash. opened: projects found earlier.
    */
-  constructor(readonly el: HTMLCanvasElement, private stops: Stop[], private ev: EngineEvents, readonly q: Quality, private o: { insist?: boolean; still?: boolean; opened?: string[]; key?: string } = {}) {
+  constructor(readonly el: HTMLCanvasElement, private stops: Stop[], private ev: EngineEvents, readonly q: Quality, private o: { insist?: boolean; still?: boolean; hold?: boolean; opened?: string[]; key?: string } = {}) {
     o.opened?.forEach((s) => this.opened.add(s));
     this.slots = stops.map(() => ({ ready: false }));
     this.r = new THREE.WebGLRenderer({ canvas: el, antialias: false, powerPreference: "high-performance", stencil: false });
@@ -179,6 +181,7 @@ export class Engine {
 
   /** Everything a world needs before it may be shown, in steps short enough to fit between frames. */
   private *raise(i: number): Building<void> {
+    performance.mark(`journey:raise:${i}`);
     const w = yield* this.stops[i].build();
     const slot = this.slots[i];
     slot.world = w;
@@ -354,8 +357,20 @@ export class Engine {
     this.running = this.live = true;
     this.settle = 3;
     this.last = performance.now();
+    // Behind the entrance nothing is drawn; the time goes into the worlds further on.
+    this.held = !!this.o.hold;
+    if (this.held) this.plan(first, this.local(first));
     this.raf = requestAnimationFrame(this.tick);
     this.ev.onReady();
+  }
+  /** The visitor has said yes: from here on the walk is drawn, beginning with the glide in. */
+  enter() {
+    if (!this.held) return;
+    this.held = false;
+    this.entered = 0;
+    this.last = performance.now();
+    this.settle = 3;
+    this.gov.reset();
   }
 
   /** Take up the governor's latest verdict. */
@@ -515,7 +530,7 @@ export class Engine {
   private tick = (now: number) => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.tick);
-    this.frame(now);
+    if (!this.held) this.frame(now);
     // Pictures first, one at a time; then whatever is left of the frame goes to the next world.
     if (++this.uploaded > 3) {
       const t = nextTexture();
@@ -523,7 +538,7 @@ export class Engine {
     }
     if (!this.queue.length) return;
     const still = Math.abs(this.target - this.at) < 0.002;
-    if (this.pump(this.waiting || this.hopTo !== null ? 14 : still ? 8 : 4) > 10) this.settle = Math.max(this.settle, 1);
+    if (this.pump(this.held || this.waiting || this.hopTo !== null ? 14 : still ? 8 : 4) > 10) this.settle = Math.max(this.settle, 1);
   };
 
   /**

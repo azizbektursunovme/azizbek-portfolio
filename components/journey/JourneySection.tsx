@@ -13,7 +13,7 @@ import { readRenderer, SOFTWARE } from "./quality";
  * processor get the light one, as do those where an earlier try was hopeless.
  * Client-side navigation is covered in Journey itself.
  */
-const PROBE = `(function(){var d=document.documentElement,n=(${readRenderer.toString()})(),q=/[?&]3d=(\\w+)/.exec(location.search),s="";d.dataset.gpu=n||"";try{s=sessionStorage.getItem("walk")||""}catch(e){}if(n===null||(q?q[1]==="0":s==="off"||${SOFTWARE}.test(n)))return;d.classList.add("webgl");d.setAttribute("data-journey","")})()`;
+const PROBE = `(function(){var d=document.documentElement,n=(${readRenderer.toString()})(),q=/[?&]3d=(\\w+)/.exec(location.search),s="";d.dataset.gpu=n||"";try{s=sessionStorage.getItem("walk")||""}catch(e){}if(n===null||(q?q[1]==="0":s==="off"||${SOFTWARE}.test(n)))return;d.classList.add("webgl");d.setAttribute("data-journey","gate")})()`;
 
 /** Server side of the 3D walk: resolves copy and project facts, ships no project data beyond these. */
 export default function JourneySection({ locale }: { locale: Locale }) {

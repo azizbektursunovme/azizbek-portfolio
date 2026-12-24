@@ -107,8 +107,11 @@ export const journeyCopy = {
   walkMouse: { en: "Walk: click the floor, or W A S D" },
   walkTouch: { en: "Walk: tap the floor" },
   openThing: { en: "Open: click any object" },
-  start: { en: "Start the 3D walk" },
-  calm: {
-    en: "Your device asks for less motion, so the walk waits for you.",
-  },
+  /** The entrance. */
+  ready: { en: "Are you ready?" },
+  yes: { en: "Yes, let me in" },
+  yesHint: { en: "Click, or press Y" },
+  wait: { en: "Building the world" },
+  granted: { en: "Access granted" },
+  calm: { en: "Your device asks for less motion, so nothing here moves until you say yes." },
 } satisfies Record<string, Localized>;

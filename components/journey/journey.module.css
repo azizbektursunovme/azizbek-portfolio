@@ -24,7 +24,6 @@
 }
 .veilGone { opacity: 0; visibility: hidden; pointer-events: none; }
 .loading { font-size: 0.9375rem; color: #e9dcc3; min-height: 1.5em; }
-.calm { display: none; justify-items: center; gap: 1.25rem; max-width: 24rem; }
 .cube { position: relative; width: 4.5rem; height: 4.5rem; }
 .cube i { position: absolute; width: 1.9rem; height: 1.9rem; background: #35d0c0; animation: hop 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
 .cube i:nth-child(1) { left: 0; bottom: 0; background: #ff6a3d; }
@@ -173,6 +172,5 @@
 @media (max-width: 420px) { .scroll { font-size: 0.8125rem; } .skip { font-size: 0.8125rem; } }
 @media (prefers-reduced-motion: reduce) {
   .track[data-phase="idle"] { height: 100svh; }
-  .calm { display: grid; }
   .cube i, .tagBody, .place, .scroll span::after, .card, .held, .guide { animation: none; }
 }
