@@ -47,7 +47,7 @@ const gaveUp = () => { try { return sessionStorage.getItem("walk") === "off"; } 
 /** Skipped on this visit: coming back from a case shows the light version again. A reload brings the walk back. */
 let skipped = false;
 
-const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
+const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onTouch() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
 
 /** A walk left for a case study is kept for two minutes, so Back returns to it at once. Phones let go of it to free memory. */
 let kept: { engine: Engine; key: string; timer: number } | undefined;
@@ -107,6 +107,16 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   const progress = useCallback(() => {
     const r = root.current!.getBoundingClientRect();
     return -r.top / Math.max(1, r.height - window.innerHeight);
+  }, []);
+
+  /** Out through the star door: back in front of the globe. */
+  const leave = useCallback(() => {
+    const el = root.current;
+    if (!el) return;
+    const p = STARTS[3] - 0.11 / TOTAL;
+    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
+    engine.current?.setProgress(p);
+    engine.current?.warp();
   }, []);
 
   // Which page this is gets settled before the first paint. Motion-sensitive
@@ -191,6 +201,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
         }
       },
       onRoam: setRoam,
+      onTouch: (slug) => slug === "room-door" && leave(),
       onWait: (w) => setWaiting(w ? Math.min(stops.length - 1, STARTS.findLastIndex((s) => s <= progress())) : null),
       onSlow: (hopeless) => {
         if (!hopeless) return setSlow((v) => (v === "no" ? "yes" : v));
@@ -270,7 +281,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
                   ...[`400 40px ${fonts.serif}`, `400 40px ${fonts.sans}`, `600 40px ${fonts.sans}`].map((f) => document.fonts.load(f, room.text.name + room.text.title).catch(() => [])),
                 ]);
                 const samples = Object.fromEntries(room.items.map((i) => [i.id, i.samples.map((s) => s.show)])) as Parameters<typeof m.createRoomWorld>[0]["samples"];
-                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q);
+                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q, still);
               },
             },
           ],
@@ -290,7 +301,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     return () => {
       dead = true;
     };
-  }, [phase, stops, room, tape, name, off, progress]);
+  }, [phase, stops, room, tape, name, off, progress, leave]);
 
   useEffect(
     () => () => {
@@ -395,15 +406,6 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     engine.current?.setProgress(p);
     engine.current?.warp();
   }, []);
-  /** Out through the star door: back in front of the globe. */
-  const leave = useCallback(() => {
-    const el = root.current;
-    if (!el) return;
-    const p = STARTS[3] - 0.11 / TOTAL;
-    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
-    engine.current?.setProgress(p);
-    engine.current?.warp();
-  }, []);
   /** A tap on the picture itself, not on a label. */
   const poke = useCallback((x: number, y: number) => {
     const e = engine.current;
@@ -411,10 +413,9 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     // The canvas itself: the box around it has no height of its own.
     const box = e.el.getBoundingClientRect();
     const slug = e.click(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
-    if (slug === "room-door") leave();
-    else if (slug && !inRoom(slug)) setHits((h) => ({ ...h, [slug]: Math.min(3, (h[slug] ?? 0) + 1) }));
+    if (slug && !inRoom(slug)) setHits((h) => ({ ...h, [slug]: Math.min(3, (h[slug] ?? 0) + 1) }));
     else if (!slug && root.current?.dataset.roam) setTried((t) => (t.walk ? t : { ...t, walk: true }));
-  }, [leave]);
+  }, []);
 
   /** Swaps the walk for the light version in place; the link's own address does the same in a new tab. */
   const skip = useCallback((ev: MouseEvent) => {
@@ -575,7 +576,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
               tabIndex={-1}
               style={{ "--glow": i.glow } as React.CSSProperties}
               aria-label={`${i.name}: ${i.says}`}
-              onClick={() => (i.id === "door" ? leave() : engine.current?.hit(`room-${i.id}`))}
+              onClick={() => engine.current?.hit(`room-${i.id}`)}
             >
               <span className={css.spotName}><b>{i.name}</b><em>{i.says}</em></span>
               <i aria-hidden="true" />

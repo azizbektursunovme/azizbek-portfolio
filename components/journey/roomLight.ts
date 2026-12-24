@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { paint } from "./nature";
+import type { RoomPhotos } from "./photo";
 import { canvas, rng } from "./util";
 
 /*
@@ -14,7 +15,7 @@ export const LAMP = new THREE.Vector3(-0.93, 1.27, -5.72);
 export const RING = new THREE.Vector3(-2.35, 1.5, -5.15);
 
 const LIGHT = /* glsl */ `
-  uniform float uDay, uLamp, uRing;
+  uniform float uDay, uLamp, uRing; uniform vec2 uChair;
   vec3 roomLight(vec3 p, vec3 n, out float occ){
     vec3 a=max(p-vec3(-${ROOM.x},0.,${ROOM.far.toFixed(1)}),0.), b=max(vec3(${ROOM.x},${ROOM.top},${ROOM.near})-p,0.);
     vec3 k=(1.-.44*exp(-a*3.)*(1.-abs(n)))*(1.-.44*exp(-b*3.)*(1.-abs(n))); occ=k.x*k.y*k.z;
@@ -35,36 +36,48 @@ const LIGHT = /* glsl */ `
     e+=mix(vec3(.2,.19,.26),vec3(1.62,1.38,1.15),uDay)*(.8+.2*n.y);
     return e*occ; }`;
 
-export interface RoomLight { uDay: { value: number }; uLamp: { value: number }; uRing: { value: number } }
+export interface RoomLight { uDay: { value: number }; uLamp: { value: number }; uRing: { value: number }; uChair: { value: THREE.Vector2 } }
 
 type Opts = THREE.MeshStandardMaterialParameters & {
   /** Things standing on this surface: [x, z, half width, half depth]. They darken it around their feet. */
   under?: [number, number, number, number][];
   /** How far that darkness reaches. */
   soft?: number;
+  /** Belongs to the empty room, which has photographs. */
+  real?: boolean;
+  /** Like `under`, for things that are not in those photographs; their shade is. */
+  stand?: [number, number, number, number][];
+  /** The chair rolls over this one. */
+  chair?: boolean;
   /** Light coming through from behind, for cloth and leaves. */
   through?: number;
 };
 
-export function roomMaterials(light: RoomLight) {
+export function roomMaterials(light: RoomLight, photos: RoomPhotos) {
   return (o: Opts = {}) => {
-    const { under, soft = 0.3, through = 0, ...rest } = o;
+    const { under, soft = 0.3, through = 0, chair = false, real = false, stand, ...rest } = o;
     const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, shadowSide: THREE.DoubleSide, ...rest });
+    m.userData.real = real;
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, light);
+      Object.assign(s.uniforms, light, real ? photos.uniforms : undefined);
       s.vertexShader = s.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vRoom;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvec4 rp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nrp=instanceMatrix*rp;\n#endif\nvRoom=(modelMatrix*rp).xyz;");
-      const feet = under?.map(([x, z, w, d]) => `{ vec2 q=abs(vRoom.xz-vec2(${x.toFixed(3)},${z.toFixed(3)}))-vec2(${w.toFixed(3)},${d.toFixed(3)}); float g=length(max(q,0.))+min(max(q.x,q.y),0.)*.6; foot*=1.-.62*(1.-smoothstep(${(-soft).toFixed(3)},${soft.toFixed(3)},g)); }`).join("\n") ?? "";
+        .replace("#include <common>", "#include <common>\nvarying vec3 vRoom, vRoomN;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvec4 rp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nrp=instanceMatrix*rp;\n#endif\nvRoom=(modelMatrix*rp).xyz; vRoomN=mat3(modelMatrix)*objectNormal;");
+      const feet = (list?: number[][]) => list?.map(([x, z, w, d]) => `{ vec2 q=abs(vRoom.xz-vec2(${x.toFixed(3)},${z.toFixed(3)}))-vec2(${w.toFixed(3)},${d.toFixed(3)}); float g=length(max(q,0.))+min(max(q.x,q.y),0.)*.6; foot*=1.-.62*(1.-smoothstep(${(-soft).toFixed(3)},${soft.toFixed(3)},g)); }`).join("\n") ?? "";
+      const rolls = chair ? "foot*=1.-.6*(1.-smoothstep(-.1,.42,length(vRoom.xz-uChair)-.16));" : "";
       s.fragmentShader = s.fragmentShader
-        .replace("#include <common>", `#include <common>\nvarying vec3 vRoom;\n${LIGHT}`)
+        .replace("#include <common>", `#include <common>\nvarying vec3 vRoom, vRoomN;\n${LIGHT}\n${real ? photos.head : ""}`)
+        .replace("#include <clipping_planes_fragment>", (x) => real ? `${x}
+          float rs_; { float foot=1.; ${rolls} rs_=foot; }
+          vec4 rp_=roomPhoto(vRoom,normalize(vRoomN)*(gl_FrontFacing?1.:-1.)); if(rp_.a>.995){ gl_FragColor=vec4(rp_.rgb*rs_,1.); return; }` : x)
+        .replace("#include <opaque_fragment>", (x) => real ? `${x}\ngl_FragColor.rgb=mix(gl_FragColor.rgb,rp_.rgb*rs_,rp_.a);` : x)
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
-          { vec3 rn=inverseTransformDirection(geometryNormal,viewMatrix); float occ; float foot=1.; ${feet}
+          { vec3 rn=inverseTransformDirection(geometryNormal,viewMatrix); float occ; float foot=1.; ${feet(under)} ${feet(stand)} ${rolls}
             irradiance=roomLight(vRoom,rn,occ)*foot;
             ${through ? `irradiance+=mix(vec3(.1,.16,.3),vec3(2.3,1.75,1.2),uDay)*${through.toFixed(2)};` : ""}
             radiance*=occ*foot*mix(.16,1.,uDay); }`);
     };
-    m.customProgramCacheKey = () => `room${feetKey(under)}${soft}${through}`;
+    m.customProgramCacheKey = () => `room${feetKey(under)}|${feetKey(stand)}${soft}${through}${chair}${real}`;
     return m;
   };
 }

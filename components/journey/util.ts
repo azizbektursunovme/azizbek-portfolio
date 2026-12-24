@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Spot, Stroll } from "./stroll";
 
 /** Small seeded PRNG (mulberry32), so every visitor walks through the same world. */
 export function rng(seed: number) {
@@ -55,7 +56,7 @@ export const smooth = (a: number, b: number, x: number) => {
 /** Frame-rate independent smoothing toward a target. */
 export const damp = (a: number, b: number, lambda: number, dt: number) => lerp(a, b, 1 - Math.exp(-lambda * dt));
 /** Eye level at the workshop's door, where the star in the globe lets the visitor in. */
-export const ROOM_EYE = 1.6;
+export const ROOM_EYE = 1.64;
 /** Overshooting ease for things that pop out. */
 export const backOut = (t: number) => {
   const c = 1.9;
@@ -94,6 +95,8 @@ export interface World {
 export interface Pose {
   pos: THREE.Vector3;
   look: THREE.Vector3;
+  /** Vertical field of view in degrees, where it should differ from the usual one. */
+  fov?: number;
 }
 
 export interface Frame {
@@ -142,6 +145,8 @@ export interface ScreenHandle {
   engage?(on: boolean): void;
   /** Turn to the i-th thing it holds. */
   show?(i: number): void;
+  /** Where someone walking about has to stand to look at or touch it; null when they already are close enough. */
+  approach?(from: Stroll, i: number, aspect: number): Spot | null;
 }
 
 /**

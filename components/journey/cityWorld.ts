@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { LiveScreen, type ScreenSource } from "./screens";
 import { landmarks } from "./cityLandmarks";
 import { cityLook, DAY, mountains } from "./cityNature";
+import { CITY_SHOTS, CITY_SKY } from "./cityShots";
 import { cloudSky, Lamps, leafMaterial, type Glow } from "./nature";
 import { makeMotes, makePortalSurface } from "./parts";
 import { bay, box, CELL_H, CELL_W, dome, merge, openRoom, shelter, tram, tree } from "./cityParts";
-import { borrowAtlas, Foliage, prepareSurfaces, weathered } from "./weather";
-import { canvas, chunked, clamp, damp, fbm, lerp, noise2, rng, sliced, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import { borrowAtlas, Foliage, leafPhotos, prepareSurfaces, weathered } from "./weather";
+import { canvas, chunked, clamp, damp, fbm, lerp, noise2, rng, sliced, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
+import { Photos } from "./photo";
 import type { Quality } from "./quality";
 import { Mirror } from "./mirror";
 import { HATCH, SEDAN, VAN, vehicle } from "./vehicles";
@@ -48,8 +50,12 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   // The valley's sun, a little higher: it comes over the left-hand roofs from ahead.
   const sunDir = new THREE.Vector3(-0.5, 0.74, -0.45).normalize();
   const time = { value: 0 };
+  // With photographs the shade, the haze and the glow are already in the picture.
+  const shot = CITY_SHOTS.length > 0;
+  const grade: Grade = { lift: new THREE.Color(0.002, 0.005, 0.007), gain: new THREE.Color(1.02, 1.0, 0.985), saturation: 1.16, contrast: 1.2, exposure: 1.3, vignette: shot ? 0.05 : 0.14, grain: 0.004, bloom: shot ? 0.02 : 0.13, rays: shot ? 0 : 0.3, crt: 0, ao: shot ? 0 : 0.75 };
+  const photos = new Photos(CITY_SHOTS, CITY_SKY, grade, quality.tier === "low");
   const range = mountains(quality.tier === "low" ? 1536 : quality.tier === "mid" ? 2560 : 4096);
-  const sky = cloudSky(DAY, sunDir, quality.tier === "low" ? 1024 : quality.tier === "mid" ? 2048 : 4096, { heap: 0.485, horizon: range.horizon });
+  const sky = cloudSky(DAY, sunDir, quality.tier === "low" ? 1024 : quality.tier === "mid" ? 2048 : 4096, { heap: 0.485, horizon: range.horizon, photo: photos });
   scene.add(sky.dome);
   const skin = prepareSurfaces(quality.tier === "low" ? 512 : 1024, quality.tier === "high" ? 4 : 1, { up: new THREE.Color(0.46, 0.58, 0.72), side: new THREE.Color(0.46, 0.51, 0.53) });
   scene.add(new THREE.HemisphereLight("#dcebf8", "#8b8c66", 1.7));
@@ -223,13 +229,17 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
 
   // ---------- greenery ----------
   yield;
-  const { atlas, release } = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1);
-  yield;
+  const drawn = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1), release = drawn.release;
+  let real: THREE.Texture | null = null;
+  if (shot) yield leafPhotos(`/journey/city/plants${quality.tier === "low" ? "-s" : ""}.webp`).then((t) => { real = t; });
+  const atlas: THREE.Texture = real ?? drawn.atlas;
   const glows: Glow[] = [];
   const lamps = new Lamps(glows, quality.tier === "high" ? 3 : 2);
   scene.add(...lamps.lights);
   const leafMat = leafMaterial(atlas, time, cityLook(sunDir, 0.035), lamps);
   const grassMat = leafMaterial(atlas, time, cityLook(sunDir, 0.07), lamps);
+  // The curtains over the signs come off, so no picture is laid on them.
+  const coverMat = leafMaterial(atlas, time, cityLook(sunDir, 0.035), lamps);
   const ivy = new Foliage(), grass = new Foliage(), crowns = new Foliage();
   const grow = (to: Foliage, p: THREE.Vector3, ...card: [THREE.Quaternion, number, number, 0 | 1 | 2 | 3 | 4 | 5, number]) => to.add(p, ...card, sunlit(p));
   const e = new THREE.Euler();
@@ -594,7 +604,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         f.add(p, qq, s0, s0, r() < 0.85 ? 0 : 1, rnd(0.15, 0.9), sunlit(p.clone().applyQuaternion(g.quaternion).add(pos)));
         this.base.push({ p, q: qq, s: s0, g: Math.floor(r() * 3), v: new THREE.Vector3(), w: rnd(-3, 3), y: p.y });
       }
-      this.cover = f.build(leafMat);
+      this.cover = f.build(coverMat);
       this.cover.frustumCulled = false;
       g.add(this.cover);
       // A few strands stay for good, around the frame.
@@ -710,17 +720,23 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   meadow.layers.set(1);
   meadow.castShadow = false;
   yield;
-  scene.add(yield* chunked(meadow, 12, { from: quality.tier === "high" ? 40 : 26, thin: 2 }), yield* chunked(ivy.build(leafMat), 40, { from: 60, thin: 2 }), yield* chunked(crowns.build(leafMat), 40, { from: 60, thin: 2 }));
+  scene.add(yield* chunked(meadow, 12, { from: quality.tier === "high" ? 40 : 26, thin: 2 }), yield* chunked(ivy.build(leafMat), 40, { from: 60, thin: 2 }), yield* mark(yield* chunked(crowns.build(leafMat), 40, { from: 60, thin: 2 })));
+  function* mark(g: THREE.Object3D): Building<THREE.Object3D> { g.traverse((o) => (o.userData.crown = true)); yield; return g; }
 
   // ---------- birds ----------
   const birds = new THREE.InstancedMesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0.18, 0.95, 0, -0.12, 0, 0, -0.16, 0, 0, 0.18, 0, 0, -0.16, -0.95, 0, -0.12], 3)), new THREE.MeshBasicMaterial({ color: "#2a2820", side: THREE.DoubleSide }), 22);
   birds.frustumCulled = false;
   const flock = Array.from({ length: 22 }, () => ({ a: r() * 6.28, d: rnd(0, 9), h: rnd(-3, 3), s: rnd(0.5, 0.9), f: rnd(7, 11) }));
+  birds.name = "birds";
   scene.add(birds);
 
   const dust = makeMotes({ count: Math.round(260 * detail), box: new THREE.Vector3(18, 9, 18), size: 0.02, color: "#fffbe8", fall: new THREE.Vector3(0.12, -0.03, 0.05), sway: 0.7, soft: true, additive: true, opacity: 0.75 });
   const seeds = makeMotes({ count: Math.round(110 * detail), box: new THREE.Vector3(30, 14, 30), size: 0.07, color: "#f3f0e2", color2: "#a9b46a", fall: new THREE.Vector3(0.45, -0.5, 0.3), sway: 0.9 });
   scene.add(dust, seeds);
+
+  yield photos.first();
+  yield;
+  photos.cover(scene, (m) => m === leafMat || m === grassMat, (o, m) => m === coverMat || o === birds);
 
   const zAt = (t: number) => {
     // Slower where there is something to uncover.
@@ -754,12 +770,13 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const world: City = {
     scene, pose, screens: signs, sun: sunDir,
     envFrom: cloudSky(DAY, sunDir, 8).dome, envIntensity: 0.8,
-    bake: [skin.bake, sky.bake, ...range.bake],
+    bake: [skin.bake, sky.bake, ...range.bake, ...photos.measure(scene, (o) => (o === sky.dome || o === birds || o.material === grassMat || o.material === leafMat && !o.userData.crown || o.material === coverMat || o === surface ? "none" : o.userData.crown ? "leaf" : "solid"), atlas)],
     portal: withPortal ? { origin, surface, from: 0.83 } : undefined,
-    grade: { lift: new THREE.Color(0.002, 0.005, 0.007), gain: new THREE.Color(1.02, 1.0, 0.985), saturation: 1.16, contrast: 1.2, exposure: 1.3, vignette: 0.14, grain: 0.004, bloom: 0.13, rays: 0.3, crt: 0, ao: 0.75 },
+    grade,
     prepass(rd, eye) {
       const z = eye.position.z;
-      if (light || !POOLS.some((p) => p[1] < z + 4 && p[1] > z - 34)) return;
+      // In a photograph the puddles already hold their reflections.
+      if (light || photos.ready || !POOLS.some((p) => p[1] < z + 4 && p[1] > z - 34)) return;
       road.visible = false;
       mirror.render(rd, scene, eye);
       road.visible = true;
@@ -771,6 +788,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       const c = f.camera.position;
       sky.dome.position.copy(c);
       sky.drift.value = (f.time * 0.0004) % 1;
+      photos.update(c.z, f.dt, true);
       lamps.update(c);
       for (const p of [dust, seeds]) { const u = (p.material as THREE.ShaderMaterial).uniforms; u.uTime.value = f.time; u.uCam.value.copy(c); }
       const sz = Math.round((c.z - 22) / 10) * 10;
@@ -793,7 +811,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       u.uOpen.value = withPortal ? smooth(0.84, 0.95, f.t) : 0;
       tvLight.intensity = 46 + 16 * Math.sin(f.time * 17) * Math.sin(f.time * 7.3);
     },
-    dispose() { signs.forEach((s) => s.dispose()); release(); skin.dispose(); sky.dispose(); range.dispose(); mirror.dispose(); mural?.dispose(); },
+    dispose() { signs.forEach((s) => s.dispose()); release(); skin.dispose(); sky.dispose(); range.dispose(); photos.dispose(); real?.dispose(); mirror.dispose(); mural?.dispose(); },
   };
   return world;
 }

@@ -66,6 +66,8 @@ export interface LeafLook {
  */
 export function leafMaterial(atlas: THREE.Texture, time: { value: number }, look: LeafLook, lamps: Lamps) {
   const m = new THREE.MeshBasicMaterial({ map: atlas, alphaTest: 0.4, side: THREE.DoubleSide });
+  // Photographed blades are hair-thin; from afar their coverage has to be kept up.
+  const thin = atlas.userData.photo ? "{ vec2 sz=vec2(textureSize(map,0)), dx=dFdx(vMapUv)*sz, dy=dFdy(vMapUv)*sz; leaf.a*=1.+.3*max(.5*log2(max(dot(dx,dx),dot(dy,dy))),0.); }" : "";
   const n = lamps.lights.length;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: time, uSunW: { value: look.sun }, uSunC: { value: look.sunColor }, uHemi: { value: look.hemi }, uBounce: { value: look.bounce }, uPower: { value: new THREE.Vector4(...look.power, look.sway) }, ...lamps.uniforms });
@@ -83,10 +85,10 @@ export function leafMaterial(atlas: THREE.Texture, time: { value: number }, look
           for(int i=0;i<${n};i++){ vec3 d=uLampP[i].xyz-wp; float r=length(d), c=clamp(1.-pow(r/uLampP[i].w,4.),0.,1.); vLit+=uLampC[i]*c*c/max(pow(r,1.9),.4)*.75; } }`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vLit; varying float vTint,vZone; ${look.head}`)
-      .replace("#include <map_fragment>", `vec4 leaf=texture2D(map,vMapUv); diffuseColor.a=leaf.a; if(leaf.a<.4) discard;
+      .replace("#include <map_fragment>", `vec4 leaf=texture2D(map,vMapUv); ${thin} diffuseColor.a=leaf.a; if(leaf.a<.4) discard;
         { float tint=vTint, zone=vZone; ${look.tone} diffuseColor.rgb*=vLit; }`);
   };
-  m.customProgramCacheKey = () => `leaf-${look.key}-${n}`;
+  m.customProgramCacheKey = () => `leaf-${look.key}-${n}${thin ? "-photo" : ""}`;
   return m;
 }
 
@@ -121,7 +123,7 @@ export function paint(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, f
 }
 
 /** Sky with heaped clouds. They are drawn once into a small texture by `bake`, then only looked up. */
-export function cloudSky(air: SkyColors, sun: THREE.Vector3, width: number, o: { heap?: number; horizon?: Horizon } = {}) {
+export function cloudSky(air: SkyColors, sun: THREE.Vector3, width: number, o: { heap?: number; horizon?: Horizon; photo?: { uniforms: Record<string, { value: unknown }>; head: string } } = {}) {
   const clouds = new THREE.WebGLRenderTarget(width, width / 4, { format: THREE.RGFormat, type: THREE.UnsignedByteType, depthBuffer: false, wrapS: THREE.RepeatWrapping });
   const uniforms = {
     uTop: { value: air.top }, uMid: { value: air.mid }, uLow: { value: air.low }, uSunC: { value: air.sun }, uSun: { value: sun }, uClouds: { value: clouds.texture }, uDrift: { value: 0 },
@@ -130,12 +132,12 @@ export function cloudSky(air: SkyColors, sun: THREE.Vector3, width: number, o: {
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(300, 32, 20),
     new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: h ? { ...uniforms, uLand: { value: h.texture }, uLandA: { value: new THREE.Vector3(h.halfAngle, h.from, h.height) } } : uniforms,
+      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: h ? { ...uniforms, uLand: { value: h.texture }, uLandA: { value: new THREE.Vector3(h.halfAngle, h.from, h.height) }, ...o.photo?.uniforms } : uniforms,
       vertexShader: "varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=p.xyww; }",
-      fragmentShader: `varying vec3 vD; ${SKY} ${h ? "uniform sampler2D uLand; uniform vec3 uLandA;" : ""}
-        void main(){ vec3 d=normalize(vD); vec3 c=skyAt(d); float s=dot(d,uSun); c+=uSunC*smoothstep(.99885,.9992,s)*7.;
+      fragmentShader: `varying vec3 vD; ${SKY} ${h ? "uniform sampler2D uLand; uniform vec3 uLandA;" : ""} ${o.photo?.head ?? ""}
+        void main(){ vec3 d=normalize(vD); ${o.photo ? "vec4 ph=skyPhoto(d); if(ph.a>.995){ gl_FragColor=vec4(ph.rgb,1.); return; }" : ""} vec3 c=skyAt(d); float s=dot(d,uSun); c+=uSunC*smoothstep(.99885,.9992,s)*7.;
           ${h ? "vec2 q=vec2(atan(d.x,-d.z)/uLandA.x*.5+.5,(d.y-uLandA.y)/uLandA.z); if(q.y<1.){ vec4 l=texture2D(uLand,vec2(clamp(q.x,.001,.999),max(q.y,.002))); c=mix(c,l.rgb*l.rgb*1.5,l.a); }" : ""}
-          gl_FragColor=vec4(c,1.); }`,
+          ${o.photo ? "c=mix(c,ph.rgb,ph.a);" : ""} gl_FragColor=vec4(c,1.); }`,
     }),
   );
   // After everything solid, so only visible sky is shaded.

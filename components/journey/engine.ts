@@ -3,7 +3,7 @@ import { Post } from "./post";
 import { Governor } from "./governor";
 import type { Quality } from "./quality";
 import { nextTexture, screenOptions } from "./screens";
-import { clamp, damp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
+import { clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 import type { Stroll } from "./stroll";
 import type { PortalInfo } from "./voxelWorld";
 
@@ -37,6 +37,8 @@ export interface EngineEvents {
   onLabels(l: LabelState[]): void;
   onReady(): void;
   onFound(slug: string): void;
+  /** The visitor has walked up to something that only reacts, and touched it. */
+  onTouch(slug: string): void;
   /** `sample`: which of the things it holds was tapped. */
   onOpen(slug: string, sample: number): void;
   onProgress(world: number, t: number): void;
@@ -423,8 +425,16 @@ export class Engine {
   hit(slug: string, sample = 0) {
     const s = this.handle(slug);
     if (!s) return;
-    if (s.found) return this.open(slug, sample);
-    if (s.hit()) this.found(slug);
+    const touch = () => {
+      if (s.found) return this.open(slug, sample);
+      if (s.hit()) this.found(slug);
+      this.ev.onTouch(slug);
+    };
+    // Someone on their feet has to go there first.
+    const to = this.roaming && s.approach?.(this.roaming, sample, this.cam.aspect);
+    if (to && !this.o.still) return this.roaming!.go(to, touch);
+    if (to) this.roaming!.place(to);
+    touch();
   }
   open(slug: string, sample = 0) {
     const s = this.handle(slug);
@@ -462,7 +472,7 @@ export class Engine {
     if (slug) this.hit(slug, this.sample);
     else if (this.roaming) {
       const p = this.ground();
-      if (p) this.roaming.go(p.x, p.z);
+      if (p) this.roaming.go(p);
     }
     return slug;
   }
@@ -575,11 +585,7 @@ export class Engine {
       this.el.style.touchAction = roam ? "none" : "";
       this.ev.onRoam(!!roam);
     }
-    if (roam && !this.focused) {
-      const from = roam.walked;
-      roam.update(dt);
-      this.walk += (roam.walked - from) * 1.7;
-    }
+    roam?.update(dt);
     this.plan(i, t);
     this.ev.onProgress(i, t);
 
@@ -591,7 +597,10 @@ export class Engine {
     const ease = 1 - Math.pow(1 - this.entered, 3);
     if (i === 0 && !this.o.still) { pose.pos.z += (1 - ease) * 7; pose.pos.y += (1 - ease) * 3.2; }
     this.focusK = damp(this.focusK, this.focused ? 1 : 0, 3.4, dt);
-    if (this.focused) this.focused.focus(this.focusPose, this.cam.aspect);
+    if (this.focused) {
+      this.focusPose.fov = undefined;
+      this.focused.focus(this.focusPose, this.cam.aspect);
+    }
     const k = this.focusK < 0.002 ? 0 : smooth(0, 1, this.focusK);
     const free = 1 - k;
     // Near a threshold the head goes still, so both sides of the portal line up.
@@ -600,19 +609,28 @@ export class Engine {
     const lean = w.stroll ? 0 : calm;
     pose.pos.lerp(this.focusPose.pos, k);
     pose.look.lerp(this.focusPose.look, k);
-    const sway = this.o.still ? 0 : calm;
-    const bob = Math.sin(this.walk * 2.2) * (w.stroll ? 0.022 : 0.05) * sway;
+    const sway = this.o.still || w.stroll ? 0 : calm;
+    const bob = Math.sin(this.walk * 2.2) * 0.05 * sway;
     this.cam.position.copy(pose.pos);
     this.cam.position.y += bob + Math.sin(this.time * 1.1) * 0.012 * sway;
     this.cam.position.x += Math.cos(this.walk * 1.1) * 0.035 * sway;
+    const head = w.stroll?.head;
+    if (head) {
+      // The step goes through the whole body; the eyes stay on what they look at.
+      const side = new THREE.Vector3().subVectors(pose.look, pose.pos).setY(0).normalize();
+      const dx = -side.z * head.x * free, dz = side.x * head.x * free, dy = head.y * free;
+      this.cam.position.add(new THREE.Vector3(dx, dy, dz));
+      pose.look.add(new THREE.Vector3(dx * 0.6, dy * 0.6, dz * 0.6));
+    }
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(pose.look);
     const portrait = this.cam.aspect < 0.9 ? 1.12 : 1;
-    const fov = 60 * portrait;
+    const usual = 60 * portrait, fov = lerp(usual, this.focusPose.fov ?? usual, k);
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     const sh = this.o.still ? 0 : (w.shake?.() ?? 0) * 0.014;
     this.cam.rotateY(-this.look.x * 0.2 * lean - this.look.x * 0.03 * k + Math.sin(this.time * 61) * sh);
     this.cam.rotateX(this.look.y * 0.11 * lean + this.look.y * 0.02 * k + Math.cos(this.time * 53) * sh);
+    if (head) { this.cam.rotateX(head.nod * free); this.cam.rotateZ(head.roll * free); }
     this.cam.updateMatrixWorld();
 
     // --- input feedback ---

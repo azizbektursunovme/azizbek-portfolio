@@ -114,6 +114,24 @@ export function* borrowAtlas(scale: number): Building<{ atlas: THREE.DataTexture
   return { atlas: own.tex, release: () => { if (--own.users === 0) { own.tex.dispose(); if (shared === own) shared = undefined; } } };
 }
 
+/** The same six plants as photographs. Null when they do not arrive: the painted ones will do. */
+export function leafPhotos(url: string): Promise<THREE.Texture | null> {
+  const load = fetch(url)
+    .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
+    .then((b) => createImageBitmap(b, { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" }))
+    .then((bmp) => {
+      const t = new THREE.Texture(bmp);
+      t.flipY = false;
+      t.userData.photo = true;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      t.addEventListener("dispose", () => bmp.close());
+      return t;
+    });
+  return Promise.race([load.catch(() => null), new Promise<null>((r) => setTimeout(r, 10000, null))]);
+}
+
 /** Leaf-cluster atlas (2×2): ivy, small round leaves, grass, fern. Colour + alpha. */
 function* foliageAtlas(scale: number): Building<THREE.DataTexture> {
   const H = 512, W = H * 3, S = H * 2;

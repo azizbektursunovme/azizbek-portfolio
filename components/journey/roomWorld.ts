@@ -2,15 +2,17 @@ import * as THREE from "three";
 import { box, lattice, merge } from "./cityParts";
 import { mountains } from "./cityNature";
 import { makeMotes } from "./parts";
+import { RoomPhotos } from "./photo";
 import type { Quality } from "./quality";
 import { LAMP, RING, ROOM, adras, carpet, glaze, roomMaterials, surfaces } from "./roomLight";
+import { ROOM_SHEET } from "./roomShots";
 import { contactScreen, homeScreen, sketchPage, toolBoard, type Fonts, type RoomText } from "./roomPages";
 import * as parts from "./roomParts";
 import { Display, Print, budget, type Sample } from "./roomScreens";
 import { outlook, shafts, starDoor } from "./roomView";
-import { frameTo, type View } from "./screens";
-import { Stroll } from "./stroll";
-import { ROOM_EYE, damp, lerp, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import type { View } from "./screens";
+import { BODY, EYES, Stroll, type Roller, type Spot } from "./stroll";
+import { ROOM_EYE, clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 
 /*
  * The last world: the workshop the signal comes from. A room on an upper floor
@@ -25,11 +27,33 @@ type Room = World & { stroll: Stroll; setHover: (s: string | null) => void };
 
 const EYE = ROOM_EYE;
 const DESK = 0.76, DESK_Z = -5.75;
+/** Toes at the desk. */
+const FRONT = DESK_Z + 0.4 + BODY + 0.01;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const turn = (yaw: number, pitch = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"));
 
 /** From how many metres the names of the small things show; the rest can be read from anywhere. */
 const NEAR: Partial<Record<RoomThing | RoomToy, number>> = { laptop: 3.4, tablet: 3.2, phone: 3.4, resume: 3, sketchbook: 3, cards: 2.6, lamp: 3.6, coffee: 4.2, tea: 3.8, guides: 4.2, china: 3.6, plant: 4, chair: 4.4 };
+
+/**
+ * How a person looks at something: they stand a comfortable step away, bend
+ * towards it and narrow their gaze on it. `foot` is where they stand, when the
+ * thing itself does not decide that.
+ */
+function gaze(v: View, aspect: number, free: (x: number, z: number) => { x: number; z: number }, foot?: { x: number; z: number }) {
+  const n = V(0, 0, 1).applyQuaternion(v.q), flat = Math.hypot(n.x, n.z) || 1, wide = aspect > 1;
+  // Half the height of the picture at one metre that shows all of it beside the card.
+  const need = Math.max(v.h / (wide ? 0.78 : 0.5), v.w / (wide ? 0.58 : 0.92) / aspect) / 2;
+  const off = clamp(need / 0.44, 0.46, 2.4);
+  const f = foot ?? free(v.p.x + (n.x / flat) * off, v.p.z + (n.z / flat) * off);
+  const dx = v.p.x - f.x, dz = v.p.z - f.z, d = Math.hypot(dx, dz) || 1, bend = clamp(d - off, 0, 0.36);
+  const eye = V(f.x + (dx / d) * bend, clamp(lerp(EYES, v.p.y, 0.6), 1.08, EYES), f.z + (dz / d) * bend);
+  const far = eye.distanceTo(v.p), half = clamp(need / far, 0.15, 0.62);
+  const look = v.p.clone();
+  if (wide) look.add(V(-dz / d, 0, dx / d).multiplyScalar(0.34 * half * aspect * far)); else look.y -= 0.4 * half * far;
+  const spot: Spot = { ...f, yaw: Math.atan2(-dx, -dz), pitch: clamp(Math.atan2(v.p.y - EYES, d) * 0.8, -0.8, 0.5) };
+  return { eye, look, fov: (Math.atan(half) * 360) / Math.PI, spot };
+}
 
 interface ThingOpts {
   id: RoomThing | RoomToy;
@@ -38,6 +62,8 @@ interface ThingOpts {
   hits: { s: [number, number, number]; at: THREE.Vector3; yaw?: number; sample?: number }[];
   /** What the camera looks at; one per sample, or one for all. */
   views?: View[];
+  /** Where one stands to use it, when that does not follow from the view. */
+  foot?: { x: number; z: number };
   /** The part that leaves its place when picked up, and where to. */
   body?: THREE.Object3D;
   held?: { p: THREE.Vector3; q: THREE.Quaternion; s?: number };
@@ -45,6 +71,10 @@ interface ThingOpts {
   engage?: (on: boolean) => void;
   /** For things that only react. */
   tap?: () => void;
+  /** How close one has to come to touch it. */
+  near?: number;
+  /** It moves about, and what is tapped moves with it. */
+  rides?: () => { x: number; z: number };
   update?: (f: Frame, open: number, near: boolean) => void;
   dispose?: () => void;
 }
@@ -83,7 +113,25 @@ class Thing implements ScreenHandle {
   reveal() {}
   engage(on: boolean) { this.open = on; this.o.engage?.(on); }
   show(i: number) { this.index = i; this.o.show?.(i); }
-  focus(out: Pose, aspect: number) { const v = this.o.views!; frameTo(out, v[Math.min(this.index, v.length - 1)], aspect); }
+  private free: (x: number, z: number) => { x: number; z: number } = (x, z) => ({ x, z });
+  private view(i: number) { const v = this.o.views!; return v[Math.min(i, v.length - 1)]; }
+  focus(out: Pose, aspect: number) {
+    const g = gaze(this.view(this.index), aspect, this.free, this.o.foot);
+    out.pos.copy(g.eye);
+    out.look.copy(g.look);
+    out.fov = g.fov;
+  }
+  approach(from: Stroll, i: number, aspect: number): Spot | null {
+    // Chairs may stand anywhere; the place to look from should not depend on that.
+    this.free = (x, z) => from.free(x, z, BODY, false);
+    if (this.o.views) {
+      const { spot } = gaze(this.view(i), aspect, this.free, this.o.foot);
+      return Math.hypot(spot.x - from.x, spot.z - from.z) < 0.15 ? null : spot;
+    }
+    const a = this.anchor, dx = from.x - a.x, dz = from.z - a.z, d = Math.hypot(dx, dz) || 1, near = this.o.near ?? 1.15;
+    if (d < near + 0.35) return null;
+    return { x: a.x + (dx / d) * near, z: a.z + (dz / d) * near, yaw: Math.atan2(dx, dz), pitch: clamp(Math.atan2(a.y - 0.25 - EYES, near), -0.6, 0.4) };
+  }
   update(f: Frame, near: boolean) {
     this.k = damp(this.k, this.open ? 1 : 0, 5, f.dt);
     if (this.k < 0.001) this.k = 0;
@@ -96,18 +144,27 @@ class Thing implements ScreenHandle {
       body.quaternion.slerpQuaternions(r.q, held?.q ?? r.q, e);
       body.scale.setScalar(lerp(r.s, held?.s ?? r.s, e) * (1 + this.hover * 0.02));
     }
+    const at = this.o.rides?.();
+    if (at) {
+      this.anchor.set(at.x, this.anchor.y, at.z);
+      for (const m of this.target.children) m.position.set(at.x, m.position.y, at.z);
+      this.target.updateMatrixWorld(true);
+    }
     this.o.update?.(f, this.k, near);
   }
   dispose() { this.target.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); this.o.dispose?.(); }
 }
 
-export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality): Building<Room> {
+export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality, still = false): Building<Room> {
   const fine = quality.tier !== "low";
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0a0c");
   const time = { value: 0 };
-  const light = { uDay: { value: 1 }, uLamp: { value: 0 }, uRing: { value: 0.5 } };
-  const mat = roomMaterials(light);
+  const chair: Roller = { x: -1.5, z: -4.6, r: 0.33, yaw: 2.5, vx: 0, vz: 0, spin: 0 };
+  const light = { uDay: { value: 1 }, uLamp: { value: 0 }, uRing: { value: 0.5 }, uChair: { value: new THREE.Vector2(chair.x, chair.z) } };
+  const grade: Grade = { lift: new THREE.Color(0.01, 0.007, 0.006), gain: new THREE.Color(1.02, 1, 0.96), saturation: 1.06, contrast: 1.12, exposure: 1.12, vignette: 0.14, grain: 0.004, bloom: 0.14, rays: 0, crt: 0, ao: ROOM_SHEET.shots.length ? 0.12 : 0.32 };
+  const photos = new RoomPhotos(ROOM_SHEET, grade, quality.tier === "low");
+  const mat = roomMaterials(light, photos);
   const skin = surfaces(fine);
   const range = mountains(fine ? 3072 : 1536);
   const own = (id: RoomThing, draw: HTMLCanvasElement) => src.samples[id].map((x, i) => (i ? x : { ...x, draw }));
@@ -146,13 +203,14 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
 
   // ---------- materials ----------
   const timber = (color: string, rough = 0.55, o: Parameters<typeof mat>[0] = {}) => mat({ color, map: skin.wood, bumpMap: skin.woodUp, bumpScale: 0.28, roughness: rough, ...o });
-  const walnut = timber("#8f6a4c"), dark = timber("#4a3222", 0.7);
-  const ivory = mat({ color: "#ece3d0", bumpMap: skin.plaster, bumpScale: 1.5, roughness: 0.95 });
-  const teal = mat({ color: "#3f8b92", bumpMap: skin.plaster, bumpScale: 1.6, roughness: 0.88 });
+  const walnut = timber("#8f6a4c"), dark = timber("#4a3222", 0.7, { real: true }), cabinet = timber("#8f6a4c", 0.55, { real: true });
+  const ivory = mat({ color: "#ece3d0", bumpMap: skin.plaster, bumpScale: 1.5, roughness: 0.95, real: true });
+  const teal = mat({ color: "#3f8b92", bumpMap: skin.plaster, bumpScale: 1.6, roughness: 0.88, real: true });
   const black = mat({ color: "#17181a", roughness: 0.5 }), graphite = mat({ color: "#2c2f33", roughness: 0.42, metalness: 0.3 });
   const steel = mat({ color: "#c9c6c0", roughness: 0.28, metalness: 0.95 }), silver = mat({ color: "#b9bcc0", roughness: 0.36, metalness: 0.85 }), brass = mat({ color: "#c79a4b", roughness: 0.3, metalness: 0.9 });
+  const legs = mat({ color: "#2c2f33", roughness: 0.42, metalness: 0.3, real: true }), gilt = mat({ color: "#c79a4b", roughness: 0.3, metalness: 0.9, real: true });
   const cream = mat({ color: "#e8dfcc", roughness: 0.55 }), rubber = mat({ color: "#121213", roughness: 0.85 });
-  const linen = mat({ color: "#e9dcc4", roughness: 0.95, side: THREE.DoubleSide, through: 0.42 });
+  const linen = mat({ color: "#e9dcc4", roughness: 0.95, side: THREE.DoubleSide, through: 0.42, real: true });
   yield;
   const ikat = adras();
   yield;
@@ -181,13 +239,13 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   const metres = (g: THREE.BufferGeometry, k: number) => { const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const a = Math.abs(n.getX(i)), b = Math.abs(n.getY(i)); uv.setXY(i, (a > 0.7 ? p.getZ(i) : p.getX(i)) * k, (b > 0.7 ? p.getZ(i) : p.getY(i)) * k); } return g; };
   const floorMat = mat({
     map: skin.floor, bumpMap: skin.floorUp, bumpScale: 0.7, roughness: 0.42, soft: 0.34,
-    under: [[0, DESK_Z, 1.2, 0.3], [-3.42, -3.2, 0.2, 1.3], [3.42, -2.05, 0.18, 0.9], [2.75, -5.85, 0.34, 0.06], [RING.x, RING.z, 0.12, 0.12], [-3.1, -5.75, 0.08, 0.08], [-1.5, -4.6, 0.16, 0.16]],
+    under: [[0, DESK_Z, 1.2, 0.3], [-3.42, -3.2, 0.2, 1.3], [3.42, -2.05, 0.18, 0.9]], stand: [[2.75, -5.85, 0.34, 0.06], [RING.x, RING.z, 0.12, 0.12], [-3.1, -5.75, 0.08, 0.08]], chair: true, real: true,
   });
   const floor = add(metres(new THREE.PlaneGeometry(ROOM.x * 2, depth).rotateX(-Math.PI / 2).translate(0, 0, mid), 1 / 2.4), floorMat, scene, false);
   floor.name = "floor";
   const rug = new THREE.PlaneGeometry(2.9, 2.04, 1, 1).rotateX(-Math.PI / 2).translate(0.35, 0.012, -3.05);
-  add(rug, mat({ map: rugMap, bumpMap: rugMap, bumpScale: 0.5, roughness: 1, soft: 0.34, under: [[-1.5, -4.6, 0.16, 0.16]] }), scene, false);
-  put(mat({ color: "#5b1f18", roughness: 1 }), box(2.94, 0.01, 2.08, 0.35, 0.005, -3.05));
+  add(rug, mat({ map: rugMap, bumpMap: rugMap, bumpScale: 0.5, roughness: 1, chair: true, real: true }), scene, false);
+  put(mat({ color: "#5b1f18", roughness: 1, real: true }), box(2.94, 0.01, 2.08, 0.35, 0.005, -3.05));
   // Window wall, thick enough to show in the opening.
   const WX = 1.75, WY0 = 0.95, WY1 = 2.85, T = 0.32;
   {
@@ -212,9 +270,10 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     put(ivory, parts.niche(star(R), 0.14), on(south, 0, Y, 0));
     const rim = new THREE.Shape(star(R + 0.09));
     rim.holes.push(new THREE.Path(star(R)));
-    put(brass, new THREE.ExtrudeGeometry(rim, { depth: 0.025, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 1 }), on(south, 0, Y, 0));
+    put(gilt, new THREE.ExtrudeGeometry(rim, { depth: 0.025, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 1 }), on(south, 0, Y, 0));
     const glass = starDoor(new THREE.Shape(star(R)), light.uDay, time);
     on(south, 0, Y, -0.13).decompose(glass.position, glass.quaternion, glass.scale);
+    glass.name = "glass";
     scene.add(glass);
     put(ivory, metres(box(ROOM.x * 2, 0.1, 0.02, 0, 0.05, 0.01), 0.7), south.clone());
     things.push(new Thing({ id: "door", anchor: spot(on(south, 0, Y + 0.42, 0)).p, hits: [{ s: [R * 1.7, R * 1.7, 0.1], at: spot(on(south, 0, Y, -0.05)).p }], tap: () => {} }));
@@ -252,20 +311,20 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     put(dark, merge(frame));
     put(ivory, parts.soft(WX * 2 + 0.16, 0.04, 0.42, 0.012, [0, WY0 - 0.02, ROOM.far - 0.1]));
     const screen = merge([-1, 1].map((s) => lattice(0.86, WY1 - WY0 - 0.1, 2, 4, 0.03, 0.03).translate(s * 1.29, (WY0 + WY1) / 2, z)));
-    const m = add(screen, timber("#a87f57", 0.6, { shadowSide: THREE.DoubleSide }));
+    const m = add(screen, timber("#a87f57", 0.6, { shadowSide: THREE.DoubleSide, real: true }));
     m.name = "lattice";
     yield;
     for (const s of [-1, 1]) add(parts.curtain(0.74, 2.7, s), linen, scene).position.set(s * 2.12, 0.1, ROOM.far + 0.14);
-    put(brass, parts.bar([-2.62, 2.86, ROOM.far + 0.14], [2.62, 2.86, ROOM.far + 0.14], 0.012));
-    scene.add(outlook(range.horizon, light.uDay));
+    put(gilt, parts.bar([-2.62, 2.86, ROOM.far + 0.14], [2.62, 2.86, ROOM.far + 0.14], 0.012));
+    scene.add(Object.assign(outlook(range.horizon, light.uDay), { name: "outlook" }));
     if (fine) scene.add(shafts(1.6, WY0, WY1, ROOM.far, sunDir, light.uDay, time));
   }
   yield;
 
   // ---------- desk ----------
   const d = parts.desk(2.7, 0.8, DESK);
-  put(graphite, d.metal, M4(0, 0, DESK_Z));
-  add(d.wood.translate(0, 0, DESK_Z), timber("#a57a55", 0.48, { soft: 0.05, under: [[0, -6.03, 0.17, 0.12], [-0.74, -5.72, 0.17, 0.1], [0.76, -5.9, 0.13, 0.03], [0, -5.6, 0.2, 0.06], [0.33, -5.58, 0.02, 0.04], [0.5, -5.66, 0.03, 0.03], [-0.36, -5.52, 0.09, 0.13], [0.9, -5.53, 0.13, 0.09], [1.18, -5.62, 0.04, 0.02], [-1.15, -5.98, 0.07, 0.07]] }));
+  put(legs, d.metal, M4(0, 0, DESK_Z));
+  add(d.wood.translate(0, 0, DESK_Z), timber("#a57a55", 0.48, { real: true, soft: 0.05, stand: [[0, -6.03, 0.17, 0.12], [-0.74, -5.72, 0.17, 0.1], [0.76, -5.9, 0.13, 0.03], [0, -5.6, 0.2, 0.06], [0.33, -5.58, 0.02, 0.04], [0.5, -5.66, 0.03, 0.03], [-0.36, -5.52, 0.09, 0.13], [0.9, -5.53, 0.13, 0.09], [1.18, -5.62, 0.04, 0.02], [-1.15, -5.98, 0.07, 0.07]] }));
 
   const show = (id: RoomThing, ratio: number, g: THREE.BufferGeometry, to: THREE.Object3D, gain = 1) => { const s = new Display(samples[id], ratio, g, { gain }); to.add(s.mesh); return s; };
   const lit = (s: Display) => ({ show: (i: number) => s.show(i), engage: (o: boolean) => s.engage(o), update: (f: Frame, _: number, n: boolean) => s.update(f.dt, n), dispose: () => s.dispose() });
@@ -329,9 +388,9 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     add(new THREE.PlaneGeometry(w - 0.004, h - 0.004), paper, g);
     extra?.(g);
     scene.add(g);
-    const held = { p: V(at[0] * 0.6, 1.3, -4.95), q: turn(0, -0.08) };
+    const foot = { x: at[0] * 0.9, z: FRONT }, held = { p: V(foot.x, 1.4, FRONT - 0.43), q: turn(0, -0.24) };
     thing({
-      id, anchor: V(at[0], DESK + 0.06, at[1]), hits: [{ s: [w, 0.04, h], at: V(at[0], DESK + 0.02, at[1]), yaw }], views: [{ ...held, w, h }], body: g, held,
+      id, anchor: V(at[0], DESK + 0.06, at[1]), hits: [{ s: [w, 0.04, h], at: V(at[0], DESK + 0.02, at[1]), yaw }], views: [{ ...held, w, h }], foot, body: g, held,
       show: (i) => p.show(i), update: (f, k, n) => p.update(f.dt, n, k), dispose: () => p.dispose(),
     });
   };
@@ -352,9 +411,9 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     add(new THREE.PlaneGeometry(w, h), paper, inner);
     g.add(inner);
     scene.add(g);
-    const s = 3.2, held = { p: V(0.6, 1.3, -4.95), q: turn(0, -0.06), s };
+    const s = 1.5, foot = { x: 1.05, z: FRONT }, held = { p: V(foot.x, 1.44, FRONT - 0.34), q: turn(0, -0.24), s };
     thing({
-      id: "cards", anchor: V(x, DESK + 0.11, z), hits: [{ s: [0.14, 0.11, 0.09], at: V(x, DESK + 0.05, z), yaw: -0.3 }], views: [{ p: held.p, q: held.q, w: w * s, h: h * s }], body: g, held,
+      id: "cards", anchor: V(x, DESK + 0.11, z), hits: [{ s: [0.14, 0.11, 0.09], at: V(x, DESK + 0.05, z), yaw: -0.3 }], views: [{ p: held.p, q: held.q, w: w * s, h: h * s }], foot, body: g, held,
       show: (i) => p.show(i), update: (f, k, n) => { p.update(f.dt, n, k); inner.rotation.y = p.turn < 0.5 ? p.turn * Math.PI : (p.turn - 1) * Math.PI; }, dispose: () => p.dispose(),
     });
   }
@@ -382,9 +441,9 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   // ---------- left wall ----------
   {
     const c = parts.chest(2.7, 0.84, 0.46, 4), at = on(west, 0, 0, 0.24);
-    put(walnut, c.wood, at.clone()); put(brass, c.legs, at.clone());
+    put(cabinet, c.wood, at.clone()); put(gilt, c.legs, at.clone());
     put(teal, merge(c.panels.map((p) => new THREE.PlaneGeometry(p.w + 0.02, p.h + 0.02).translate(p.x, p.y, p.z - 0.02))), at.clone());
-    put(timber("#b98c5f", 0.55), merge(c.panels.map((p) => lattice(p.w, p.h, 2, 2, 0.013, 0.014).translate(p.x, p.y, p.z))), at.clone());
+    put(timber("#b98c5f", 0.55, { real: true }), merge(c.panels.map((p) => lattice(p.w, p.h, 2, 2, 0.013, 0.014).translate(p.x, p.y, p.z))), at.clone());
   }
   yield;
   {
@@ -398,10 +457,10 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     add(t.side, livery, body, false); add(t.back, livery, body, false);
     g.add(body);
     scene.add(g);
-    const held = { p: spot(on(west, 0.02, 1.56, 0.42)).p, q: spot(west).q.clone().multiply(turn(-0.22, 0.05)), s: 1.36 };
+    const held = { p: spot(on(west, 0.02, 1.43, 0.1)).p, q: spot(west).q.clone().multiply(turn(-0.14, 0.02)), s: 1.36 };
     thing({
       id: "truck", anchor: spot(on(west, 0, 1.84, 0)).p, hits: [{ s: [0.3, 0.46, 1.34], at: spot(on(west, 0, 1.6, -0.1)).p }], body: g, held,
-      views: [view(on(west, 0.02, 1.74, 0.42), 1.38, 0.5)],
+      views: [view(on(west, 0.02, 1.66, 0.1), 1.38, 0.5)],
       show: (i) => p.show(i), update: (f, k, n) => { p.update(f.dt, n, k); body.rotation.y = smooth(0, 1, p.turn) * Math.PI * 2 + Math.sin(f.time * 0.5) * 0.1 * k; }, dispose: () => p.dispose(),
     });
   }
@@ -418,7 +477,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     // Books behind it, plain spines.
     const cloth = ["#7c2f28", "#c08a3e", "#27474f", "#d9cdb4"].map((c) => mat({ color: c, roughness: 0.85 }));
     [[-0.36, 0.045, 0.5], [-0.31, 0.034, 0.46], [0.33, 0.04, 0.52], [0.375, 0.03, 0.44]].forEach(([bx, bw, bh], i) => put(cloth[i], parts.soft(bw, bh, 0.16, 0.004, [0, bh / 2, 0]), on(west, x + bx, 1.41, -0.2)));
-    const held = { p: spot(on(west, x, 1.7, 0.3)).p, q: spot(west).q.clone(), s: 1 };
+    const held = { p: spot(on(west, x, 1.56, 0.3)).p, q: spot(west).q.clone().multiply(turn(0, -0.1)), s: 1 };
     thing({
       id: "guides", anchor: spot(on(west, x, 1.82, -0.05)).p, hits: [{ s: [0.26, 0.55, 0.78], at: spot(on(west, x, 1.68, -0.14)).p }], body: g, held, views: [{ p: held.p, q: held.q, w, h }],
       show: (i) => p.show(i), update: (f, k, n) => { p.update(f.dt, n, k); leaf.rotation.y = p.turn < 0.5 ? p.turn * Math.PI : (p.turn - 1) * Math.PI; }, dispose: () => p.dispose(),
@@ -476,7 +535,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   // ---------- right wall ----------
   {
     const c = parts.chest(1.9, 0.54, 0.42, 3), x = 1.18, at = on(east, x, 0, 0.22);
-    put(walnut, c.wood, at.clone()); put(brass, c.legs, at.clone());
+    put(cabinet, c.wood, at.clone()); put(gilt, c.legs, at.clone());
     put(dark, merge(c.panels.map((p) => parts.grain(new THREE.PlaneGeometry(p.w + 0.02, p.h + 0.02).translate(p.x, p.y, p.z - 0.016), "x"))), at.clone());
     const w = 1.36, h = 0.765, t = parts.television(w, h), y = 0.54 + 0.09 + h / 2, g = new THREE.Group(), tm = on(east, x, y, 0.2);
     tm.decompose(g.position, g.quaternion, g.scale);
@@ -539,12 +598,15 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     const uv = c.cloth.attributes.uv, p = c.cloth.attributes.position;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 1.55 + 0.5, (p.getY(i) + p.getZ(i)) * 1.55);
     add(c.metal, graphite, g); add(c.black, black, g); add(c.cloth, silk, g);
-    g.position.set(-1.5, 0, -4.6); g.rotation.y = 2.5;
     scene.add(g);
-    let spin = 0;
     thing({
-      id: "chair", anchor: V(-1.5, 1.2, -4.6), hits: [{ s: [0.62, 1.1, 0.62], at: V(-1.5, 0.58, -4.6) }], tap: () => (spin = 9),
-      update: (f) => { if (Math.abs(spin) < 0.02) return; g.rotation.y += spin * f.dt; spin = damp(spin, 0, 1.3, f.dt); if (light.uDay.value > 0.1) sun.shadow.needsUpdate = true; },
+      id: "chair", anchor: V(chair.x, 1.2, chair.z), hits: [{ s: [0.62, 1.1, 0.62], at: V(chair.x, 0.58, chair.z) }], tap: () => (chair.spin = 8), near: 0.8, rides: () => chair,
+      update: () => {
+        g.position.set(chair.x, 0, chair.z);
+        g.rotation.y = chair.yaw;
+        light.uChair.value.set(chair.x, chair.z);
+        if (Math.hypot(chair.vx, chair.vz) + Math.abs(chair.spin) > 0.01 && light.uDay.value > 0.1) sun.shadow.needsUpdate = true;
+      },
     });
   }
   {
@@ -558,9 +620,11 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     g.add(crown);
     scene.add(g);
     let shake = 0;
-    thing({ id: "plant", anchor: V(-3.05, 1.98, -5.7), hits: [{ s: [0.7, 1.9, 0.7], at: V(-3.1, 0.95, -5.75) }], tap: () => (shake = 1), update: (f) => { shake = damp(shake, 0, 1.4, f.dt); crown.rotation.set(Math.sin(f.time * 9) * 0.05 * shake + Math.sin(f.time * 0.7) * 0.006, 0, Math.cos(f.time * 7.3) * 0.06 * shake); } });
+    thing({ id: "plant", anchor: V(-3.05, 1.98, -5.7), hits: [{ s: [0.7, 1.9, 0.7], at: V(-3.1, 0.95, -5.75) }], tap: () => (shake = 1), update: (f) => { if (stroll.speed > 0.35 && Math.hypot(stroll.x + 3.1, stroll.z + 5.75) < 0.85) shake = Math.max(shake, 0.3); shake = damp(shake, 0, 1.4, f.dt); crown.rotation.set(Math.sin(f.time * 9) * 0.05 * shake + Math.sin(f.time * 0.7) * 0.006, 0, Math.cos(f.time * 7.3) * 0.06 * shake); } });
   }
   for (const [m, g] of pile) { add(merge(g), m); yield; }
+
+  yield photos.first();
 
   const dust = makeMotes({ count: Math.round(170 * quality.detail), box: V(7, 3, 7), size: 0.007, color: "#ffd9a0", fall: V(0.02, -0.012, 0.03), sway: 0.16, soft: true, additive: true, opacity: 0.55 });
   scene.add(dust);
@@ -570,8 +634,8 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   const START = { x: 0, z: -1.35, pitch: -0.05 };
   const stroll = new Stroll(START, { x: ROOM.x, near: ROOM.near, far: ROOM.far }, [
     { x: 0, z: DESK_Z, w: 1.35, d: 0.4 }, { x: -3.46, z: -3.2, w: 0.24, d: 1.35 }, { x: 3.48, z: -2.02, w: 0.22, d: 0.95 }, { x: 2.75, z: -5.85, w: 0.38, d: 0.16 },
-    { x: RING.x, z: RING.z, r: 0.27 }, { x: -3.1, z: -5.75, r: 0.2 }, { x: -1.5, z: -4.6, r: 0.33 },
-  ]);
+    { x: RING.x, z: RING.z, r: 0.27 }, { x: -3.1, z: -5.75, r: 0.2 },
+  ], [chair], still);
   const marker = new THREE.Group();
   {
     const shape = (r: number) => Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2, q = i % 2 ? r * 0.765 : r; return new THREE.Vector2(Math.cos(a) * q, Math.sin(a) * q); });
@@ -594,14 +658,15 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   return {
     scene, pose, stroll, screens: things,
     envFrom: studio, envIntensity: 0.9,
-    bake: [...skin.bake, ...range.bake],
-    grade: { lift: new THREE.Color(0.01, 0.007, 0.006), gain: new THREE.Color(1.02, 1, 0.96), saturation: 1.06, contrast: 1.12, exposure: 1.12, vignette: 0.14, grain: 0.004, bloom: 0.14, rays: 0, crt: 0, ao: 0.32 },
+    bake: [...skin.bake, ...range.bake, ...photos.measure(scene, (o) => !!(o.material as THREE.Material).userData?.real)],
+    grade,
     setHover: (s) => things.forEach((t) => (t.hovered = t.slug === s)),
     update(f) {
       time.value = f.time;
       light.uDay.value = damp(light.uDay.value, evening ? 0 : 1, 1.8, f.dt);
       light.uLamp.value = damp(light.uLamp.value, evening ? 1 : 0, evening ? 3 : 5, f.dt);
       sun.intensity = 9 * light.uDay.value;
+      photos.update(light.uDay.value);
       const u = (dust.material as THREE.ShaderMaterial).uniforms;
       u.uTime.value = f.time;
       u.uCam.value.copy(f.camera.position);
@@ -618,6 +683,6 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       budget.left = 1;
       things.forEach((t) => t.update(f, n));
     },
-    dispose() { things.forEach((t) => t.dispose()); skin.dispose(); range.dispose(); steamM.dispose(); ikat.dispose(); blue.dispose(); rugMap.dispose(); },
+    dispose() { things.forEach((t) => t.dispose()); photos.dispose(); skin.dispose(); range.dispose(); steamM.dispose(); ikat.dispose(); blue.dispose(); rugMap.dispose(); },
   };
 }

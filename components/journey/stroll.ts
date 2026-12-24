@@ -1,37 +1,61 @@
-import { clamp, damp } from "./util";
+import { ROOM_EYE, clamp, damp, lerp } from "./util";
 
 /*
- * Walking about in the workshop: turning by dragging, walking by wheel, keys
- * or a tap on the floor, and not walking through the furniture. Plain numbers
- * in metres and radians, so it is unit-tested without a scene. Yaw 0 looks
- * along -z, toward the window; positive turns left.
+ * Somebody walking about in the workshop. Speed, step length and the way the
+ * head moves follow what people do: about two steps a second at an easy pace,
+ * longer and quicker ones the faster they go, half a second to get going and a
+ * little less to stop. Furniture is walked around; a chair on castors gives
+ * way when it is bumped into. Plain numbers in metres, seconds and radians, so
+ * it is unit-tested without a scene. Yaw 0 looks along -z, toward the window;
+ * positive turns left.
  */
 export type Obstacle = { x: number; z: number } & ({ w: number; d: number; r?: undefined } | { r: number });
+/** Something on wheels: it moves when walked into, and rolls on for a bit. */
+export interface Roller { x: number; z: number; r: number; yaw: number; vx: number; vz: number; spin: number }
+export interface Spot { x: number; z: number; yaw?: number; pitch?: number }
 
 /** Half a shoulder's width kept from everything. */
-const BODY = 0.28;
+export const BODY = 0.26;
+/** Eyes of someone 1.76 m tall. */
+export const EYES = ROOM_EYE;
+const EASY = 1.42, BRISK = 1.95, RUN = 2.9;
 const TURN = Math.PI * 2;
+const wrap = (a: number) => a - TURN * Math.round(a / TURN);
+const CELL = 0.14;
+/** This close to the place the feet turn toward what is to be looked at. */
+const LAST = 0.75;
 
 export class Stroll {
   x: number;
   z: number;
   yaw = 0;
   pitch = 0;
-  /** Metres walked so far, for the step in the camera. */
-  walked = 0;
+  /** What the step does to the head: up, sideways, lean, nod. */
+  head = { y: 0, x: 0, roll: 0, nod: 0 };
   /** Where the pointer meets the floor, for the marker. */
   spot: { x: number; z: number } | null = null;
-  goal: { x: number; z: number } | null = null;
+  goal: Spot | null = null;
+  /** Speed over the floor now. */
+  speed = 0;
+  /** Which part of the stride, 0..1; the left heel lands at 0, the right one at a half. */
+  stride = 0;
   private toYaw = 0;
   private toPitch = 0;
   private spin = 0;
   private roll = 0;
   private vx = 0;
   private vz = 0;
+  /** How much of the full step shows in the head. */
+  private gait = 0;
+  private breath = 0;
   private stuck = 0;
+  private route: { x: number; z: number }[] = [];
+  private arrive?: () => void;
+  /** Walking to a tapped place, the head turns there by itself until the visitor turns it. */
+  private lead = false;
   private held = new Set<string>();
 
-  constructor(private start: { x: number; z: number; pitch: number }, private room: { x: number; near: number; far: number }, private things: Obstacle[]) {
+  constructor(private start: { x: number; z: number; pitch: number }, private room: { x: number; near: number; far: number }, private things: Obstacle[], readonly rollers: Roller[] = [], private calm = false) {
     this.x = start.x;
     this.z = start.z;
     this.pitch = this.toPitch = start.pitch;
@@ -43,16 +67,25 @@ export class Stroll {
     this.z = this.start.z;
     this.yaw = this.toYaw = 0;
     this.pitch = this.toPitch = this.start.pitch;
-    this.spin = this.roll = this.vx = this.vz = 0;
-    this.goal = this.spot = null;
+    this.spin = this.roll = this.vx = this.vz = this.speed = this.gait = 0;
+    this.head = { y: 0, x: 0, roll: 0, nod: 0 };
+    this.halt();
+    this.spot = null;
     this.held.clear();
+  }
+  private halt() {
+    this.goal = null;
+    this.route = [];
+    this.arrive = undefined;
+    this.lead = false;
   }
 
   /** The room follows the pointer: `x`, `y` are the drag in radians of view. */
   drag(x: number, y: number) {
     this.toYaw += x;
-    this.toPitch = clamp(this.toPitch + y, -1.15, 1.05);
+    this.toPitch = clamp(this.toPitch + y, -1.2, 1.1);
     this.spin = 0;
+    this.lead = false;
   }
   /** Let go of the drag at this speed, radians a second; it runs out by itself. */
   release(speed: number) { this.spin = clamp(speed, -5, 5); }
@@ -60,16 +93,32 @@ export class Stroll {
   /** Wheel, in metres; positive walks the way the visitor looks. False when there is nowhere further back: the page may scroll on. */
   wheel(m: number): boolean {
     if (m < 0 && this.z > this.start.z - 0.12 && Math.cos(this.yaw) > 0.5) return false;
-    this.goal = null;
-    this.roll = clamp(this.roll + m * 5, -4, 4);
+    this.halt();
+    this.roll = clamp(this.roll + m, -1.6, 1.6);
     return true;
   }
-  /** Walk there; furniture in the way moves the end point to its edge. */
-  go(x: number, z: number) {
-    this.goal = this.free(x, z);
-    this.stuck = this.roll = 0;
+  /**
+   * Walk there, around whatever stands in the way. With a yaw and pitch the
+   * visitor also ends up looking that way. `then` runs on arrival.
+   */
+  go(to: Spot, then?: () => void) {
+    this.halt();
+    const end = this.free(to.x, to.z);
+    this.goal = { ...to, ...end };
+    this.route = this.plan(end);
+    this.arrive = then;
+    this.lead = true;
+    this.stuck = this.roll = this.spin = 0;
   }
-  /** Keys held down: KeyW, KeyA, KeyS, KeyD, arrows, ShiftLeft. Returns whether the key means anything here. */
+  /** There at once, for visitors who asked for less motion. */
+  place(to: Spot) {
+    this.halt();
+    Object.assign(this, this.free(to.x, to.z));
+    this.yaw = this.toYaw = to.yaw ?? this.yaw;
+    this.pitch = this.toPitch = to.pitch ?? this.pitch;
+    this.vx = this.vz = this.speed = this.spin = this.roll = 0;
+  }
+  /** Keys held down. Returns whether the key means anything here. */
   key(code: string, down: boolean): boolean {
     if (!/^(Key[WASDQE]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(code)) return false;
     if (down) this.held.add(code); else this.held.delete(code);
@@ -78,29 +127,31 @@ export class Stroll {
   letGo() { this.held.clear(); }
 
   get moving() {
-    return this.goal !== null || this.held.size > 0 || Math.hypot(this.vx, this.vz) > 0.02 || Math.abs(this.toYaw - this.yaw) + Math.abs(this.toPitch - this.pitch) > 0.002 || Math.abs(this.spin) > 0.02;
+    return this.goal !== null || this.held.size > 0 || this.speed > 0.02 || Math.abs(this.roll) > 0.02 || Math.abs(this.toYaw - this.yaw) + Math.abs(this.toPitch - this.pitch) > 0.002 || Math.abs(this.spin) > 0.02
+      || this.rollers.some((r) => Math.hypot(r.vx, r.vz) + Math.abs(r.spin) > 0.03);
   }
 
-  /** The nearest place to (x, z) where a visitor can stand. */
-  free(x: number, z: number): { x: number; z: number } {
+  /** The nearest place to (x, z) where something of this radius can stand. */
+  free(x: number, z: number, body = BODY, rollers = true): { x: number; z: number } {
+    const { room } = this;
     for (let n = 0; n < 4; n++) {
-      x = clamp(x, -this.room.x + BODY, this.room.x - BODY);
-      z = clamp(z, this.room.far + BODY, this.room.near - BODY);
+      x = clamp(x, -room.x + body, room.x - body);
+      z = clamp(z, room.far + body, room.near - body);
       let hit = false;
-      for (const o of this.things) {
+      for (const o of rollers ? [...this.things, ...this.rollers] : this.things) {
         const dx = x - o.x, dz = z - o.z;
         if (o.r !== undefined) {
-          const d = Math.hypot(dx, dz), r = o.r + BODY;
+          const d = Math.hypot(dx, dz), r = o.r + body;
           if (d >= r) continue;
           x = o.x + (d > 1e-4 ? dx / d : 0) * r;
           z = o.z + (d > 1e-4 ? dz / d : 1) * r;
         } else {
-          const px = o.w + BODY - Math.abs(dx), pz = o.d + BODY - Math.abs(dz);
+          const px = o.w + body - Math.abs(dx), pz = o.d + body - Math.abs(dz);
           if (px <= 0 || pz <= 0) continue;
           // Out by the shorter way, unless that way is through a wall.
-          const sx = o.x + Math.sign(dx || 1) * (o.w + BODY), sz = o.z + Math.sign(dz || 1) * (o.d + BODY);
-          const okX = Math.abs(sx) <= this.room.x - BODY + 1e-6, okZ = sz >= this.room.far + BODY - 1e-6 && sz <= this.room.near - BODY + 1e-6;
-          if ((px < pz && okX) || !okZ) x = okX ? sx : o.x - Math.sign(dx || 1) * (o.w + BODY);
+          const sx = o.x + Math.sign(dx || 1) * (o.w + body), sz = o.z + Math.sign(dz || 1) * (o.d + body);
+          const okX = Math.abs(sx) <= room.x - body + 1e-6, okZ = sz >= room.far + body - 1e-6 && sz <= room.near - body + 1e-6;
+          if ((px < pz && okX) || !okZ) x = okX ? sx : o.x - Math.sign(dx || 1) * (o.w + body);
           else z = sz;
         }
         hit = true;
@@ -109,38 +160,177 @@ export class Stroll {
     }
     return { x, z };
   }
+  private clear(x: number, z: number) { const f = this.free(x, z, BODY - 0.01); return Math.abs(f.x - x) + Math.abs(f.z - z) < 1e-3; }
+  private sees(a: { x: number; z: number }, b: { x: number; z: number }) {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.08);
+    for (let i = 1; i < n; i++) if (!this.clear(lerp(a.x, b.x, i / n), lerp(a.z, b.z, i / n))) return false;
+    return true;
+  }
+
+  /** Shortest way over a grid of footsteps, then pulled straight where nothing is in between. */
+  private plan(end: { x: number; z: number }): { x: number; z: number }[] {
+    const from = { x: this.x, z: this.z };
+    if (this.sees(from, end)) return [end];
+    const { room } = this, W = Math.ceil((room.x * 2) / CELL), H = Math.ceil((room.near - room.far) / CELL);
+    const at = (i: number) => ({ x: -room.x + (i % W + 0.5) * CELL, z: room.far + (Math.floor(i / W) + 0.5) * CELL });
+    const cell = (p: { x: number; z: number }) => clamp(Math.floor((p.x + room.x) / CELL), 0, W - 1) + W * clamp(Math.floor((p.z - room.far) / CELL), 0, H - 1);
+    const first = cell(from), last = cell(end), cost = new Map<number, number>([[first, 0]]), back = new Map<number, number>(), open = new Set([first]);
+    const far = (i: number) => { const p = at(i); return Math.hypot(p.x - end.x, p.z - end.z); };
+    while (open.size) {
+      let i = -1, best = Infinity;
+      for (const k of open) { const f = cost.get(k)! + far(k); if (f < best) { best = f; i = k; } }
+      if (i === last) break;
+      open.delete(i);
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const cx = (i % W) + dx, cz = Math.floor(i / W) + dz, k = cx + W * cz;
+        if ((!dx && !dz) || cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
+        const p = at(k);
+        if (k !== last && !this.clear(p.x, p.z)) continue;
+        const c = cost.get(i)! + Math.hypot(dx, dz) * CELL;
+        if (c < (cost.get(k) ?? Infinity) - 1e-9) { cost.set(k, c); back.set(k, i); open.add(k); }
+      }
+    }
+    if (!back.has(last)) return [end];
+    const way = [end];
+    for (let i = back.get(last)!; i !== first && i !== undefined; i = back.get(i)!) way.unshift(at(i));
+    const out: { x: number; z: number }[] = [];
+    let p: { x: number; z: number } = from;
+    for (let i = 0; i < way.length; ) {
+      let j = way.length - 1;
+      while (j > i && !this.sees(p, way[j])) j--;
+      out.push((p = way[j]));
+      i = j + 1;
+    }
+    return out;
+  }
 
   update(dt: number) {
     const on = (...k: string[]) => (k.some((c) => this.held.has(c)) ? 1 : 0);
     const forth = on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown"), side = on("KeyD") - on("KeyA"), turn = on("ArrowLeft", "KeyQ") - on("ArrowRight", "KeyE");
-    this.toYaw += (this.spin + turn * 1.9) * dt;
+    if (turn) this.lead = false;
+    this.toYaw += (this.spin + turn * 1.7) * dt;
     this.spin = damp(this.spin, 0, 4.5, dt);
-    this.yaw = damp(this.yaw, this.toYaw, 16, dt);
-    this.pitch = damp(this.pitch, this.toPitch, 16, dt);
 
+    // ---- where to, and how fast ----
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     let wx = 0, wz = 0;
     if (forth || side) {
-      this.goal = null;
-      const pace = (on("ShiftLeft", "ShiftRight") ? 3.1 : 1.9) / Math.hypot(forth, side);
+      this.halt();
+      this.roll = 0;
+      // Backwards and sideways people take it slower.
+      const pace = (on("ShiftLeft", "ShiftRight") && forth > 0 ? RUN : EASY) * (forth < 0 ? 0.68 : forth ? 1 : 0.8) / Math.hypot(forth, side);
       wx = (-s * forth + c * side) * pace;
       wz = (-c * forth - s * side) * pace;
     } else if (this.goal) {
-      const dx = this.goal.x - this.x, dz = this.goal.z - this.z, d = Math.hypot(dx, dz);
-      if (d < 0.03 || this.stuck > 0.35) this.goal = null;
-      else { const v = Math.min(2.5, 0.25 + d * 2.6); wx = (dx / d) * v; wz = (dz / d) * v; }
+      const next = this.route[0];
+      let left = Math.hypot(next.x - this.x, next.z - this.z);
+      if (this.route.length > 1 && left < 0.22) this.route.shift();
+      for (let i = 1; i < this.route.length; i++) left += Math.hypot(this.route[i].x - this.route[i - 1].x, this.route[i].z - this.route[i - 1].z);
+      const to = this.route[0], dx = to.x - this.x, dz = to.z - this.z, d = Math.hypot(dx, dz);
+      const there = left < 0.035 || this.stuck > 0.5;
+      const { yaw, pitch } = this.goal;
+      if (this.lead) {
+        // First the eyes go where the feet are going, then to what was tapped.
+        const way = Math.atan2(-dx, -dz), look = yaw !== undefined && (left < LAST || there) ? yaw : d > 0.3 ? way : this.toYaw;
+        const off = wrap(look - this.toYaw), ease = yaw !== undefined && left < LAST ? 0 : 0.5;
+        // A glance is enough to walk a little to the side.
+        if (Math.abs(off) > ease) this.toYaw += clamp((off - Math.sign(off) * ease) * 4.2, -2.6, 2.6) * dt;
+        if (pitch !== undefined && left < LAST * 1.6) this.toPitch = damp(this.toPitch, pitch, 4, dt);
+      }
+      if (there && (!this.lead || yaw === undefined || Math.abs(wrap(yaw - this.toYaw)) < 0.03)) {
+        const then = this.arrive;
+        this.halt();
+        then?.();
+      } else if (!there) {
+        // Nobody sets off at full pace with their back turned; the last step may be a sideways one.
+        const face = this.lead ? clamp(0.25 + 0.9 * Math.cos(wrap(Math.atan2(-dx, -dz) - this.yaw)), left < LAST ? 0.7 : 0.2, 1) : 1;
+        const v = Math.min(left > 2.4 ? BRISK : EASY, 0.16 + left * 2.1) * face;
+        wx = (dx / d) * v;
+        wz = (dz / d) * v;
+      }
+    } else if (Math.abs(this.roll) > 0.01) {
+      // A turn of the wheel is a step or two.
+      const v = clamp(this.roll * 3.2, -EASY * 0.7, EASY * 1.1);
+      this.roll -= v * dt;
+      wx = -s * v;
+      wz = -c * v;
     }
-    wx -= s * this.roll;
-    wz -= c * this.roll;
-    this.roll = damp(this.roll, 0, 5, dt);
-    this.vx = damp(this.vx, wx, 9, dt);
-    this.vz = damp(this.vz, wz, 9, dt);
+
+    // ---- legs: they push off and brake, no more than they can ----
+    const ax = wx - this.vx, az = wz - this.vz, a = Math.hypot(ax, az), most = (Math.hypot(wx, wz) > 0.05 ? 4.2 : 5.2) * dt;
+    const k = a > most ? most / a : 1;
+    this.vx += ax * k;
+    this.vz += az * k;
+
+    this.push(dt);
     const to = this.free(this.x + this.vx * dt, this.z + this.vz * dt);
     const step = Math.hypot(to.x - this.x, to.z - this.z);
-    this.stuck = this.goal && step < 0.12 * dt ? this.stuck + dt : 0;
-    this.walked += step;
+    if (dt > 0) {
+      // Against a wall the speed is really gone, not saved up.
+      const rx = (to.x - this.x) / dt, rz = (to.z - this.z) / dt;
+      if (Math.hypot(rx, rz) < Math.hypot(this.vx, this.vz) * 0.98) { this.vx = rx; this.vz = rz; }
+      this.speed = damp(this.speed, step / dt, 14, dt);
+    }
+    this.stuck = this.goal && this.route.length && step < 0.1 * dt && Math.hypot(wx, wz) > 0.1 ? this.stuck + dt : 0;
     this.x = to.x;
     this.z = to.z;
-    if (!this.moving) while (Math.abs(this.yaw) > Math.PI) { const k = Math.sign(this.yaw) * TURN; this.yaw -= k; this.toYaw -= k; }
+
+    this.yaw = damp(this.yaw, this.toYaw, 14, dt);
+    this.pitch = damp(this.pitch, this.toPitch, 14, dt);
+    this.walk(dt);
+    this.wheels(dt);
+    if (!this.moving && Math.abs(this.yaw) > Math.PI) { const t = Math.sign(this.yaw) * TURN; this.yaw -= t; this.toYaw -= t; }
+  }
+
+  /** The step, as the head feels it. */
+  private walk(dt: number) {
+    const v = this.speed, run = clamp((v - 2) / 0.9);
+    // Steps a second grow with the root of the speed; their length makes up the rest.
+    if (v > 0.05) this.stride = (this.stride + 0.5 * 1.86 * Math.sqrt(v / 1.4) * (1 + 0.25 * run) * dt) % 1;
+    this.gait = damp(this.gait, v < 0.05 ? 0 : clamp(v / 1.4, 0, 1.15) ** 0.8, v < 0.05 ? 5 : 7, dt);
+    this.breath = (this.breath + dt * (0.24 + 0.12 * run)) % 1;
+    const g = this.calm ? 0 : this.gait, p = this.stride * TURN, b = this.calm ? 0 : 1 - 0.7 * Math.min(1, this.gait);
+    // Lowest just after a heel lands, highest over the standing leg; the landing itself is a short dip.
+    const land = Math.max(0, Math.cos(2 * p - 0.5)) ** 6;
+    this.head.y = g * (-(0.019 + 0.016 * run) * Math.cos(2 * p - 0.35) - 0.006 * land) + b * 0.0035 * Math.sin(this.breath * TURN);
+    this.head.x = g * (0.016 + 0.004 * run) * Math.sin(p) + b * 0.002 * Math.sin(this.breath * Math.PI);
+    this.head.roll = g * -0.0052 * Math.sin(p + 0.2);
+    this.head.nod = g * (0.0042 * Math.cos(2 * p - 0.9) - 0.0025 * land) + b * 0.0012 * Math.cos(this.breath * TURN);
+  }
+
+  /** Walking into a chair sets it rolling and costs some speed. */
+  private push(dt: number) {
+    for (const r of this.rollers) {
+      const nx = this.x + this.vx * dt, nz = this.z + this.vz * dt, dx = r.x - nx, dz = r.z - nz, d = Math.hypot(dx, dz) || 1e-3, reach = r.r + BODY;
+      if (d >= reach) continue;
+      const ux = dx / d, uz = dz / d, into = (this.vx - r.vx) * ux + (this.vz - r.vz) * uz;
+      if (into <= 0) continue;
+      // A person outweighs a chair by about six to one.
+      r.vx += ux * into * 1.05;
+      r.vz += uz * into * 1.05;
+      r.spin += (this.vx * uz - this.vz * ux) * 1.3 + (into > 0.3 ? 0.25 : 0);
+      this.vx -= ux * into * 0.16;
+      this.vz -= uz * into * 0.16;
+      // Moved out of the way at once, so that nobody walks through it.
+      const f = this.free(r.x + ux * (reach - d), r.z + uz * (reach - d), r.r, false);
+      r.x = f.x;
+      r.z = f.z;
+    }
+  }
+  private wheels(dt: number) {
+    for (const r of this.rollers) {
+      if (Math.hypot(r.vx, r.vz) + Math.abs(r.spin) < 0.004) { r.vx = r.vz = r.spin = 0; continue; }
+      const x = r.x + r.vx * dt, z = r.z + r.vz * dt, f = this.free(x, z, r.r, false);
+      // Off a wall or a table leg it comes back a little.
+      if (Math.abs(f.x - x) > 1e-5) { r.vx *= -0.25; r.spin *= 0.6; }
+      if (Math.abs(f.z - z) > 1e-5) { r.vz *= -0.25; r.spin *= 0.6; }
+      r.x = f.x;
+      r.z = f.z;
+      r.yaw += r.spin * dt;
+      const drag = Math.exp(-2.1 * dt);
+      r.vx *= drag;
+      r.vz *= drag;
+      r.spin *= Math.exp(-1.3 * dt);
+    }
   }
 }

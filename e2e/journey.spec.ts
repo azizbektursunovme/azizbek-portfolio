@@ -127,8 +127,9 @@ test("things in the workshop open, turn through the work they hold and close aga
   await expect(monitor).toHaveAccessibleName("Monitor: Who I am, and websites");
 
   await monitor.dispatchEvent("click");
+  // The visitor walks over first, so the card takes a moment.
   const card = page.getByRole("dialog");
-  await expect(card).toHaveAccessibleName("Azizbek Tursunov");
+  await expect(card).toHaveAccessibleName("Azizbek Tursunov", { timeout: 40_000 });
   await expect(card).toBeFocused();
   await expect(card).toContainText("1 / 6");
   await card.getByRole("button", { name: "Next" }).click();
@@ -145,7 +146,7 @@ test("things in the workshop open, turn through the work they hold and close aga
   await expect(monitor).toBeFocused();
 
   await page.locator("[data-thing=phone]").dispatchEvent("click");
-  await expect(card.getByRole("link", { name: "Telegram" })).toHaveAttribute("href", /^https:\/\/t\.me\//);
+  await expect(card.getByRole("link", { name: "Telegram" })).toHaveAttribute("href", /^https:\/\/t\.me\//, { timeout: 40_000 });
   await card.getByRole("button", { name: "Back to the room" }).click();
   // The lamp only turns day into evening.
   await page.locator("[data-thing=lamp]").dispatchEvent("click");
@@ -170,7 +171,7 @@ test("the workshop is walked with the mouse: turn, step, open what is pointed at
   const label = (await thing("monitor").boundingBox())!;
   await page.mouse.click(label.x + label.width / 2, label.y + label.height + 14);
   const card = page.getByRole("dialog");
-  await expect(card).toHaveAccessibleName("Azizbek Tursunov");
+  await expect(card).toHaveAccessibleName("Azizbek Tursunov", { timeout: 40_000 });
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 
@@ -191,7 +192,7 @@ test("the workshop is walked with the mouse: turn, step, open what is pointed at
   expect(await page.evaluate(() => window.scrollY)).toBe(at);
 
   await thing("door").dispatchEvent("click");
-  await expect(worlds.getByRole("button", { name: "Behind the Glass" })).toHaveAttribute("aria-current", "step", { timeout: 40_000 });
+  await expect(worlds.getByRole("button", { name: "Behind the Glass" })).toHaveAttribute("aria-current", "step", { timeout: 60_000 });
   await expect(stage(page)).not.toHaveAttribute("data-roam");
   expect(errors).toEqual([]);
 });
