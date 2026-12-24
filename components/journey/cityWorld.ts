@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { LiveScreen, type ScreenSource } from "./screens";
 import { landmarks } from "./cityLandmarks";
 import { cityLook, DAY, mountains } from "./cityNature";
-import { CITY_SHOTS, CITY_SKY } from "./cityShots";
+import { CITY_SHOTS, CITY_SKY, SKIN_MEAN } from "./cityShots";
 import { cloudSky, Lamps, leafMaterial, type Glow } from "./nature";
 import { makeMotes, makePortalSurface } from "./parts";
 import { bay, box, CELL_H, CELL_W, dome, merge, openRoom, shelter, tram, tree } from "./cityParts";
-import { borrowAtlas, Foliage, leafPhotos, prepareSurfaces, weathered } from "./weather";
+import { borrowAtlas, Foliage, leafPhotos, loadSkins, prepareSurfaces, weathered } from "./weather";
 import { canvas, chunked, clamp, damp, fbm, lerp, noise2, rng, sliced, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 import { Photos } from "./photo";
 import type { Quality } from "./quality";
@@ -80,15 +80,15 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const mirror = new Mirror(quality.mirror || 1);
   const POOLS = [[0.9, -9.5, 2.1, 1.5], [-1.9, -33, 1.7, 2.3], [1.1, -46, 2.3, 1.5], [-2.4, -67, 1.7, 2.8], [-0.6, -101, 2.4, 1.9]];
   const asphalt = weathered({
-    color: "#7d7a72", color2: "#64625c", rough: 0.95, bump: 2.2, moss: 0.28,
+    color: "#7d7a72", color2: "#64625c", rough: 0.95, bump: 2.2, moss: 0.28, skins: ["asphalt", "meadow"],
     uniforms: { uT: time, uMirror: { value: light ? range.horizon.texture : mirror.target.texture }, uMirrorM: { value: mirror.matrix } },
     extra: /* glsl */ `
       float cr=crack(U*.42+wf(U*.8)*.7), c2=crack(U*1.5+4.); float ck=max(1.-smoothstep(.01,.1,cr),(1.-smoothstep(.005,.1,c2))*smoothstep(.48,.66,big)*.8);
-      float nr=1.-smoothstep(3.,14.,length(P-cameraPosition)); float chips=smoothstep(.5,.85,wn(U*42.))*nr; col*=.9+.22*chips; hgt+=chips*.16;
+      float nr=1.-smoothstep(3.,14.,length(P-cameraPosition)); float chips=smoothstep(.5,.85,wn(U*42.))*nr; col*=.9+.22*chips; hgt+=chips*.16; col*=skinAsphalt(U/1.5);
       float paint=(1.-smoothstep(.07,.1,abs(P.x+.1)))*step(.45,fract(P.z*.16)); col=mix(col,vec3(.72,.7,.64),paint*smoothstep(.45,.6,fine)*.7);
       float path=abs(P.x-${pathGLSL}); float edge=wf(U*.55+2.)*2.6+wf(U*2.1)*.9; float soil=smoothstep(.0,.55,path-1.55-edge*.62+1.05); soil=max(soil,ck*smoothstep(.38,.6,wf(U*.6+60.)));
       vec3 earth=mix(vec3(.13,.105,.07),vec3(.24,.2,.13),fine); float gr=wf(U*9.); vec3 turf=mix(vec3(.07,.1,.028),vec3(.23,.27,.085),gr);
-      vec3 gnd=mix(earth,turf,smoothstep(.32,.52,wf(U*1.3+8.)+soil*.12)); col=mix(col,gnd,soil); hgt=mix(hgt-ck*1.4,.4+gr*1.3,soil); col=mix(col,earth*.6,ck*(1.-soil));
+      vec3 gnd=mix(earth,turf,smoothstep(.32,.52,wf(U*1.3+8.)+soil*.12)); gnd*=skinMeadow(U/1.5); col=mix(col,gnd,soil); hgt=mix(hgt-ck*1.4,.4+gr*1.3,soil); col=mix(col,earth*.6,ck*(1.-soil));
       float pd=-1.; ${POOLS.map(([x, z, a, b]) => `pd=max(pd,1.-length((P.xz-vec2(${x.toFixed(2)},${z.toFixed(2)}))/vec2(${a.toFixed(2)},${b.toFixed(2)})));`).join("")}
       float shore=pd+(wf(U*1.4+3.)-.5)*.75; float wet=smoothstep(-.12,.16,shore); pd=smoothstep(.13,.19,shore);
       col*=1.-.5*wet; rg-=.35*wet;
@@ -121,8 +121,8 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   road.add(field);
   scene.add(road);
   const paving = weathered({
-    color: "#a59b88", color2: "#8a8475", rough: 0.92, bump: 1.4, moss: 0.72,
-    extra: `if(A.y>.6){ vec2 t=U/.62; vec2 f=fract(t); float e=min(min(f.x,1.-f.x),min(f.y,1.-f.y)); float j=1.-smoothstep(.02,.055,e); float id=wh(floor(t)); col*=.82+.3*id; col=mix(col,vec3(.06,.08,.03),j*.8); hgt-=j; hgt+=id*.7; }`,
+    color: "#a59b88", color2: "#8a8475", rough: 0.92, bump: 1.4, moss: 0.72, skins: ["concrete"],
+    extra: `col*=skinConcrete(U/1.7); if(A.y>.6){ vec2 t=U/.62; vec2 f=fract(t); float e=min(min(f.x,1.-f.x),min(f.y,1.-f.y)); float j=1.-smoothstep(.02,.055,e); float id=wh(floor(t)); col*=.82+.3*id; col=mix(col,vec3(.06,.08,.03),j*.8); hgt-=j; hgt+=id*.7; }`,
   });
   const walks = new THREE.Mesh(merge([-1, 1].flatMap((s) => [box(7.4, 0.62, 180, s * 10.4, 0, -72), box(0.26, 0.68, 180, s * 6.58, 0, -72)])), paving);
   walks.receiveShadow = true;
@@ -132,9 +132,9 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   scene.add(new THREE.Mesh(merge([1.85, 3.35].map((x) => box(0.09, 0.07, 180, x, 0.02, -72))), rail));
 
   // ---------- panel blocks ----------
-  const concrete = weathered({ color: "#b9b0a0", color2: "#8f887b", rough: 0.93, bump: 1.6, moss: 0.4, streak: 1, extra: `col*=mix(vec3(.9,.95,1.02),vec3(1.08,1.,.9),vId); float ck=1.-smoothstep(.008,.03,crack(U*.45+vId*9.)); col*=1.-.55*ck*smoothstep(.52,.62,big);
-      float peel=smoothstep(.57,.6,wf(U*.5+3.)*.72+fine*.3); if(peel>0.&&A.y<.6){ vec2 bq=U/vec2(.25,.078); bq.x+=.5*mod(floor(bq.y),2.); vec2 bf=abs(fract(bq)-.5); float mo_=max(smoothstep(.44,.48,bf.x),smoothstep(.36,.46,bf.y)); vec3 br=mix(vec3(.36,.17,.11),vec3(.5,.27,.17),wh(floor(bq))); br=mix(br,vec3(.42,.38,.32),mo_); col=mix(col,br*(.75+.5*grit),peel); hgt=mix(hgt,-.9-mo_*.8+wh(floor(bq))*.3,peel); }` });
-  const pale = weathered({ color: "#d8ccb4", color2: "#b8a98c", rough: 0.9, bump: 0.9, moss: 0.3, streak: 0.8, extra: `if(vId>.62) col=mix(col,vec3(.12,.36,.38)*(.7+.6*fine),.72*smoothstep(.36,.6,fine+big*.4));` });
+  const concrete = weathered({ color: "#b9b0a0", color2: "#8f887b", rough: 0.93, bump: 1.6, moss: 0.4, streak: 1, skins: ["concrete", "brick"], extra: `col*=skinConcrete(U/2.+vId*3.); col*=mix(vec3(.9,.95,1.02),vec3(1.08,1.,.9),vId); float ck=1.-smoothstep(.008,.03,crack(U*.45+vId*9.)); col*=1.-.55*ck*smoothstep(.52,.62,big);
+      float peel=smoothstep(.57,.6,wf(U*.5+3.)*.72+fine*.3); if(peel>0.&&A.y<.6){ vec2 bq=U/vec2(.25,.078); bq.x+=.5*mod(floor(bq.y),2.); vec2 bf=abs(fract(bq)-.5); float mo_=max(smoothstep(.44,.48,bf.x),smoothstep(.36,.46,bf.y)); vec3 br=mix(vec3(.36,.17,.11),vec3(.5,.27,.17),wh(floor(bq))); br=mix(br,vec3(.42,.38,.32),mo_); if(uSmBrick.w>.5) br=vec3(.4,.21,.145)*skinBrick(U/1.5); col=mix(col,br*(.75+.5*grit),peel); hgt=mix(hgt,-.9-mo_*.8+wh(floor(bq))*.3,peel); }` });
+  const pale = weathered({ color: "#d8ccb4", color2: "#b8a98c", rough: 0.9, bump: 0.9, moss: 0.3, streak: 0.8, skins: ["concrete"], extra: `col*=skinConcrete(U/2.+vId*3.); if(vId>.62) col=mix(col,vec3(.12,.36,.38)*(.7+.6*fine),.72*smoothstep(.36,.6,fine+big*.4));` });
   // Lattices have no backs, so their shadow comes from the front.
   pale.shadowSide = THREE.FrontSide;
   const pane = weathered({
@@ -231,6 +231,8 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   yield;
   const drawn = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1), release = drawn.release;
   let real: THREE.Texture | null = null;
+  const tiles = shot ? loadSkins((k) => `/journey/city/${k}${quality.tier === "low" ? "-s" : ""}.webp`, SKIN_MEAN) : null;
+  if (tiles) yield tiles.ready;
   if (shot) yield leafPhotos(`/journey/city/plants${quality.tier === "low" ? "-s" : ""}.webp`).then((t) => { real = t; });
   const atlas: THREE.Texture = real ?? drawn.atlas;
   const glows: Glow[] = [];
@@ -811,7 +813,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       u.uOpen.value = withPortal ? smooth(0.84, 0.95, f.t) : 0;
       tvLight.intensity = 46 + 16 * Math.sin(f.time * 17) * Math.sin(f.time * 7.3);
     },
-    dispose() { signs.forEach((s) => s.dispose()); release(); skin.dispose(); sky.dispose(); range.dispose(); photos.dispose(); real?.dispose(); mirror.dispose(); mural?.dispose(); },
+    dispose() { signs.forEach((s) => s.dispose()); release(); skin.dispose(); sky.dispose(); range.dispose(); photos.dispose(); real?.dispose(); tiles?.dispose(); mirror.dispose(); mural?.dispose(); },
   };
   return world;
 }

@@ -10,6 +10,43 @@ import { canvas, rng, type Building } from "./util";
 /** Shared by every surface of the city; set up by `prepareSurfaces` before any is made. */
 const surface = { noise: { value: null as THREE.Texture | null }, up: { value: new THREE.Color() }, side: { value: new THREE.Color() } };
 
+/**
+ * Real surfaces from close by: tiles of about a metre and a half, photographs
+ * without light or shadow in them. Shaders ask for `skin*(metres)`, which is
+ * the tile over its own average, so a wall keeps the colour it was given; until
+ * the pictures are there (or without them) it is 1 and changes nothing.
+ */
+export const SKINS = ["asphalt", "meadow", "concrete", "brick"] as const;
+export type Skin = (typeof SKINS)[number];
+const skins = Object.fromEntries(SKINS.map((k) => [k, { map: { value: null as THREE.Texture | null }, mean: { value: new THREE.Vector4(1, 1, 1, 0) } }])) as Record<Skin, { map: { value: THREE.Texture | null }; mean: { value: THREE.Vector4 } }>;
+const cap = (k: string) => k[0].toUpperCase() + k.slice(1);
+const skinUniforms = (list: readonly Skin[]) => Object.fromEntries(list.flatMap((k) => [[`uSk${cap(k)}`, skins[k].map], [`uSm${cap(k)}`, skins[k].mean]]));
+// Two looks at the tile, turned against each other and mixed by a slow noise: no eye finds the repeat.
+const skinGLSL = (list: readonly Skin[]) => list.map((k) => `uniform sampler2D uSk${cap(k)}; uniform vec4 uSm${cap(k)};
+vec3 skin${cap(k)}(vec2 u){ if(uSm${cap(k)}.w<.5) return vec3(1.); float s=smoothstep(.42,.58,wf(u*.31+7.)); vec2 v=vec2(u.x*.866-u.y*.5,u.x*.5+u.y*.866)*.87+.37; ${k === "brick" ? "v=u+vec2(.5,.3125);" : ""}
+  return mix(texture2D(uSk${cap(k)},u).rgb,texture2D(uSk${cap(k)},v).rgb,s)/uSm${cap(k)}.rgb; }`).join("\n");
+/** `mean`: each tile's average colour, linear. */
+export function loadSkins(url: (k: Skin) => string, mean: Record<Skin, [number, number, number]>): { ready: Promise<unknown>; dispose(): void } {
+  const gone = new AbortController(), mine: THREE.Texture[] = [];
+  const one = (k: Skin) => fetch(url(k), { signal: gone.signal })
+    .then((r) => { if (!r.ok) throw new Error(`${r.status} ${k}`); return r.blob(); })
+    .then((b) => createImageBitmap(b))
+    .then((bmp) => {
+      if (gone.signal.aborted) return bmp.close();
+      const t = new THREE.Texture(bmp);
+      Object.assign(t, { flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, needsUpdate: true });
+      t.addEventListener("dispose", () => bmp.close());
+      mine.push(t);
+      skins[k].map.value = t;
+      skins[k].mean.value.set(...mean[k], 1);
+    })
+    .catch(() => {});
+  return {
+    ready: Promise.race([Promise.all(SKINS.map(one)), new Promise((r) => setTimeout(r, 10000))]),
+    dispose() { gone.abort(); for (const k of SKINS) { skins[k].map.value = null; skins[k].mean.value.w = 0; } mine.forEach((t) => t.dispose()); },
+  };
+}
+
 /** r, a: stains with five octaves, 16 cells per tile. g: grain, 32 cells. b: distance to the nearest crack (square root), 8 cells. */
 export function prepareSurfaces(size: number, anisotropy: number, sky: { up: THREE.Color; side: THREE.Color }) {
   const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy });
@@ -47,12 +84,14 @@ export interface WeatherOpts {
   /** Extra GLSL run with: vec3 P (world), vec3 N (world normal), vec2 U (triplanar uv), vec3 col, float rg, float hgt */
   extra?: string;
   uniforms?: Record<string, { value: unknown }>;
+  /** Photographed tiles it uses; `extra` can call skinAsphalt(vec2 tiles) and the like. */
+  skins?: Skin[];
   side?: THREE.Side;
   env?: number;
 }
 
 export function weathered(o: WeatherOpts) {
-  const { moss = 0, streak = 0, rust = 0, rough = 0.9, metal = 0 } = o;
+  const { moss = 0, streak = 0, rust = 0, rough = 0.9, metal = 0, skins: used = [] } = o;
   // Stone, bark and asphalt have no shine to speak of: a plain matt surface
   // that takes the sky's light directly looks the same and costs a third.
   const matt = rough >= 0.78 && !metal;
@@ -60,7 +99,7 @@ export function weathered(o: WeatherOpts) {
   const m = matt ? new THREE.MeshLambertMaterial({ side }) : new THREE.MeshStandardMaterial({ roughness: rough, metalness: metal, side, envMapIntensity: o.env ?? 1 });
   const u = {
     uC1: { value: new THREE.Color(o.color) }, uC2: { value: new THREE.Color(o.color2 ?? o.color) },
-    uK: { value: new THREE.Vector4(moss, streak, o.bump ?? 0.5, rust) }, uNz: surface.noise, uUp: surface.up, uSide: surface.side, ...o.uniforms,
+    uK: { value: new THREE.Vector4(moss, streak, o.bump ?? 0.5, rust) }, uNz: surface.noise, uUp: surface.up, uSide: surface.side, ...skinUniforms(used), ...o.uniforms,
   };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -73,7 +112,7 @@ export function weathered(o: WeatherOpts) {
         #endif
         vWP=(modelMatrix*wp).xyz; vWN=normalize(mat3(modelMatrix)*wn_); }`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying float vId; uniform vec3 uC1,uC2; uniform vec4 uK; uniform vec3 uUp,uSide; ${Object.entries(o.uniforms ?? {}).map(([k, v]) => `uniform ${v.value instanceof THREE.Texture ? "sampler2D" : v.value instanceof THREE.Matrix4 ? "mat4" : "float"} ${k};`).join("")}\n${NOISE}\nfloat gH=0.; float gR=0.; float gM=0.; vec3 gE=vec3(0.);`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying float vId; uniform vec3 uC1,uC2; uniform vec4 uK; uniform vec3 uUp,uSide; ${Object.entries(o.uniforms ?? {}).map(([k, v]) => `uniform ${v.value instanceof THREE.Texture ? "sampler2D" : v.value instanceof THREE.Matrix4 ? "mat4" : "float"} ${k};`).join("")}\n${NOISE}\n${skinGLSL(used)}\nfloat gH=0.; float gR=0.; float gM=0.; vec3 gE=vec3(0.);`)
       .replace("#include <map_fragment>", `
         { vec3 P=vWP; vec3 N=normalize(vWN); vec3 A=abs(N);
           vec2 U=A.y>.6?P.xz:(A.x>A.z?P.zy:P.xy);
@@ -96,7 +135,7 @@ export function weathered(o: WeatherOpts) {
       // Matt surfaces have no environment map; this is what it would have given them.
       .replace("#include <lights_fragment_maps>", matt ? "irradiance+=3.14159*mix(uSide,uUp,max(normalize(vWN).y,0.));" : "#include <lights_fragment_maps>");
   };
-  const key = JSON.stringify([matt, !!moss, !!streak, !!rust, o.extra, Object.keys(o.uniforms ?? {})]);
+  const key = JSON.stringify([used, matt, !!moss, !!streak, !!rust, o.extra, Object.keys(o.uniforms ?? {})]);
   m.customProgramCacheKey = () => key;
   return m;
 }

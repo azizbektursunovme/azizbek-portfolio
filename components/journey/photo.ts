@@ -40,15 +40,22 @@ const ungrade = (g: Grade) => {
     return max(mat3(1.76474097,-.14702785,-.03633683,-.67577768,1.16025152,-.16243644,-.0889633,-.01322366,1.19877327)*x,0.)*${f(1 / g.exposure)}; }`;
 };
 
+/** The farthest of four distances around a place, so that an outline does not leave a thin seam of drawn surface. */
+const DEEP = /* glsl */ `
+  float deepAt(sampler2D t, vec2 u){ vec2 e=.75/vec2(textureSize(t,0)), f=vec2(e.x,-e.y); return max(max(textureLod(t,u+e,0.).r,textureLod(t,u-e,0.).r),max(textureLod(t,u+f,0.).r,textureLod(t,u-f,0.).r)); }`;
+
 const LOOK = /* glsl */ `
-  uniform sampler2D uPhA,uPhB,uPhDA,uPhDB; uniform mat4 uPhMA,uPhMB; uniform vec3 uPhK;
+  uniform sampler2D uPhA,uPhB,uPhDA,uPhDB; uniform mat4 uPhMA,uPhMB; uniform vec3 uPhK; uniform vec2 uPhFine;
   // rgb of the picture at p.xyz, a: how well it covers it.
-  vec4 slide(sampler2D map, sampler2D deep, mat4 m, vec4 p, float soft){
+  vec4 slide(sampler2D map, sampler2D deep, mat4 m, vec4 p, vec3 px, vec3 py, float soft){
     vec4 c=m*p; if(c.w<.05) return vec4(0.); vec2 u=c.xy/c.w*.5+.5; vec2 e=min(u,1.-u); float a=smoothstep(0.,.035,min(e.x,e.y)); if(a<=0.) return vec4(0.);
-    float d=texture2D(deep,u).r; a*=1.-smoothstep(d*1.015+soft,d*1.03+soft*1.6+.05,c.w);
-    return vec4(texture2D(map,vec2(u.x,1.-u.y)).rgb,a); }
-  vec4 photo(vec4 p, float soft){
-    vec4 a=uPhK.x>0.?slide(uPhA,uPhDA,uPhMA,p,soft):vec4(0.), b=uPhK.y>0.?slide(uPhB,uPhDB,uPhMB,p,soft):vec4(0.);
+    float d=deepAt(deep,u); a*=1.-smoothstep(d*1.015+soft,d*1.03+soft*1.6+.05,c.w);
+    // How finely the picture shows this: along the coarser way, its own pixels for one on the screen.
+    vec4 cx=m*vec4(p.xyz+px,1.), cy=m*vec4(p.xyz+py,1.); vec2 gx=cx.xy/cx.w*.5+.5-u, gy=cy.xy/cy.w*.5+.5-u; vec2 sz=vec2(textureSize(map,0));
+    a*=smoothstep(uPhFine.x,uPhFine.y,sqrt(min(dot(gx*sz,gx*sz),dot(gy*sz,gy*sz)))); if(a<=0.) return vec4(0.);
+    return vec4(textureGrad(map,vec2(u.x,1.-u.y),gx*vec2(1.,-1.),gy*vec2(1.,-1.)).rgb,a); }
+  vec4 photo(vec4 p, float soft){ vec3 px=dFdx(p.xyz), py=dFdy(p.xyz);
+    vec4 a=uPhK.x>0.?slide(uPhA,uPhDA,uPhMA,p,px,py,soft):vec4(0.), b=uPhK.y>0.?slide(uPhB,uPhDB,uPhMB,p,px,py,soft):vec4(0.);
     a.a*=uPhK.x; b.a*=uPhK.y; float wa=a.a*max(1.-uPhK.z,.004), wb=b.a*max(uPhK.z,.004), w=wa+wb; if(w<1e-5) return vec4(0.);
     vec3 c=(a.rgb*wa+b.rgb*wb)/w; return vec4(ungrade(pow(c,vec3(1./2.2))),max(a.a,b.a)); }`;
 
@@ -68,7 +75,7 @@ export class Photos {
 
   constructor(shots: Shot[], private sky: Shot, g: Grade, private small: boolean) {
     const size = small ? 512 : 1024;
-    this.glsl = ungrade(g) + LOOK;
+    this.glsl = ungrade(g) + DEEP + LOOK;
     this.slides = shots.map((shot) => {
       return {
         shot, matrix: this.matrix(shot), asked: false, on: 0,
@@ -78,6 +85,8 @@ export class Photos {
     this.uniforms = {
       uPhA: { value: this.none as THREE.Texture }, uPhB: { value: this.none as THREE.Texture }, uPhDA: { value: this.none as THREE.Texture }, uPhDB: { value: this.none as THREE.Texture },
       uPhMA: { value: new THREE.Matrix4() }, uPhMB: { value: new THREE.Matrix4() }, uPhK: { value: new THREE.Vector3() },
+      // Below the first number of picture pixels per screen pixel the drawn surface shows, above the second the picture.
+      uPhFine: { value: new THREE.Vector2(0.14, 0.3) },
       uPhSky: { value: this.none as THREE.Texture }, uPhSM: { value: this.matrix(sky) }, uPhS: { value: 0 },
     };
   }
@@ -126,7 +135,7 @@ export class Photos {
     });
   }
   /** For the sky's own shader: declares skyPhoto(vec3 direction). */
-  get head() { return this.glsl.slice(0, this.glsl.indexOf(LOOK)) + SKY; }
+  get head() { return this.glsl.slice(0, this.glsl.indexOf(DEEP)) + SKY; }
 
   /** The sky and the first two pictures, so that the way starts complete. Gives up quietly: the drawn city is still there. */
   first() {
@@ -255,7 +264,7 @@ export class RoomPhotos {
     this.uniforms = {
       uRp: { value: this.none as THREE.Texture }, uRpD: { value: this.depth.texture }, uRpM: { value: m }, uRpC: { value: Array.from({ length: n }, (_, i) => this.cams[i]?.position ?? new THREE.Vector3()) }, uRpOn: { value: 0 },
     };
-    this.head = /* glsl */ `${ungrade(g)}
+    this.head = /* glsl */ `${ungrade(g)} ${DEEP}
       uniform sampler2D uRp,uRpD; uniform mat4 uRpM[${n}]; uniform vec3 uRpC[${n}]; uniform float uRpOn;
       vec2 rpAt(int i, vec3 p){ vec4 c=uRpM[i]*vec4(p,1.); return c.w>.02?c.xy/c.w*.5+.5:vec2(-9.); }
       vec2 rpCell(int i, vec2 u){ return vec2((u.x+float(i%2))*.5,(u.y+float(i/2))/${rows}.); }
@@ -266,7 +275,7 @@ export class RoomPhotos {
         for(int i=0;i<${n};i++){ vec2 u=rpAt(i,p); vec2 e=min(u,1.-u); float ed=smoothstep(0.,.07,min(e.x,e.y)); if(ed<=0.) continue;
           vec3 v=uRpC[i]-p; float r2=dot(v,v), f=dot(n,v)/sqrt(r2); if(f<.05) continue;
           float w=ed*f*f/(r2+.4); if(w<=wb) continue;
-          float z=(uRpM[i]*vec4(p,1.)).w, d=textureLod(uRpD,rpCell(i,clamp(u,.001,.999)),0.).r; w*=1.-smoothstep(d*1.006+.012/max(f,.2),d*1.012+.03/max(f,.2),z); if(w<=wb) continue;
+          float z=(uRpM[i]*vec4(p,1.)).w, d=deepAt(uRpD,rpCell(i,clamp(u,.002,.998))); w*=1.-smoothstep(d*1.006+.012/max(f,.2),d*1.012+.03/max(f,.2),z); if(w<=wb) continue;
           if(w>wa){ b=a; wb=wa; ub=ua; a=i; wa=w; ua=u; } else { b=i; wb=w; ub=u; } }
         if(a<0) return vec4(0.); vec3 c=rpGet(a,ua,p,px,py); float k=0.;
         if(b>=0){ k=pow(wb/wa,3.); k=k/(1.+k); if(k>.02) c=mix(c,rpGet(b,ub,p,px,py),k); }
