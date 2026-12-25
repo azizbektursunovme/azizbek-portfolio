@@ -93,11 +93,36 @@ test.describe("theme", () => {
     await context.close();
   });
 
-  test("the speaker button belongs to the walk only", async ({ page }) => {
-    for (const path of ["/en", "/en/work/hirara"]) {
-      await page.goto(path);
-      await expect(page.getByTestId("sound-toggle")).toBeHidden();
-    }
+  test("music begins with the first click, on any page, and the speaker button stops it for good", async ({ page }) => {
+    // The element is never in the page, so what is played and paused is noted here.
+    await page.addInitScript(() => {
+      const w = window as unknown as { music: HTMLMediaElement | null };
+      w.music = null;
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () { if ("music" in this.dataset) w.music = this; return play.call(this); };
+    });
+    const playing = () => page.evaluate(() => { const m = (window as unknown as { music: HTMLMediaElement | null }).music; return m ? !m.paused : null; });
+    await page.goto("/en/work/hirara");
+    expect(await playing()).toBeNull();
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect.poll(playing).toBe(true);
+    const speaker = page.getByTestId("sound-toggle");
+    await speaker.click();
+    await expect(speaker).toHaveAccessibleName("Turn sound on");
+    await expect.poll(playing).toBe(false);
+    await page.reload();
+    await page.getByRole("heading", { level: 1 }).click();
+    await page.waitForTimeout(400);
+    expect(await playing()).toBeNull();
+  });
+
+  test("on a phone the speaker is in the menu", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.goto("/en/work/hirara");
+    await expect(page.getByTestId("sound-toggle")).toBeHidden();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("button", { name: "Turn sound off" }).click();
+    await expect(page.getByRole("button", { name: "Turn sound on" })).toBeVisible();
   });
 
   test("the printable CV stays light", async ({ page }) => {

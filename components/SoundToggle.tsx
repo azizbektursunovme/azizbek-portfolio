@@ -8,10 +8,16 @@ import type { Locale } from "@/data/types";
 import { tr } from "@/lib/localize";
 import { cn } from "@/lib/cn";
 
-/** Speaker button for the walk; the choice is remembered. Its label names the action, like the theme toggle's. */
-export default function SoundToggle({ lang, className }: { lang: Locale; className?: string }) {
+/** Speaker button for the walk's sounds and the music; the choice is remembered. Its label names the action, like the theme toggle's. */
+export default function SoundToggle({ lang, className, wide }: { lang: Locale; className?: string; /** A row in the menu, with its name written out. */ wide?: boolean }) {
   const on = useSyncExternalStore(sound.subscribe, sound.get, sound.server);
   const label = tr(on ? shellCopy.soundOff : shellCopy.soundOn, lang), Icon = on ? Volume2 : VolumeX;
+  if (wide) return (
+    <button type="button" data-testid="sound-row" onClick={() => sound.set(!on)} className={cn("inline-flex min-h-11 items-center gap-3 self-start text-[0.9375rem] font-medium text-ink", className)}>
+      <Icon aria-hidden="true" strokeWidth={1.6} className="h-[1.125rem] w-[1.125rem]" />
+      {label}
+    </button>
+  );
   return (
     <button
       type="button"

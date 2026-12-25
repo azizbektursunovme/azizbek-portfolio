@@ -8,6 +8,7 @@ import type { RoomData, RoomLink } from "@/data/room";
 import { cn } from "@/lib/cn";
 import Gate, { type GateState } from "./Gate";
 import { classify, forced, pickTier, QUALITY, renderer, walks, type Tier } from "./quality";
+import { music } from "@/components/music";
 import { cue, sound, type Place } from "./sound";
 import css from "./journey.module.css";
 
@@ -189,7 +190,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         sound.prepare();
       },
       onWorld: (w) => {
-        if (at.current >= 0 && at.current !== w) cue("cross");
+        if (at.current >= 0 && at.current !== w && w !== SKY) cue("cross");
         at.current = w;
         setWorld(w);
       },
@@ -377,8 +378,11 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   // What one hears: the air of the place, silence outside the walk and in the background.
   useEffect(() => {
     if (phase === "off" || outside) return sound.at(null);
-    sound.at(PLACES[world]);
-  }, [phase, outside, world]);
+    // On the way to the clouds and up there the flight has a track of its own.
+    sound.at(world === SKY && flight !== "there" ? null : PLACES[world]);
+    music.soft(flight === "gate" || flight === "up");
+  }, [phase, outside, world, flight]);
+  useEffect(() => () => music.soft(false), []);
   useEffect(() => {
     const seen = () => sound.rest(document.hidden);
     const key = (e: KeyboardEvent) => {

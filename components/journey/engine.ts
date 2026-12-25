@@ -4,8 +4,8 @@ import { Governor } from "./governor";
 import type { Quality } from "./quality";
 import { nextTexture, screenOptions } from "./screens";
 import { clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
-import { ARRIVED, BOARD, FLIGHT, OUTSIDE, TAKEOFF } from "./flight";
-import { cue, type Cue } from "./sound";
+import { ARRIVED, FLIGHT, TAKEOFF } from "./flight";
+import { cue, sound, type Cue } from "./sound";
 import type { Stroll } from "./stroll";
 import type { PortalInfo } from "./voxelWorld";
 
@@ -58,9 +58,8 @@ export interface EngineEvents {
   onFail(err: unknown): void;
 }
 export type Flown = "no" | "gate" | "up" | "there";
-/** What the way to the gate sounds like, and the flight, and when. */
-const GATE: [number, Cue][] = [[TAKEOFF.hold - 0.05, "switch"], [TAKEOFF.hold + 0.1, "roll"], [TAKEOFF.hold + 0.5, "whoosh"]];
-const ABOARD: [number, Cue][] = [[BOARD + 0.2, "switch"], [BOARD + 1, "roar"], [OUTSIDE - 0.8, "whoosh"]];
+/** What the gate sounds like, and when; everything after it is one track. */
+const GATE: [number, Cue][] = [[TAKEOFF.hold - 0.12, "latch"], [TAKEOFF.hold + 0.12, "outside"]];
 /** i: the world it raises, or -1 for clearing one away. */
 interface Job { i: number; steps: Building<void>; waiting: boolean }
 interface Slot { world?: JourneyWorld; env?: THREE.WebGLRenderTarget; job?: Job; ready: boolean }
@@ -492,18 +491,15 @@ export class Engine {
     if (f.home && this.slots[back].ready) {
       this.slots[back].world?.home?.();
       this.flight = null;
+      sound.ride(null);
       this.post.flash = this.o.still ? 0 : 1;
       this.tone = undefined;
       cue("cross");
       return this.ev.onFly("no");
     }
     if (f.up) {
-      const was = f.s;
       f.s = Math.min(FLIGHT, f.s + dt);
-      for (const [at, name] of ABOARD) if (was < at && f.s >= at) cue(name);
-      // Steps on concrete, then on the metal of the stairs.
-      const foot = Math.floor(f.s / 0.561);
-      if (f.s < 6.9 && foot !== Math.floor(was / 0.561)) cue("stone", { gain: 0.6, rate: f.s > 5 ? 1.7 : 1, pan: foot % 2 ? 0.14 : -0.14 });
+      if (!this.o.still) sound.ride(f.s);
       return this.say(f.s >= FLIGHT * ARRIVED ? "there" : "up");
     }
     const ready = this.slots[this.sky].ready, was = f.s;
@@ -672,7 +668,8 @@ export class Engine {
       }
     }
 
-    this.pass(dt);
+    // Sound does not wait for a slow picture, so the flight goes by the clock.
+    this.pass(fixed ?? clamp(raw, 0.001, 0.25));
     const air = this.flight;
     const before = this.at;
     const goal = this.hopTo !== null || air ? this.at : this.reach(this.target);
@@ -875,6 +872,7 @@ export class Engine {
   }
 
   dispose() {
+    if (this.flight) sound.ride(null);
     this.running = false;
     this.gone = true;
     cancelAnimationFrame(this.raf);

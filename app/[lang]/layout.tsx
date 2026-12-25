@@ -4,6 +4,7 @@ import { fontVariables } from "@/app/fonts";
 import { resolveLocale } from "@/i18n/dictionaries";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import Music from "@/components/Music";
 import MotionProvider from "@/components/ui/MotionProvider";
 import { profile } from "@/data/profile";
 import { shellCopy } from "@/data/nav";
@@ -96,6 +97,7 @@ export default async function RootLayout(props: LayoutProps) {
           </main>
           <Footer lang={locale} />
         </MotionProvider>
+        <Music />
       </body>
     </html>
   );

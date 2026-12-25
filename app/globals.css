@@ -203,9 +203,11 @@ html.webgl.js[data-journey] :is([data-light], #site-footer),
 html.webgl[data-hydrated][data-journey] :is([data-light], #site-footer) {
   display: none;
 }
-/* Controls that only mean something on the walk. */
-html:not([data-journey]) .walk-only {
-  display: none;
+/* A narrow bar has room for the theme or the speaker, not for both; on the pages the speaker is in the menu. */
+@media (max-width: 479px) {
+  html:not([data-journey]) .speaker {
+    display: none;
+  }
 }
 /* The walk looks the same in both themes; a narrow bar gives the place to the speaker. */
 @media (max-width: 479px) {

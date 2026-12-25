@@ -125,8 +125,8 @@ export default function Header({ lang }: { lang: Locale }) {
 
           {/* Theme toggle sits in the bar at every width: beside the CV on desktop, beside Menu on mobile. */}
           <div className="flex items-center gap-2 lg:gap-3">
-            {/* Only the walk makes a sound (app/globals.css). */}
-            <SoundToggle lang={lang} className="walk-only" />
+            {/* On narrow pages outside the walk it is in the menu instead (app/globals.css). */}
+            <SoundToggle lang={lang} className="speaker" />
             <ThemeToggle lang={lang} className="page-only" />
             <Button
               href={profile.cvPath}
@@ -207,6 +207,7 @@ export default function Header({ lang }: { lang: Locale }) {
               </nav>
 
               <div className="mt-auto flex flex-col gap-6 pt-10">
+                <SoundToggle lang={lang} wide />
                 <span className="inline-flex items-center gap-2 font-mono text-label text-green">
                   <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green" />
                   {tr(profile.openTo, lang)}

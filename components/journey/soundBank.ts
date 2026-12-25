@@ -1,8 +1,8 @@
 import type { Bank, Cue, CueOptions, Place } from "./sound";
 
 /*
- * Every sound of the walk, worked out from noise and decaying tones; there is
- * no audio file. A sound comes in a few variants, so that ten steps in a row
+ * Every sound of the walk, worked out from noise and decaying tones, but for the
+ * flight, whose half minute was put together ahead of time (scripts/sound). A sound comes in a few variants, so that ten steps in a row
  * are ten steps and not one step ten times.
  */
 const RATE = 32000;
@@ -97,9 +97,17 @@ const TAKES: Record<Cue, [number, number, Take]> = {
     return o;
   }],
   type: [0.34, 0.04, (r) => { const o = make(0.09); click(o, 0, 1.2 + r() * 0.5, 0.7, r); return o; }],
-  whoosh: [0.55, 0.2, (r) => { const o = make(1.9); hiss(o, 0, 1.7, 260, 3200, 1, swell(0.62), r); hiss(o, 0.5, 1.1, 2400, 7600, 0.3, swell(0.5), r); return o; }],
-  // Engines running up, the wheels on the runway, and then only air.
-  roar: [0.62, 0.12, (r) => { const o = make(11); const up = (u: number) => Math.pow(Math.min(1, u / 0.36), 1.6) * (u < 0.4 ? 1 : 1 - 0.62 * Math.min(1, (u - 0.4) / 0.25)) * (1 - Math.pow(Math.max(0, (u - 0.8) / 0.2), 2)); hiss(o, 0, 11, 70, 260, 0.9, up, r); hiss(o, 0, 11, 420, 1500, 0.42, up, r); hiss(o, 0.4, 5, 2200, 6200, 0.10, swell(0.75), r); return o; }],
+  // A handle, a bolt, and a heavy leaf that turns on its hinges.
+  latch: [0.5, 0.16, (r) => {
+    const o = make(1.5);
+    for (const [t, k] of [[0, 0.7], [0.11, 1]] as const) { ring(o, t, [[640, 0.3 * k, 0.02], [1480, 0.26 * k, 0.015], [3120, 0.16 * k, 0.009], [185, 0.5 * k, 0.03]], r, 0.06); hiss(o, t, 0.012, 1200, 7000, 0.7 * k, drop(2), r); }
+    // Wood sticks and slips: short knocks that come faster as it swings.
+    for (let t = 0.26; t < 1.15; ) { const u = (t - 0.26) / 0.9, k = Math.sin(Math.PI * Math.min(1, u * 1.1)) * (0.4 + r() * 0.6); ring(o, t, [[430 + 160 * u, 0.050 * k, 0.012], [905 + 240 * u, 0.040 * k, 0.009], [1720, 0.018 * k, 0.006]], r, 0.02); t += 0.021 - 0.009 * u + r() * 0.004; }
+    hiss(o, 0.24, 1.1, 90, 420, 0.5, swell(0.5), r);
+    return o;
+  }],
+  // The open air comes in through the gap: wind over concrete, a small turbine somewhere.
+  outside: [0.3, 0.05, (r) => { const o = make(2.6); hiss(o, 0, 2.6, 110, 620, 1.2, swell(0.78, 1), r); hiss(o, 0.1, 2.4, 900, 6200, 0.2, swell(0.78, 1), r); let p = 0; for (let i = 0; i < 2.5 * RATE; i++) { p += (2 * Math.PI * 392) / RATE; o[i] += (Math.sin(p) + 0.5 * Math.sin(p * 2)) * 0.02 * swell(0.78, 1)(i / (2.5 * RATE)); } return o; }],
   cross: [0.5, 0.5, (r) => { const o = make(1.6); hiss(o, 0, 1.4, 180, 1700, 1, swell(0.45), r); hiss(o, 0.2, 1, 1200, 6000, 0.25, swell(0.5), r); return o; }],
 };
 /** For the tests: one take of a sound, as it would be played. */
@@ -265,6 +273,38 @@ export function createBank(ctx: AudioContext): Bank {
     };
   };
 
+  // ---------- the flight ----------
+  let track: AudioBuffer | undefined, asked = false, on: { s: AudioBufferSourceNode; g: GainNode; from: number } | null = null, free = false;
+  const fetchTrack = () => {
+    if (asked) return;
+    asked = true;
+    fetch("/journey/sound/flight.mp3").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`)))).then((b) => ctx.decodeAudioData(b)).then((b) => (track = b)).catch((err: unknown) => { asked = false; console.warn("Journey: the flight stays silent", err); });
+  };
+  const leave = (fade: number) => {
+    if (!on) return;
+    const { s, g } = on;
+    g.gain.setTargetAtTime(0, ctx.currentTime, fade);
+    s.stop(ctx.currentTime + fade * 6);
+    s.onended = () => g.disconnect();
+    on = null;
+  };
+  const ride = (at: number | null) => {
+    if (at === null) { free = false; return leave(0.25); }
+    if (!track) return fetchTrack();
+    // Once the picture has reached its end the last seconds play out by themselves.
+    if (free || ctx.state !== "running" || at >= track.duration - 0.2) return;
+    if (on && Math.abs(ctx.currentTime - on.from - at) < 0.3) { if (at >= 23.9) free = true; return; }
+    // The first frame, a skip, or a picture that stood still for a moment.
+    leave(0.05);
+    const s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = track;
+    g.gain.setValueAtTime(0, ctx.currentTime);
+    g.gain.linearRampToValueAtTime(0.95, ctx.currentTime + 0.12);
+    s.connect(g).connect(all);
+    s.start(0, Math.max(0, at));
+    on = { s, g, from: ctx.currentTime - at };
+  };
+
   let sleep = 0;
   const level = (on: boolean) => {
     clearTimeout(sleep);
@@ -275,7 +315,9 @@ export function createBank(ctx: AudioContext): Bank {
   };
   let quiet = false, up = false;
   return {
-    play, air,
+    play, ride,
+    // Someone in the workshop may take the gate at any moment.
+    air: (place) => { air(place); if (place === "room") fetchTrack(); },
     level: (on) => { up = on; level(on && !quiet); },
     rest: (q) => { if (q === quiet) return; quiet = q; level(up && !q); },
   };

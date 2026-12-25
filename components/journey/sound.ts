@@ -1,12 +1,12 @@
 /*
- * The one place that decides whether the walk makes a sound. Worlds and the
+ * The one place that decides whether the site makes a sound. Worlds and the
  * page call `cue(…)`; nothing happens until the visitor has pressed something
  * (browsers insist on that) and as long as sound is switched off. The sounds
  * themselves are made in soundBank.ts, which only then is loaded.
  */
 export type Cue =
   | "key" | "keySoft" | "dig" | "break" | "tear" | "dial" | "tune" | "grass" | "stone" | "wood" | "carpet"
-  | "switch" | "roll" | "cup" | "china" | "leaves" | "paper" | "open" | "close" | "door" | "yes" | "type" | "cross" | "whoosh" | "roar";
+  | "switch" | "roll" | "cup" | "china" | "leaves" | "paper" | "open" | "close" | "door" | "yes" | "type" | "cross" | "latch" | "outside";
 export interface CueOptions {
   /** 0..1, on top of the sound's own level. */
   gain?: number;
@@ -22,6 +22,8 @@ export interface Bank {
   air(place: Place | null): void;
   level(on: boolean): void;
   rest(quiet: boolean): void;
+  /** The flight's own track, kept in step with its picture; null: not flying (any more). */
+  ride(at: number | null): void;
 }
 
 const KEY = "sound";
@@ -68,6 +70,8 @@ export const sound = {
   },
   /** Where the visitor is. */
   at(p: Place | null) { if (p === place) return; place = p; bank?.air(p); },
+  /** On the flight, at this second of it. Called on every frame. */
+  ride(at: number | null) { bank?.ride(at); },
   /** The tab is in the background. */
   rest(quiet: boolean) { hidden = quiet; bank?.rest(quiet); },
 };
