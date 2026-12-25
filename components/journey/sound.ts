@@ -1,0 +1,81 @@
+/*
+ * The one place that decides whether the walk makes a sound. Worlds and the
+ * page call `cue(…)`; nothing happens until the visitor has pressed something
+ * (browsers insist on that) and as long as sound is switched off. The sounds
+ * themselves are made in soundBank.ts, which only then is loaded.
+ */
+export type Cue =
+  | "key" | "keySoft" | "dig" | "break" | "tear" | "dial" | "tune" | "grass" | "stone" | "wood" | "carpet"
+  | "switch" | "roll" | "cup" | "china" | "leaves" | "paper" | "open" | "close" | "door" | "yes" | "type" | "cross";
+export interface CueOptions {
+  /** 0..1, on top of the sound's own level. */
+  gain?: number;
+  /** -1 left .. 1 right. */
+  pan?: number;
+  /** Playback speed: below 1 deeper and longer. */
+  rate?: number;
+}
+export type Place = "valley" | "city" | "signal" | "room";
+export interface Bank {
+  play(name: Cue, o: CueOptions): void;
+  /** The air of a place; null for silence. */
+  air(place: Place | null): void;
+  level(on: boolean): void;
+  rest(quiet: boolean): void;
+}
+
+const KEY = "sound";
+let on = true, read = false, bank: Bank | null = null, asked = false, place: Place | null = null, hidden = false;
+const heard = new Set<() => void>();
+const load = () => {
+  if (read || typeof window === "undefined") return;
+  read = true;
+  try { on = localStorage.getItem(KEY) !== "off"; } catch {}
+};
+
+export const sound = {
+  /** For useSyncExternalStore. The server and the first paint say "on". */
+  subscribe(f: () => void) { load(); heard.add(f); return () => { heard.delete(f); }; },
+  get: () => { load(); return on; },
+  server: () => true,
+  set(v: boolean) {
+    load();
+    on = v;
+    try { localStorage.setItem(KEY, v ? "on" : "off"); } catch {}
+    if (v) sound.wake();
+    bank?.level(v);
+    heard.forEach((f) => f());
+  },
+  /** Fetch the bank ahead of the first press. */
+  prepare() { load(); if (on) void import("./soundBank").catch(() => {}); },
+  /** Call this while handling a click or a key: only then may a page begin to sound. */
+  wake() {
+    load();
+    if (asked || !on || typeof window === "undefined") return;
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    asked = true;
+    let ctx: AudioContext;
+    try { ctx = new Ctx({ latencyHint: "interactive" }); } catch { return; }
+    void ctx.resume().catch(() => {});
+    import("./soundBank").then((m) => {
+      bank = m.createBank(ctx);
+      bank.level(on);
+      bank.rest(hidden);
+      bank.air(place);
+      early.splice(0).forEach(([n, o, t]) => { if (performance.now() - t < 600) cue(n, o); });
+    }).catch((err: unknown) => { asked = false; console.warn("Journey: no sound", err); });
+  },
+  /** Where the visitor is. */
+  at(p: Place | null) { if (p === place) return; place = p; bank?.air(p); },
+  /** The tab is in the background. */
+  rest(quiet: boolean) { hidden = quiet; bank?.rest(quiet); },
+};
+/** What was asked for while the bank was still on its way. */
+const early: [Cue, CueOptions, number][] = [];
+
+export function cue(name: Cue, o: CueOptions = {}) {
+  if (!on || hidden) return;
+  if (bank) bank.play(name, o);
+  else if (asked && early.length < 4) early.push([name, o, performance.now()]);
+}

@@ -11,7 +11,7 @@ import { ROOM_EYE, clamp, damp, lerp } from "./util";
  */
 export type Obstacle = { x: number; z: number } & ({ w: number; d: number; r?: undefined } | { r: number });
 /** Something on wheels: it moves when walked into, and rolls on for a bit. */
-export interface Roller { x: number; z: number; r: number; yaw: number; vx: number; vz: number; spin: number }
+export interface Roller { x: number; z: number; r: number; yaw: number; vx: number; vz: number; spin: number; /** How hard it was just bumped, m/s; whoever plays the sound clears it. */ bump?: number }
 export interface Spot { x: number; z: number; yaw?: number; pitch?: number }
 
 /** Half a shoulder's width kept from everything. */
@@ -305,6 +305,7 @@ export class Stroll {
       if (d >= reach) continue;
       const ux = dx / d, uz = dz / d, into = (this.vx - r.vx) * ux + (this.vz - r.vz) * uz;
       if (into <= 0) continue;
+      if (into > 0.35) r.bump = into;
       // A person outweighs a chair by about six to one.
       r.vx += ux * into * 1.05;
       r.vz += uz * into * 1.05;

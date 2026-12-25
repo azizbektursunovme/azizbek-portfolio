@@ -9,8 +9,9 @@ import { ROOM_SHEET } from "./roomShots";
 import { contactScreen, homeScreen, sketchPage, toolBoard, type Fonts, type RoomText } from "./roomPages";
 import * as parts from "./roomParts";
 import { Display, Print, budget, type Sample } from "./roomScreens";
-import { outlook, shafts, starDoor } from "./roomView";
+import { Views, outlook, shafts, starDoor } from "./roomView";
 import type { View } from "./screens";
+import { cue, type Cue } from "./sound";
 import { BODY, EYES, Stroll, type Roller, type Spot } from "./stroll";
 import { ROOM_EYE, clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 
@@ -55,6 +56,10 @@ function gaze(v: View, aspect: number, free: (x: number, z: number) => { x: numb
   return { eye, look, fov: (Math.atan(half) * 360) / Math.PI, spot };
 }
 
+const SAYS: Partial<Record<RoomThing | RoomToy, Cue>> = {
+  lamp: "switch", chair: "roll", tea: "cup", coffee: "cup", china: "china", plant: "leaves", door: "door", monitor: "switch", laptop: "switch", tv: "switch", film: "switch", tablet: "type", phone: "type", resume: "paper", sketchbook: "paper", cards: "paper", guides: "paper",
+};
+
 interface ThingOpts {
   id: RoomThing | RoomToy;
   anchor: THREE.Vector3;
@@ -86,6 +91,7 @@ class Thing implements ScreenHandle {
   window: [number, number] = [0.02, 2];
   near?: number;
   hovered = false;
+  sound?: Cue;
   private index = 0;
   private open = false;
   private k = 0;
@@ -96,6 +102,7 @@ class Thing implements ScreenHandle {
     this.found = !o.tap;
     this.anchor = o.anchor;
     this.near = NEAR[o.id];
+    this.sound = SAYS[o.id];
     const air = new THREE.MeshBasicMaterial({ visible: false });
     for (const h of o.hits) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(...h.s), air);
@@ -164,6 +171,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   const light = { uDay: { value: 1 }, uLamp: { value: 0 }, uRing: { value: 0.5 }, uChair: { value: new THREE.Vector2(chair.x, chair.z) } };
   const grade: Grade = { lift: new THREE.Color(0.01, 0.007, 0.006), gain: new THREE.Color(1.02, 1, 0.96), saturation: 1.06, contrast: 1.12, exposure: 1.12, vignette: 0.14, grain: 0.004, bloom: 0.14, rays: 0, crt: 0, ao: ROOM_SHEET.shots.length ? 0.12 : 0.32 };
   const photos = new RoomPhotos(ROOM_SHEET, grade, quality.tier === "low");
+  const views = new Views(grade, quality.tier === "low");
   const mat = roomMaterials(light, photos);
   const skin = surfaces(fine);
   const range = mountains(fine ? 3072 : 1536);
@@ -267,11 +275,12 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     const wall = new THREE.Shape([new THREE.Vector2(-ROOM.x, 0), new THREE.Vector2(ROOM.x, 0), new THREE.Vector2(ROOM.x, ROOM.top), new THREE.Vector2(-ROOM.x, ROOM.top)]);
     wall.holes.push(new THREE.Path(star(R).map((p) => new THREE.Vector2(p.x, p.y + Y))));
     put(ivory, metres(new THREE.ShapeGeometry(wall), 0.7), south.clone());
-    put(ivory, parts.niche(star(R), 0.14), on(south, 0, Y, 0));
+    put(ivory, parts.niche(star(R).reverse(), 0.14), on(south, 0, Y, 0));
     const rim = new THREE.Shape(star(R + 0.09));
     rim.holes.push(new THREE.Path(star(R)));
     put(gilt, new THREE.ExtrudeGeometry(rim, { depth: 0.025, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 1 }), on(south, 0, Y, 0));
-    const glass = starDoor(new THREE.Shape(star(R)), light.uDay, time);
+    // A little larger than the opening, so that nothing shows past it from the side.
+    const glass = starDoor(new THREE.Shape(star(R * 1.12)), light.uDay, time, views);
     on(south, 0, Y, -0.13).decompose(glass.position, glass.quaternion, glass.scale);
     glass.name = "glass";
     scene.add(glass);
@@ -316,7 +325,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     yield;
     for (const s of [-1, 1]) add(parts.curtain(0.74, 2.7, s), linen, scene).position.set(s * 2.12, 0.1, ROOM.far + 0.14);
     put(gilt, parts.bar([-2.62, 2.86, ROOM.far + 0.14], [2.62, 2.86, ROOM.far + 0.14], 0.012));
-    scene.add(Object.assign(outlook(range.horizon, light.uDay), { name: "outlook" }));
+    scene.add(Object.assign(outlook(range.horizon, light.uDay, views), { name: "outlook" }));
     if (fine) scene.add(shafts(1.6, WY0, WY1, ROOM.far, sunDir, light.uDay, time));
   }
   yield;
@@ -605,6 +614,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
         g.position.set(chair.x, 0, chair.z);
         g.rotation.y = chair.yaw;
         light.uChair.value.set(chair.x, chair.z);
+        if (chair.bump) { cue("roll", { gain: Math.min(1, chair.bump / 1.3) }); chair.bump = 0; }
         if (Math.hypot(chair.vx, chair.vz) + Math.abs(chair.spin) > 0.01 && light.uDay.value > 0.1) sun.shadow.needsUpdate = true;
       },
     });
@@ -657,6 +667,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
 
   return {
     scene, pose, stroll, screens: things,
+    sounds: { tap: "switch", done: "switch", step: (x, z) => (Math.abs(x - 0.35) < 1.5 && Math.abs(z + 3.05) < 1.06 ? ["carpet", 1] : ["wood", 1]) },
     envFrom: studio, envIntensity: 0.9,
     bake: [...skin.bake, ...range.bake, ...photos.measure(scene, (o) => !!(o.material as THREE.Material).userData?.real)],
     grade,
@@ -667,6 +678,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       light.uLamp.value = damp(light.uLamp.value, evening ? 1 : 0, evening ? 3 : 5, f.dt);
       sun.intensity = 9 * light.uDay.value;
       photos.update(light.uDay.value);
+      views.load();
       const u = (dust.material as THREE.ShaderMaterial).uniforms;
       u.uTime.value = f.time;
       u.uCam.value.copy(f.camera.position);
@@ -683,6 +695,6 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       budget.left = 1;
       things.forEach((t) => t.update(f, n));
     },
-    dispose() { things.forEach((t) => t.dispose()); photos.dispose(); skin.dispose(); range.dispose(); steamM.dispose(); ikat.dispose(); blue.dispose(); rugMap.dispose(); },
+    dispose() { things.forEach((t) => t.dispose()); photos.dispose(); views.dispose(); skin.dispose(); range.dispose(); steamM.dispose(); ikat.dispose(); blue.dispose(); rugMap.dispose(); },
   };
 }

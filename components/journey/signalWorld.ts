@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { LiveScreen, type ScreenSource } from "./screens";
+import { cue } from "./sound";
 import { makeMotes, makePortalSurface } from "./parts";
 import { merge } from "./cityParts";
 import { cabinet, keyboard, tapeGeometry, tapeTexture } from "./signalParts";
@@ -73,7 +74,10 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   scene.add(key, key.target);
 
   // ---------- floor of keys ----------
-  const uni = { uFoot: { value: new THREE.Vector3() }, uTime: time, uPulse: { value: new THREE.Vector4(0, 0, 0, 0) } };
+  const uni = { uFoot: { value: new THREE.Vector3() }, uTime: time, uPulse: { value: new THREE.Vector4(0, 0, 0, 0) }, uPress: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 99, 0)) } };
+  /** Keys going down under a finger: seconds since. */
+  const pressed = uni.uPress.value.map(() => 9);
+  let finger = 0;
   const floor = yield* keyboard(detail > 0.5 ? 66 : 62, detail > 0.5 ? 34 : 20, 1.15, 5, detail > 0.5 ? 6 : 3, uni);
   scene.add(floor);
   const under = new THREE.Mesh(
@@ -88,7 +92,12 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   scene.add(under);
 
   // ---------- television towers ----------
-  const plastic = (c: string, rough = 0.34) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: 0.03 });
+  const moulds = new Map<string, THREE.MeshStandardMaterial>();
+  const plastic = (c: string, rough = 0.34) => { let m = moulds.get(c); if (!m) moulds.set(c, (m = new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: 0.03 }))); return m; };
+  /** One lamp for all three sets: it stands at the one the visitor is nearest to. */
+  const lamp = new THREE.PointLight("#cfe6ff", 0, 11, 1.8);
+  scene.add(lamp);
+  let lit = -1;
   const charcoal = plastic("#2a2530", 0.42), cream = plastic("#eadfc8"), gold = plastic("#f0b63c", 0.28);
   const chrome = new THREE.MeshStandardMaterial({ color: "#cfc6bb", roughness: 0.22, metalness: 0.9 });
   let shake = 0;
@@ -106,7 +115,9 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
     private jolt = 0;
     private spin = 0;
     private knobs: THREE.Object3D[] = [];
-    private light: THREE.PointLight;
+    /** Where its light falls from, and how bright that is. */
+    front: THREE.Vector3;
+    glow = 0;
     constructor(s: ScreenSource, at: THREE.Vector3, yaw: number, w: number, shell: string, public window: [number, number], phase: number) {
       this.slug = s.slug;
       const h = w / s.aspect;
@@ -136,9 +147,7 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       this.target.rotation.y = yaw;
       this.target.traverse((o) => (o.userData.slug = this.slug));
       this.anchor = this.target.position.clone().add(new THREE.Vector3(0, c.top + 0.35, 0));
-      this.light = new THREE.PointLight("#cfe6ff", 20, 11, 1.8);
-      this.light.position.set(0, 0, w * 0.55);
-      this.target.add(this.light);
+      this.front = new THREE.Vector3(0, 0, w * 0.55).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(this.target.position);
       scene.add(this.target);
     }
     private wave() { pulse.r = 0; pulse.k = 1; uni.uPulse.value.set(this.target.position.x, this.target.position.z + 1.5, 0, 1); }
@@ -168,17 +177,17 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       this.knobs.forEach((k, i) => (k.rotation.z = damp(k.rotation.z, -this.spin * (i ? 0.6 : 1), 9, f.dt)));
       this.target.scale.setScalar(1 + this.hover * 0.03 - this.jolt * 0.035);
       this.target.rotation.z = Math.sin(f.time * 47) * this.jolt * 0.014;
-      this.light.intensity = 15 + (this.found ? 7 : 5 * Math.sin(f.time * 19) * Math.sin(f.time * 7)) + this.jolt * 40;
+      this.glow = 15 + (this.found ? 7 : 5 * Math.sin(f.time * 19) * Math.sin(f.time * 7)) + this.jolt * 40;
     }
   }
 
   /** A dead or static-filled set that only holds the tower up. */
   const filler: LiveScreen[] = [];
+  const stacks = new Map<string, { m: THREE.Material; g: THREE.BufferGeometry[] }>();
   const prop = (x: number, y: number, z: number, yaw: number, w: number, shell: string, on: boolean) => {
     const c = cabinet(w, w / 1.36);
     const g = new THREE.Group();
     const mats: [THREE.BufferGeometry, THREE.Material][] = [[c.shell, plastic(shell)], [c.lip, charcoal], [c.trim, charcoal], [c.keys, cream], [c.knobA, chrome], [c.knobB, gold]];
-    for (const [geo, m] of mats) { const k = new THREE.Mesh(geo, m); k.castShadow = k.receiveShadow = true; g.add(k); }
     const s = new LiveScreen({ slug: "", image: "", aspect: 1.36 }, w, fog, { gain: on ? 0.8 : 1, crt: 0.2 });
     s.mesh.geometry.dispose();
     s.mesh.geometry = c.glass as THREE.PlaneGeometry;
@@ -188,6 +197,9 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
     g.add(s.mesh);
     g.position.set(x, y - c.bottom, z);
     g.rotation.y = yaw;
+    g.updateMatrix();
+    // The cabinets never move: gathered by material and by stretch of the way, they are drawn in a few goes.
+    for (const [geo, m] of mats) { const k = `${m.uuid}${Math.floor(z / 18)}`; if (!stacks.has(k)) stacks.set(k, { m, g: [] }); stacks.get(k)!.g.push(geo.applyMatrix4(g.matrix)); }
     scene.add(g);
     return y - c.bottom + c.top;
   };
@@ -212,6 +224,8 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
     let y = FLOOR;
     for (let i = 0; i < n; i++) y = prop(x + rnd(-0.12, 0.12), y, z + rnd(-0.1, 0.1), a + rnd(-0.16, 0.16), w * (1 - i * 0.09), [RED, TEAL, SAND, PLUM, ROSE][Math.floor(r() * 5)], r() < 0.6);
   }
+
+  for (const { m, g } of stacks.values()) { yield; const x = new THREE.Mesh(merge(g), m); x.castShadow = x.receiveShadow = true; scene.add(x); }
 
   yield;
   // ---------- printed tape ----------
@@ -347,6 +361,17 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
 
   const world: Signal = {
     scene, pose, screens: sets,
+    sounds: { tap: "dial", done: "tune", step: () => ["key", 0.42, 0.78] },
+    poke(x, z) {
+      const k = floor.userData.at(x, z);
+      if (!k) return false;
+      finger = (finger + 1) % pressed.length;
+      uni.uPress.value[finger].set(k.x, k.z, 0);
+      pressed[finger] = 0;
+      const c = uni.uFoot.value, far = Math.hypot(k.x - c.x, k.z - c.z);
+      cue("key", { gain: 1 / (1 + far * 0.05), pan: (k.x - c.x) / (6 + far) });
+      return true;
+    },
     envFrom: studio, envIntensity: 0.85,
     portal: withPortal ? { origin: V(0, GLOBE.y - ROOM_EYE, STAR_Z), surface, from: WALK + 0.03 } : undefined,
     grade: { lift: new THREE.Color(0.012, 0.006, 0.016), gain: new THREE.Color(1.02, 1, 0.98), saturation: 1.08, contrast: 1.08, exposure: 1.1, vignette: 0.24, grain: 0.006, bloom: 0.26, rays: 0, crt: 0.07, ao: 0.6 },
@@ -360,6 +385,8 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       pulse.k = damp(pulse.k, 0, 1.5, f.dt);
       uni.uPulse.value.z = pulse.r;
       uni.uPulse.value.w = pulse.k;
+      // Down at once, held for a moment, then up on its spring.
+      pressed.forEach((t, i) => { pressed[i] = t += f.dt; uni.uPress.value[i].z = t < 0.04 ? t / 0.04 : t < 0.11 ? 1 : Math.exp(-(t - 0.11) * 13) * Math.cos((t - 0.11) * 24); });
       const u = (dust.material as THREE.ShaderMaterial).uniforms;
       u.uTime.value = f.time;
       u.uCam.value.copy(c);
@@ -371,6 +398,12 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
         key.shadow.needsUpdate = true;
       }
       sets.forEach((s) => s.update(f, f.active && Math.abs(s.target.position.z - c.z) < 24));
+      const next = sets.reduce((b, s, i) => (Math.abs(s.front.z - c.z + 5) < Math.abs(sets[b].front.z - c.z + 5) ? i : b), 0);
+      if (lit < 0) lit = next;
+      // It fades before it moves on.
+      lamp.intensity = damp(lamp.intensity, lit === next ? sets[lit].glow : 0, lit === next ? 12 : 9, f.dt);
+      if (lit !== next && lamp.intensity < 0.4) lit = next;
+      lamp.position.copy(sets[lit].front);
       filler.forEach((s, i) => s.update(f.time + i * 3.1, f.dt, false));
       tapes.forEach((t, i) => (t.t.offset.x = f.time * 0.022 * (i % 2 ? -1 : 1)));
       // It stops swaying and turns Tashkent to the visitor as they come up to it.

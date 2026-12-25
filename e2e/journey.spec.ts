@@ -212,6 +212,7 @@ test("the entrance asks one question, and Y answers it", async ({ page }) => {
   await expect(gate.getByRole("heading", { name: "Are you ready?" })).toBeVisible();
   await expect(gate).toContainText("9 projects · 16 things to open");
   await expect(gate).toContainText("640 × 400");
+  await expect(gate.getByRole("button", { name: "Turn sound off" })).toBeVisible();
   await expect(page.getByRole("banner")).toBeHidden();
   // Only what the browser can move without the main thread, which is busy building.
   const moving = await gate.evaluate((el) => [...new Set(el.getAnimations({ subtree: true }).flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().flatMap(Object.keys)))]);
@@ -224,11 +225,11 @@ test("the entrance asks one question, and Y answers it", async ({ page }) => {
   const keys = page.locator('nav[aria-label="Worlds"] button');
   expect(await keys.first().evaluate((b: HTMLButtonElement) => { b.focus(); return document.activeElement === b; })).toBe(false);
   const reached: string[] = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     await page.keyboard.press("Tab");
     reached.push(await page.evaluate(() => document.activeElement?.textContent ?? ""));
   }
-  expect(reached).toEqual(["Skip to content", "YYes, let me in", "Skip the walk"]);
+  expect(reached).toEqual(["Skip to content", "sound on", "YYes, let me in", "Skip the walk"]);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await expect(stage(page)).toHaveAttribute("data-gate", "shut");
@@ -238,6 +239,63 @@ test("the entrance asks one question, and Y answers it", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Worlds" })).toBeVisible();
   expect(await keys.first().evaluate((b: HTMLButtonElement) => { b.focus(); return document.activeElement === b; })).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test("the walk is heard once the visitor is in, keys click when pressed, and the speaker button silences it for good", async ({ page }) => {
+  // Counts what is really started, by length: single sounds are short, the air of a place is a six-second loop.
+  await page.addInitScript(() => {
+    const w = window as unknown as { heard: { short: number; air: number; ctx: AudioContext[] } };
+    w.heard = { short: 0, air: 0, ctx: [] };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a) { if ((this.buffer?.duration ?? 0) > 5) w.heard.air++; else w.heard.short++; return start.apply(this, a as []); };
+    const Ctx = window.AudioContext;
+    window.AudioContext = class extends Ctx { constructor(o?: AudioContextOptions) { super(o); w.heard.ctx.push(this); } };
+  });
+  type Heard = { short: number; air: number; ctx: AudioContext[] };
+  const heard = () => page.evaluate(() => { const h = (window as unknown as { heard: Heard }).heard; return { short: h.short, air: h.air, state: h.ctx.map((c) => c.state) }; });
+  await page.goto("/en?3d=1");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  expect(await heard()).toEqual({ short: 0, air: 0, state: [] });
+  await enter(page);
+  await expect.poll(async () => (await heard()).air).toBeGreaterThan(0);
+  expect((await heard()).short).toBeGreaterThan(0);
+
+  // In front of the globe, the floor is a keyboard.
+  await walkTo(page, 2.35);
+  const worlds = page.getByRole("navigation", { name: "Worlds" });
+  await expect(worlds.getByRole("button", { name: "Behind the Glass" })).toHaveAttribute("aria-current", "step", { timeout: 40_000 });
+  await page.waitForTimeout(3000);
+  const before = (await heard()).short;
+  await page.mouse.click(330, 385);
+  await expect.poll(async () => (await heard()).short, { timeout: 20_000 }).toBeGreaterThan(before);
+
+  const speaker = page.getByTestId("sound-toggle");
+  await expect(speaker).toBeInViewport();
+  await speaker.click();
+  await expect(speaker).toHaveAccessibleName("Turn sound on");
+  await expect.poll(async () => (await heard()).state).toEqual(["suspended"]);
+  const quiet = (await heard()).short;
+  await page.mouse.click(330, 385);
+  await page.waitForTimeout(1200);
+  expect((await heard()).short).toBe(quiet);
+  // Remembered, and M is the same switch.
+  await page.reload();
+  await expect(page.getByTestId("gate").getByRole("button", { name: "Turn sound on" })).toBeVisible();
+  await page.keyboard.press("m");
+  await expect(page.getByTestId("gate").getByRole("button", { name: "Turn sound off" })).toBeVisible();
+});
+
+test.describe("on a small phone", () => {
+  test.use({ viewport: { width: 360, height: 640 } });
+  test("name, speaker and menu fit side by side at the end of the walk", async ({ page }) => {
+    await page.goto("/en?3d=1");
+    await enter(page);
+    await page.evaluate(() => document.documentElement.setAttribute("data-journey", "end"));
+    await expect(page.locator("header [data-wordmark]")).toBeVisible();
+    await expect(page.getByTestId("sound-toggle")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Open menu" })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  });
 });
 
 test.describe("reduced motion", () => {

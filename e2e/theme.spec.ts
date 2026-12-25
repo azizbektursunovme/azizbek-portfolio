@@ -93,6 +93,13 @@ test.describe("theme", () => {
     await context.close();
   });
 
+  test("the speaker button belongs to the walk only", async ({ page }) => {
+    for (const path of ["/en", "/en/work/hirara"]) {
+      await page.goto(path);
+      await expect(page.getByTestId("sound-toggle")).toBeHidden();
+    }
+  });
+
   test("the printable CV stays light", async ({ page }) => {
     await page.goto("/cv");
     expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBeNull();

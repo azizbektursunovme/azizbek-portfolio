@@ -410,6 +410,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
   const world: World & { portal: PortalInfo } = {
     scene,
     pose,
+    sounds: { tap: "dig", done: "break", step: () => ["stone", 1, 0.9] },
     portal,
     screens: blocks,
     sun: sunDir,

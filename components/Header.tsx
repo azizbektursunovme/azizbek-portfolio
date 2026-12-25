@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown } from "lucide-react";
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
+import SoundToggle from "@/components/SoundToggle";
 import ThemeToggle from "@/components/ThemeToggle";
 import { navItems, shellCopy } from "@/data/nav";
 import { profile } from "@/data/profile";
@@ -124,7 +125,9 @@ export default function Header({ lang }: { lang: Locale }) {
 
           {/* Theme toggle sits in the bar at every width: beside the CV on desktop, beside Menu on mobile. */}
           <div className="flex items-center gap-2 lg:gap-3">
-            <ThemeToggle lang={lang} />
+            {/* Only the walk makes a sound (app/globals.css). */}
+            <SoundToggle lang={lang} className="walk-only" />
+            <ThemeToggle lang={lang} className="page-only" />
             <Button
               href={profile.cvPath}
               variant="primary"

@@ -71,7 +71,7 @@ export function legends() {
 }
 
 /** Keyboard floor: instanced caps in three widths that dip under the walker and ripple on their own. */
-export function* keyboard(rows: number, cols: number, unit: number, z0: number, seg: number, uniforms: { uFoot: { value: THREE.Vector3 }; uTime: { value: number }; uPulse: { value: THREE.Vector4 } }): Building<THREE.Group> {
+export function* keyboard(rows: number, cols: number, unit: number, z0: number, seg: number, uniforms: { uFoot: { value: THREE.Vector3 }; uTime: { value: number }; uPulse: { value: THREE.Vector4 }; uPress: { value: THREE.Vector3[] } }): Building<THREE.Group & { userData: { sheet: THREE.Texture; at(x: number, z: number): { x: number; z: number } | null } }> {
   const r = rng(12);
   const pal = ["#e5583a", "#1f9c96", "#f0b63c", "#efe6d2", "#3b3346", "#2b2633", "#4d4459", "#2b2633", "#3b3346", "#c94f86"];
   const sheet = legends();
@@ -80,11 +80,11 @@ export function* keyboard(rows: number, cols: number, unit: number, z0: number, 
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, { uSheet: { value: sheet } });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float legend; varying vec2 vK; varying float vL; uniform vec3 uFoot; uniform float uTime; uniform vec4 uPulse;")
+      .replace("#include <common>", `#include <common>\nattribute float legend; varying vec2 vK; varying float vL; uniform vec3 uFoot; uniform float uTime; uniform vec4 uPulse; uniform vec3 uPress[${uniforms.uPress.value.length}];`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         { vec2 c=instanceMatrix[3].xz; vK=uv; vL=legend; float d=distance(c,uFoot.xz);
           float dip=.3*exp(-d*d*.42); float w=.5+.5*sin(uTime*1.1-length(c-vec2(3.,-30.))*.55); dip+=.11*w*w*smoothstep(3.,9.,d);
-          float pr=distance(c,uPulse.xy); float ring=uPulse.w*exp(-pow((pr-uPulse.z)*.75,2.)); dip+=.42*ring; transformed.y-=dip; }`);
+          float pr=distance(c,uPulse.xy); float ring=uPulse.w*exp(-pow((pr-uPulse.z)*.75,2.)); dip+=.42*ring; for(int i=0;i<${uniforms.uPress.value.length};i++) dip+=.36*uPress[i].z*step(distance(c,uPress[i].xy),.05); transformed.y-=dip; }`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vK; varying float vL; uniform sampler2D uSheet;")
       .replace("#include <map_fragment>", `
@@ -93,11 +93,15 @@ export function* keyboard(rows: number, cols: number, unit: number, z0: number, 
   };
   const lists: { m: THREE.Matrix4[]; c: THREE.Color[]; l: number[] }[] = [0, 1, 2].map(() => ({ m: [], c: [], l: [] }));
   const widths = [1, 2, 3];
+  /** Row by row: left edge and middle of every key, for finding the one under a finger. */
+  const plan: [number, number][][] = [];
   for (let j = 0; j < rows; j++) {
     let x = -cols / 2 - r() * 1.5;
+    plan.push([]);
     while (x < cols / 2) {
       const k = r() < 0.74 ? 0 : r() < 0.72 ? 1 : 2;
       const w = widths[k];
+      plan[j].push([x * unit, (x + w / 2) * unit]);
       lists[k].m.push(new THREE.Matrix4().makeTranslation((x + w / 2) * unit, 0, z0 - j * unit));
       lists[k].c.push(new THREE.Color(pal[Math.floor(r() * pal.length)]).multiplyScalar(0.9 + r() * 0.2));
       lists[k].l.push(r() < 0.3 ? 15 : Math.floor(r() * 15));
@@ -116,7 +120,11 @@ export function* keyboard(rows: number, cols: number, unit: number, z0: number, 
     // Beyond 16 m a key is a few pixels tall; a plainer cap does.
     g.add(yield* chunked(m, unit * 8, seg > 2 ? { geometry: keycap(widths[i], unit, 2), from: 16 } : undefined));
   }
-  return Object.assign(g, { userData: { sheet } });
+  const at = (x: number, z: number) => {
+    const j = Math.round((z0 - z) / unit), k = plan[j]?.findLast(([left]) => left <= x);
+    return k ? { x: k[1], z: z0 - j * unit } : null;
+  };
+  return Object.assign(g, { userData: { sheet, at } });
 }
 
 /** Chunky television cabinet around a w×h picture: shell, soft bezel, controls, bulged glass. */

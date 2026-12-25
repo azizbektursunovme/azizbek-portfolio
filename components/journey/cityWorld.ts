@@ -771,6 +771,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
 
   const world: City = {
     scene, pose, screens: signs, sun: sunDir,
+    sounds: { tap: "tear", done: "tear", step: (x, z) => (POOLS.some((p) => Math.abs(p[1] - z) < 2 && Math.abs(p[0] - x) < 1.6) ? ["grass", 1.3, 0.8] : ["stone", 1]) },
     envFrom: cloudSky(DAY, sunDir, 8).dome, envIntensity: 0.8,
     bake: [skin.bake, sky.bake, ...range.bake, ...photos.measure(scene, (o) => (o === sky.dome || o === birds || o.material === grassMat || o.material === leafMat && !o.userData.crown || o.material === coverMat || o === surface ? "none" : o.userData.crown ? "leaf" : "solid"), atlas)],
     portal: withPortal ? { origin, surface, from: 0.83 } : undefined,

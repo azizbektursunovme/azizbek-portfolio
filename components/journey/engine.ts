@@ -4,6 +4,7 @@ import { Governor } from "./governor";
 import type { Quality } from "./quality";
 import { nextTexture, screenOptions } from "./screens";
 import { clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
+import { cue } from "./sound";
 import type { Stroll } from "./stroll";
 import type { PortalInfo } from "./voxelWorld";
 
@@ -127,6 +128,9 @@ export class Engine {
   private last = 0;
   private time = 0;
   private running = false;
+  /** Which step this is, and when the last one sounded. */
+  private beat = 0;
+  private stepped = -1;
   /** Built and waiting behind the entrance. */
   private held = false;
   private gone = false;
@@ -442,7 +446,9 @@ export class Engine {
     if (!s) return;
     const touch = () => {
       if (s.found) return this.open(slug, sample);
-      if (s.hit()) this.found(slug);
+      const done = s.hit(), says = this.slots[this.world]?.world?.sounds;
+      if (s.sound) cue(s.sound); else if (says) cue(done ? says.done : says.tap);
+      if (done) this.found(slug);
       this.ev.onTouch(slug);
     };
     // Someone on their feet has to go there first.
@@ -456,13 +462,15 @@ export class Engine {
     if (!s) return;
     if (!s.found) { s.reveal(); this.found(slug); }
     this.focused = s;
+    cue(s.sound ?? "open");
     s.engage?.(true);
     s.show?.(sample);
     this.ev.onOpen(slug, sample);
   }
   /** Turn the open thing to its i-th sample. */
-  show(i: number) { this.focused?.show?.(i); }
+  show(i: number) { this.focused?.show?.(i); cue(this.focused?.sound === "paper" ? "paper" : "type"); }
   close() {
+    if (this.focused) cue("close");
     this.focused?.engage?.(false);
     this.focused = null;
   }
@@ -488,6 +496,9 @@ export class Engine {
     else if (this.roaming) {
       const p = this.ground();
       if (p) this.roaming.go(p);
+    } else if (!this.focused) {
+      const p = this.ground();
+      if (p) this.slots[this.world]?.world?.poke?.(p.x, p.z);
     }
     return slug;
   }
@@ -601,6 +612,16 @@ export class Engine {
       this.ev.onRoam(!!roam);
     }
     roam?.update(dt);
+    // ---- feet ----
+    const beat = roam ? Math.floor(roam.stride * 2) : Math.floor((this.walk * 2.2) / (Math.PI * 2));
+    if (beat !== this.beat) {
+      this.beat = beat;
+      if (w.sounds && this.time - this.stepped > 0.2 && (roam ? roam.speed > 0.25 : this.entered > 0.5)) {
+        this.stepped = this.time;
+        const [name, gain, rate] = w.sounds.step(this.cam.position.x, this.cam.position.z);
+        cue(name, { gain: gain * (roam ? 0.45 + 0.4 * Math.min(1.5, roam.speed / 1.4) : 0.8), rate, pan: beat % 2 ? 0.14 : -0.14 });
+      }
+    }
     this.plan(i, t);
     this.ev.onProgress(i, t);
 
@@ -668,7 +689,7 @@ export class Engine {
       if (this.rest > this.gov.scale) { this.settle = Math.max(this.settle, 2); this.resize(); }
     }
     // Nobody misses the work: anything left closed opens as the visitor walks on.
-    for (const s of w.screens) if (!s.found && t > s.window[1] - 0.035) { s.reveal(); this.found(s.slug); }
+    for (const s of w.screens) if (!s.found && t > s.window[1] - 0.035) { s.reveal(); this.found(s.slug); if (w.sounds) cue(w.sounds.done, { gain: 0.5 }); }
 
     const f: Frame = { t, time: this.time, dt, camera: this.cam, active: true, pointer: this.pointer };
     w.update(f);

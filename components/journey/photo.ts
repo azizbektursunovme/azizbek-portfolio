@@ -29,7 +29,7 @@ interface Slide {
 }
 
 /** Undoes the colour grade of the final pass, so that a photograph comes out of it as it went in. */
-const ungrade = (g: Grade) => {
+export const ungrade = (g: Grade) => {
   const f = (n: number) => n.toFixed(5), v = (c: THREE.Color) => `vec3(${f(c.r)},${f(c.g)},${f(c.b)})`;
   return /* glsl */ `
   vec3 ungrade(vec3 s){

@@ -113,5 +113,7 @@ export const journeyCopy = {
   yesHint: { en: "Click, or press Y" },
   wait: { en: "Building the world" },
   granted: { en: "Access granted" },
+  soundOn: { en: "Turn sound on" },
+  soundOff: { en: "Turn sound off" },
   calm: { en: "Your device asks for less motion, so nothing here moves until you say yes." },
 } satisfies Record<string, Localized>;

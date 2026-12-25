@@ -32,6 +32,9 @@ export const shellCopy = {
   /** Screen-reader suffix on links with target="_blank". */
   newTab: { en: "(opens in a new tab)" } as Localized,
   mainNav: { en: "Main" } as Localized,
+  /** Sound button on the walk; the label names the action. */
+  soundOff: { en: "Turn sound off" } as Localized,
+  soundOn: { en: "Turn sound on" } as Localized,
   /** Theme toggle labels: they name the action, not the current state. */
   themeToLight: { en: "Switch to light theme" } as Localized,
   themeToDark: { en: "Switch to dark theme" } as Localized,

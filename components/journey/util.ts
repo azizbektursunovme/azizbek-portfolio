@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Cue } from "./sound";
 import type { Spot, Stroll } from "./stroll";
 
 /** Small seeded PRNG (mulberry32), so every visitor walks through the same world. */
@@ -89,6 +90,10 @@ export interface World {
   bake?: ((r: THREE.WebGLRenderer) => void)[];
   /** Extra pass before the main one (puddle reflections). */
   prepass?(r: THREE.WebGLRenderer, eye: THREE.PerspectiveCamera): void;
+  /** What a tap on a hidden project sounds like, the last tap, and a step on this ground. */
+  sounds?: { tap: Cue; done: Cue; step(x: number, z: number): [Cue, number, number?] };
+  /** A tap on the ground itself; true when something there gave way. */
+  poke?(x: number, z: number): boolean;
   dispose(): void;
 }
 
@@ -146,6 +151,8 @@ export interface ScreenHandle {
   /** Turn to the i-th thing it holds. */
   show?(i: number): void;
   /** Where someone walking about has to stand to look at or touch it; null when they already are close enough. */
+  /** What touching or opening it sounds like. */
+  sound?: Cue;
   approach?(from: Stroll, i: number, aspect: number): Spot | null;
 }
 

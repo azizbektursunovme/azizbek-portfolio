@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import type { Tier } from "./quality";
+import { sound } from "./sound";
 import css from "./gate.module.css";
 
 /*
@@ -12,7 +13,7 @@ import css from "./gate.module.css";
  * `transform` and `opacity` move here, which the browser animates on its own.
  */
 export type GateState = "shut" | "asked" | "opening" | "open";
-export interface GateCopy { title: string; hint: string; yes: string; wait: string; granted: string; calm: string }
+export interface GateCopy { title: string; hint: string; yes: string; wait: string; granted: string; calm: string; soundOn: string; soundOff: string }
 
 /** Rows of the build log, from the marks the engine leaves (engine.ts, `journey:…`). */
 type Step = "queued" | "building" | "ready";
@@ -78,12 +79,17 @@ export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: {
     ...worlds.map((w, i): [string, string, Step] => [`world ${i + 1}`, w, steps[i]]),
   ];
 
+  const loud = useSyncExternalStore(sound.subscribe, sound.get, sound.server);
+
   return (
     <div ref={hold} className={css.gate} data-state={state} data-testid="gate">
       <i className={cn(css.half, css.top)} aria-hidden="true" />
       <i className={cn(css.half, css.bottom)} aria-hidden="true" />
       <i className={css.seam} aria-hidden="true" />
       <div className={css.inside}>
+        <button type="button" className={css.sound} aria-label={loud ? copy.soundOff : copy.soundOn} onClick={() => sound.set(!loud)}>
+          <span aria-hidden="true">sound</span> <b aria-hidden="true">{loud ? "on" : "off"}</b>
+        </button>
         <div className={css.rain} aria-hidden="true">
           {RAIN.map((s, i) => <span key={i} style={{ "--i": i } as React.CSSProperties}>{s}</span>)}
         </div>

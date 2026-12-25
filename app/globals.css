@@ -203,6 +203,16 @@ html.webgl.js[data-journey] :is([data-light], #site-footer),
 html.webgl[data-hydrated][data-journey] :is([data-light], #site-footer) {
   display: none;
 }
+/* Controls that only mean something on the walk. */
+html:not([data-journey]) .walk-only {
+  display: none;
+}
+/* The walk looks the same in both themes; a narrow bar gives the place to the speaker. */
+@media (max-width: 479px) {
+  html[data-journey] .page-only {
+    display: none;
+  }
+}
 /* At the entrance there is only the question. */
 html[data-journey="gate"] header {
   opacity: 0;

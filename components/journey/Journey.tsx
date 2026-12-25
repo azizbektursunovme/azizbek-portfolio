@@ -8,6 +8,7 @@ import type { RoomData, RoomLink } from "@/data/room";
 import { cn } from "@/lib/cn";
 import Gate, { type GateState } from "./Gate";
 import { classify, forced, pickTier, QUALITY, renderer, walks, type Tier } from "./quality";
+import { cue, sound, type Place } from "./sound";
 import css from "./journey.module.css";
 
 export interface JourneyProject {
@@ -37,6 +38,8 @@ const LENGTHS = [1, 1.15, 1.25, 0.35];
 const TOTAL = LENGTHS.reduce((a, b) => a + b, 0);
 /** Where each world begins on the track, 0..1. */
 const STARTS = LENGTHS.map((_, i) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / TOTAL);
+
+const PLACES: Place[] = ["valley", "city", "signal", "room"];
 
 /** Things in the workshop go by this name in the engine. */
 const inRoom = (slug: string) => slug.startsWith("room-");
@@ -76,6 +79,8 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   const card = useRef<HTMLDivElement>(null);
   const lost = useRef(0);
   const seen = useRef<string[]>([]);
+  /** The world last heard, to tell a crossing from the first arrival. */
+  const at = useRef(-1);
   const [phase, setPhase] = useState<Phase>("idle");
   const [gate, setGate] = useState<GateState>(() => (inside ? "open" : "shut"));
   const [tier, setTier] = useState<Tier | null>(null);
@@ -137,6 +142,8 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
 
   /** The answer at the entrance. Given early, it opens by itself once the world is there. */
   const yes = useCallback(() => {
+    // Inside the click or key press: only here may a page begin to sound.
+    sound.wake();
     start();
     setGate((g) => (g === "shut" ? "asked" : g));
   }, [start]);
@@ -144,6 +151,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     if (gate !== "asked" || phase !== "ready") return;
     inside = true;
     engine.current?.enter();
+    cue("yes");
     setGate("opening");
   }, [gate, phase]);
   useEffect(() => {
@@ -171,8 +179,15 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     /** Boxes of the names already placed in this frame. */
     const spots: number[][] = [];
     const events: EngineEvents = {
-      onReady: () => setPhase("ready"),
-      onWorld: setWorld,
+      onReady: () => {
+        setPhase("ready");
+        sound.prepare();
+      },
+      onWorld: (w) => {
+        if (at.current >= 0 && at.current !== w) cue("cross");
+        at.current = w;
+        setWorld(w);
+      },
       onFound: (slug) => {
         seen.current.push(slug);
         setFound((f) => ({ ...f, [slug]: true }));
@@ -344,6 +359,31 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     },
     [],
   );
+
+  // What one hears: the air of the place, silence outside the walk and in the background.
+  useEffect(() => {
+    if (phase === "off" || outside) return sound.at(null);
+    sound.at(PLACES[world]);
+  }, [phase, outside, world]);
+  useEffect(() => {
+    const seen = () => sound.rest(document.hidden);
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== "KeyM" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+      sound.set(!sound.get());
+    };
+    // Coming back from another page there is no entrance to press.
+    const first = () => { if (inside) sound.wake(); };
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    window.addEventListener("keydown", key);
+    window.addEventListener("pointerdown", first);
+    return () => {
+      document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("pointerdown", first);
+      sound.at(null);
+    };
+  }, []);
 
   // On the walk the header wears its own style, and the light version and the
   // footer are gone; at the far end the header gives the name (app/globals.css).
@@ -631,7 +671,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
         {gate === "open" ? null : (
           <Gate
             state={gate}
-            copy={{ title: copy.ready, hint: copy.yesHint, yes: copy.yes, wait: copy.wait, granted: copy.granted, calm: copy.calm }}
+            copy={{ title: copy.ready, hint: copy.yesHint, yes: copy.yes, wait: copy.wait, granted: copy.granted, calm: copy.calm, soundOn: copy.soundOn, soundOff: copy.soundOff }}
             worlds={stops.map((s) => s.name)}
             found={`${stops.reduce((n, s) => n + s.projects.length, 0)} projects · ${room.items.length} things to open`}
             gpu={renderer}

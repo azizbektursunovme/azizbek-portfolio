@@ -1,6 +1,40 @@
 import * as THREE from "three";
 import { mast } from "./cityParts";
 import type { Horizon } from "./nature";
+import { ungrade } from "./photo";
+import { forget, grab } from "./screens";
+import type { Grade } from "./util";
+
+/** What one sees out of the window and back through the star: pictures, with the drawn views standing in until they are there. */
+export class Views {
+  private gone = new AbortController();
+  private asked = false;
+  private none = Object.assign(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), { needsUpdate: true });
+  readonly uniforms = {
+    uStar: { value: this.none as THREE.Texture }, uCityDay: { value: this.none as THREE.Texture }, uCityDusk: { value: this.none as THREE.Texture },
+    /** 1 once the pictures are up: star, city. */
+    uHave: { value: new THREE.Vector2() },
+  };
+  readonly glsl: string;
+  constructor(g: Grade, private small: boolean) {
+    this.glsl = `${ungrade(g)} uniform sampler2D uStar,uCityDay,uCityDusk; uniform vec2 uHave; vec3 shown(vec3 c){ return ungrade(pow(c,vec3(1./2.2))); }`;
+  }
+  load() {
+    if (this.asked) return;
+    this.asked = true;
+    const u = this.uniforms, get = (name: string, put: (t: THREE.Texture) => void) => grab(this, `/journey/room/${name}${this.small ? "-s" : ""}.webp`, this.gone.signal, (t) => { t.generateMipmaps = true; put(t); });
+    get("star", (t) => { u.uStar.value = t; u.uHave.value.x = 1; });
+    const city = (k: "uCityDay" | "uCityDusk") => (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; u[k].value = t; if (u.uCityDay.value !== this.none && u.uCityDusk.value !== this.none) u.uHave.value.y = 1; };
+    get("city-day", city("uCityDay"));
+    get("city-dusk", city("uCityDusk"));
+  }
+  dispose() {
+    this.gone.abort();
+    forget(this);
+    for (const k of ["uStar", "uCityDay", "uCityDusk"] as const) if (this.uniforms[k].value !== this.none) this.uniforms[k].value.dispose();
+    this.none.dispose();
+  }
+}
 
 const COMMON = /* glsl */ `
   uniform float uDay;
@@ -12,19 +46,22 @@ const COMMON = /* glsl */ `
   float trees(float a){ return -.19+.04*n1(a*38.)+.02*n1(a*120.); }`;
 
 /** What the window looks out on: the city below, the mast, the range behind it. By day and after sunset. */
-export function outlook(h: Horizon, uDay: { value: number }) {
+export function outlook(h: Horizon, uDay: { value: number }, views: Views) {
   const out = new THREE.Group();
   const back = new THREE.Mesh(
     // All the way round: from beside the window the visitor looks out sideways.
     new THREE.SphereGeometry(58, 32, 16),
     new THREE.ShaderMaterial({
       depthWrite: false, fog: false, side: THREE.BackSide,
-      uniforms: { uDay, uLand: { value: h.texture }, uLandA: { value: new THREE.Vector3(h.halfAngle, h.from, h.height) } },
+      uniforms: { uDay, uLand: { value: h.texture }, uLandA: { value: new THREE.Vector3(h.halfAngle, h.from, h.height) }, ...views.uniforms },
       vertexShader: "varying vec3 vP; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }",
       fragmentShader: /* glsl */ `
-        varying vec3 vP; uniform sampler2D uLand; uniform vec3 uLandA; ${COMMON}
+        varying vec3 vP; uniform sampler2D uLand; uniform vec3 uLandA; ${COMMON} ${views.glsl}
         void main(){
           vec3 d=normalize(vP-cameraPosition); float a=atan(d.x,-d.z), y=d.y;
+          // The picture is wrapped around the window; past its edges it goes on mirrored. Far as the city is, it moves a little with a step to the side.
+          if(uHave.y>.5){ vec2 q=vec2(.5+(a+cameraPosition.x*.02)/1.3,.555+(y/max(length(d.xz),.05)-(cameraPosition.y-1.64)*.02)*1.367); q.y=min(q.y,.995); vec2 k=vec2(q.x,1.-q.y);
+            vec3 day=pow(texture2D(uCityDay,k).rgb,vec3(1.28)), dusk=texture2D(uCityDusk,k).rgb; gl_FragColor=vec4(shown(mix(dusk,day,uDay)),1.); return; }
           vec3 day=mix(vec3(1.2,.9,.58),vec3(.42,.62,.9),smoothstep(-.02,.4,y)); day+=vec3(.9,.5,.16)*exp(-length(vec2(a+.5,y-.4))*3.4);
           float cl=n1(a*7.+3.)*.5+n1(a*17.+y*30.)*.3+n1(y*70.+a*5.)*.2; day=mix(day,vec3(1.3,1.02,.76),smoothstep(.5,.75,cl)*smoothstep(.06,.2,y)*.55);
           vec3 dusk=mix(vec3(.95,.34,.15),vec3(.05,.085,.2),smoothstep(-.02,.26,y)); dusk=mix(dusk,vec3(.018,.03,.085),smoothstep(.2,.6,y));
@@ -46,9 +83,9 @@ export function outlook(h: Horizon, uDay: { value: number }) {
   const spire = new THREE.Mesh(
     mast().scale(0.092, 0.092, 0.092).translate(-9.4, -4.6, -52),
     new THREE.ShaderMaterial({
-      fog: false, uniforms: { uDay },
+      fog: false, uniforms: { uDay, uHave: views.uniforms.uHave },
       vertexShader: "varying vec3 vP,vN; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }",
-      fragmentShader: `varying vec3 vP,vN; ${COMMON} void main(){ vec3 d=normalize(vP-cameraPosition); float a=atan(d.x,-d.z);
+      fragmentShader: `varying vec3 vP,vN; uniform vec2 uHave; ${COMMON} void main(){ if(uHave.y>.5) discard; vec3 d=normalize(vP-cameraPosition); float a=atan(d.x,-d.z);
         if(d.y<trees(a)) discard; for(int i=1;i<4;i++){ vec3 b=row(float(i),a); if(d.y<b.z&&b.y>.04) discard; }
         float l=max(dot(normalize(vN),normalize(vec3(-.8,.3,-.35))),0.); vec3 c=mix(vec3(.05,.05,.075),vec3(.36,.33,.32)+vec3(1.2,.78,.42)*l,uDay); c=mix(c,haze(),.3); float t=(vP.y+4.6)/13.8; c+=vec3(3.,.3,.12)*(1.-uDay)*smoothstep(.012,.0,abs(fract(t*5.)-.5)*.1)*step(.4,t); gl_FragColor=vec4(c,1.); }`,
     }),
@@ -83,14 +120,16 @@ export function shafts(w: number, y0: number, y1: number, z: number, sun: THREE.
 }
 
 /** The star the visitor came through: beyond it glows the world behind the glass, with its floor of keys. */
-export function starDoor(shape: THREE.Shape, uDay: { value: number }, time: { value: number }) {
+export function starDoor(shape: THREE.Shape, uDay: { value: number }, time: { value: number }, views: Views) {
   return new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
     new THREE.ShaderMaterial({
-      uniforms: { uDay, uT: time },
+      uniforms: { uDay, uT: time, ...views.uniforms },
       vertexShader: "varying vec3 vP; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }",
-      fragmentShader: `varying vec3 vP; uniform float uDay,uT; float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      fragmentShader: `varying vec3 vP; uniform float uDay,uT; ${views.glsl} float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
         void main(){ vec3 d=normalize(vP-cameraPosition); d.z=max(d.z,.05); float y=d.y/length(d.xz);
+          // The hall of televisions, as deep as it was: the picture was taken through a lens 66 degrees high.
+          if(uHave.x>.5){ vec2 k=vec2(-d.x,d.y)/d.z/vec2(1.1545,.6494)*.5; k=clamp(k/(1.+.35*dot(k,k))+vec2(.5,.52),.004,.996); vec3 c=texture2D(uStar,vec2(k.x,1.-k.y)).rgb; gl_FragColor=vec4(shown(c)*(1.+.05*sin(uT*7.)*sin(uT*2.3)),1.); return; }
           vec3 c=mix(vec3(.3,.085,.085),vec3(.035,.014,.05),smoothstep(-.02,.4,y)); c+=vec3(.5,.2,.09)*exp(-abs(y)*8.)*.5;
           if(y<0.){ float k=(cameraPosition.y+.9)/max(-d.y,.02); vec2 p=vec2(vP.x,vP.z)+d.xz*k*.55; vec2 g=p*vec2(1.5,1.7); g.x+=step(1.,mod(g.y,2.))*.4; vec2 i=floor(g),f=abs(fract(g)-.5); float r=h(i); float cap=smoothstep(.47,.41,max(f.x,f.y)); float top=smoothstep(.4,.3,max(f.x,f.y));
             vec3 q=r<.45?vec3(.09,.06,.1):r<.6?vec3(.8,.75,.62):r<.72?vec3(.85,.28,.12):r<.84?vec3(.08,.5,.45):r<.93?vec3(.95,.62,.12):vec3(.75,.16,.38); vec3 keys=q*(.35+.65*top)*cap+vec3(.015,.008,.02); c=mix(keys,c,smoothstep(7.,46.,k)); }

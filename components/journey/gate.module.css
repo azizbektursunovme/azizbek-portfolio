@@ -11,6 +11,11 @@
 .inside { position: absolute; inset: 0; display: grid; align-items: center; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.6, 0, 0.9, 0.4); }
 .body { position: relative; display: grid; justify-items: start; padding: 1.5rem clamp(1.25rem, 7vw, 8rem) 3.75rem; }
 
+.sound { position: absolute; z-index: 1; top: 1.25rem; right: clamp(1rem, 3.4vw, 3.5rem); min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: none; color: var(--dim); font: 500 0.875rem/1 var(--font-mono); cursor: pointer; }
+.sound b { font-weight: 500; color: var(--phosphor); }
+.sound:hover { color: var(--soft); }
+.sound:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
 /* --- falling columns, fainter toward the text --- */
 .rain { --dense: 0.55; position: absolute; inset: 0 0 0 52%; overflow: hidden; }
 .rain span {
