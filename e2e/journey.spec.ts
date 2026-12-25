@@ -182,6 +182,42 @@ test("one button ends the scrolling in the workshop, and the keys walk at once",
   expect(await page.evaluate(() => window.scrollY)).toBe(at);
 });
 
+test("the resume folds into a plane, flies above the clouds and hands over the contacts", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/en?3d=low");
+  await enter(page);
+  const worlds = page.getByRole("navigation", { name: "Worlds" });
+  await worlds.getByRole("button", { name: "The Workshop" }).click();
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 70_000 });
+  await page.getByRole("button", { name: /^Got a project/ }).click();
+  await expect(stage(page)).toHaveAttribute("data-fly", "fold");
+  await expect(stage(page)).toHaveAttribute("data-fly", "up", { timeout: 70_000 });
+  await expect(worlds.getByRole("button", { name: "Above the Clouds" })).toHaveAttribute("aria-current", "step");
+  await page.getByRole("button", { name: "Skip the flight" }).click();
+  const letter = page.getByRole("region", { name: "Got a project? I’m open." });
+  await expect(letter).toBeVisible({ timeout: 40_000 });
+  await expect(letter).toBeFocused();
+  await expect(letter.getByRole("link", { name: "Write to me" })).toHaveAttribute("href", /^mailto:.+@.+/);
+  for (const name of ["Telegram", "LinkedIn", "Instagram"]) await expect(letter.getByRole("link", { name })).toHaveAttribute("href", /^https:/);
+  await letter.getByRole("button", { name: "Back to the workshop" }).click();
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 40_000 });
+  await expect(stage(page)).not.toHaveAttribute("data-fly");
+  expect(errors).toEqual([]);
+});
+
+test("the fifth key flies straight up from the first world, and one can walk it again from there", async ({ page }) => {
+  await page.goto("/en?3d=low");
+  await enter(page);
+  const worlds = page.getByRole("navigation", { name: "Worlds" });
+  await worlds.getByRole("button", { name: "Above the Clouds" }).click();
+  await expect(stage(page)).toHaveAttribute("data-fly", "up", { timeout: 70_000 });
+  await expect(page.getByRole("region", { name: "Got a project? I’m open." })).toBeVisible({ timeout: 90_000 });
+  await page.getByRole("button", { name: "Walk it again" }).click();
+  await expect(stage(page)).not.toHaveAttribute("data-fly", /./, { timeout: 70_000 });
+  await expect(worlds.getByRole("button", { name: "Lantern Valley" })).toHaveAttribute("aria-current", "step", { timeout: 30_000 });
+});
+
 test("on a touch screen a stick walks the workshop", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();

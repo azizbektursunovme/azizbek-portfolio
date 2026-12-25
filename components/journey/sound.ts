@@ -6,7 +6,7 @@
  */
 export type Cue =
   | "key" | "keySoft" | "dig" | "break" | "tear" | "dial" | "tune" | "grass" | "stone" | "wood" | "carpet"
-  | "switch" | "roll" | "cup" | "china" | "leaves" | "paper" | "open" | "close" | "door" | "yes" | "type" | "cross";
+  | "switch" | "roll" | "cup" | "china" | "leaves" | "paper" | "open" | "close" | "door" | "yes" | "type" | "cross" | "whoosh";
 export interface CueOptions {
   /** 0..1, on top of the sound's own level. */
   gain?: number;
@@ -15,7 +15,7 @@ export interface CueOptions {
   /** Playback speed: below 1 deeper and longer. */
   rate?: number;
 }
-export type Place = "valley" | "city" | "signal" | "room";
+export type Place = "valley" | "city" | "signal" | "room" | "sky";
 export interface Bank {
   play(name: Cue, o: CueOptions): void;
   /** The air of a place; null for silence. */

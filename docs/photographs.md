@@ -15,6 +15,7 @@ into a photograph by an image model.
 | Empty workshop, taken from six places and worked onto its surfaces | `public/journey/room/walls.webp`, `walls.bin` | `roomShots.ts`, `scripts/room-sheet` | Nano Banana 3 |
 | The same in the evening, made from the day pictures | `public/journey/room/walls-dusk.webp` | same; fetched when the lamp is first lit | Nano Banana 3 |
 | View from the window, day and dusk | `public/journey/room/city-{day,dusk}.webp` | `roomView.ts` | FLUX.2 klein 4B |
+| Sea of clouds at sunset, 180 degrees wide; `-m` is the middle for upright phones | `public/journey/sky/clouds.webp` | `skyWorld.ts`; colours on top, how solid the clouds are along the horizon below | worked out by a program of our own (light marched through noise), no image model |
 | Hall of televisions seen through the star | `public/journey/room/star.webp` | `roomView.ts` | a still of our own scene |
 
 Files ending in `-s` are the small versions for ordinary devices.

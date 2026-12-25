@@ -94,6 +94,10 @@ export interface World {
   sounds?: { tap: Cue; done: Cue; step(x: number, z: number): [Cue, number, number?] };
   /** A tap on the ground itself; true when something there gave way. */
   poke?(x: number, z: number): boolean;
+  /** Leaving by paper plane: what is seen `s` seconds after the visitor stood at `from`. */
+  depart?(s: number, from: Pose, out: Pose): void;
+  /** They are back: everything where it was. */
+  home?(): void;
   dispose(): void;
 }
 
@@ -102,6 +106,8 @@ export interface Pose {
   look: THREE.Vector3;
   /** Vertical field of view in degrees, where it should differ from the usual one. */
   fov?: number;
+  /** Leaning to the side, in radians. */
+  roll?: number;
 }
 
 export interface Frame {

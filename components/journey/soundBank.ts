@@ -97,6 +97,7 @@ const TAKES: Record<Cue, [number, number, Take]> = {
     return o;
   }],
   type: [0.34, 0.04, (r) => { const o = make(0.09); click(o, 0, 1.2 + r() * 0.5, 0.7, r); return o; }],
+  whoosh: [0.55, 0.2, (r) => { const o = make(1.9); hiss(o, 0, 1.7, 260, 3200, 1, swell(0.62), r); hiss(o, 0.5, 1.1, 2400, 7600, 0.3, swell(0.5), r); return o; }],
   cross: [0.5, 0.5, (r) => { const o = make(1.6); hiss(o, 0, 1.4, 180, 1700, 1, swell(0.45), r); hiss(o, 0.2, 1, 1200, 6000, 0.25, swell(0.5), r); return o; }],
 };
 /** For the tests: one take of a sound, as it would be played. */
@@ -182,6 +183,7 @@ export function createBank(ctx: AudioContext): Bank {
     valley: { bands: [[320, 0.5, 0.26, 0.07], [2600, 0.8, 0.05, 0.13]], tones: [], now: [2.2, 7, (to) => bird(to, 2600, 0.05)] },
     city: { bands: [[240, 0.5, 0.24, 0.05], [3400, 0.7, 0.075, 0.11]], tones: [], now: [3, 9, (to) => bird(to, 3300, 0.032)] },
     signal: { bands: [[5200, 0.8, 0.018, 0.4]], tones: [[55, 0.05], [82.6, 0.03], [110.3, 0.022], [164.9, 0.012]], now: [2.5, 6, (to) => spark(to)] },
+    sky: { bands: [[260, 0.45, 0.30, 0.09], [900, 0.6, 0.11, 0.16], [4200, 0.7, 0.03, 0.21]], tones: [] },
     room: { bands: [[180, 0.5, 0.14, 0.04], [1100, 0.7, 0.018, 0.08]], tones: [[60, 0.006]], now: [6, 16, (to) => bird(to, 3000, 0.012)] },
   };
   const tone = (to: AudioNode, at: number, hz: number, to2: number, len: number, level: number, pan: number) => {

@@ -3,7 +3,7 @@ import type { Localized } from "./types";
 /* Copy and casting for the 3D walk that opens the home page. */
 
 export interface JourneyStop {
-  id: "valley" | "city" | "signal" | "room";
+  id: "valley" | "city" | "signal" | "room" | "sky";
   name: Localized;
   /** What to do with the thing that hides a project. */
   action: Localized;
@@ -20,7 +20,7 @@ const shot = (slug: string) => `/work/${slug}/desktop-full.webp`;
 const strip = (slug: string) => `/journey/${slug}.webp`;
 const small = (slug: string) => `/journey/s/${slug}.webp`;
 
-export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop] = [
+export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, JourneyStop] = [
   {
     id: "valley",
     name: { en: "Lantern Valley" },
@@ -76,7 +76,20 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop] 
     },
     projects: [],
   },
+  {
+    // Not on the scroll track: the resume from the desk flies there as a paper plane.
+    id: "sky",
+    name: { en: "Above the Clouds" },
+    action: { en: "Write to me" },
+    line: {
+      en: "My resume, folded once more. Hold on.",
+    },
+    projects: [],
+  },
 ];
+
+/** What the plane writes above the clouds. */
+export const journeySky: Localized = { en: "Let’s build it." };
 
 /** Words printed on the tape in the last world. */
 export const journeyTape: Localized<string[]> = {
@@ -113,6 +126,20 @@ export const journeyCopy = {
   walkTouch: { en: "Walk: the stick, or tap the floor" },
   openThing: { en: "Open: click any object" },
   openTouch: { en: "Open: tap any object" },
+  /** The way out by paper plane, and what waits at its end. */
+  fly: { en: "Got a project?" },
+  flyHint: { en: "Take the paper plane" },
+  fold: { en: "Fold it and fly" },
+  skipFlight: { en: "Skip the flight" },
+  openTo: { en: "Got a project? I’m open." },
+  openLine: { en: "Write me a line. It flies straight to me." },
+  email: { en: "Email" },
+  write: { en: "Write to me" },
+  toLabel: { en: "To" },
+  to: { en: "Launch" },
+  seatLabel: { en: "Seat" },
+  land: { en: "Back to the workshop" },
+  again: { en: "Walk it again" },
   /** The entrance. */
   ready: { en: "Are you ready?" },
   yes: { en: "Yes, let me in" },

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { box, lattice, merge } from "./cityParts";
 import { mountains } from "./cityNature";
 import { makeMotes } from "./parts";
+import { AHEAD, paperPlane, printed, seat, TAKEOFF } from "./paperPlane";
 import { RoomPhotos } from "./photo";
 import type { Quality } from "./quality";
 import { LAMP, RING, ROOM, adras, carpet, glaze, roomMaterials, surfaces } from "./roomLight";
@@ -10,7 +11,7 @@ import { contactScreen, homeScreen, sketchPage, toolBoard, type Fonts, type Room
 import * as parts from "./roomParts";
 import { Display, Print, budget, type Sample } from "./roomScreens";
 import { Views, outlook, shafts, starDoor } from "./roomView";
-import type { View } from "./screens";
+import { forget, grab, type View } from "./screens";
 import { cue, type Cue } from "./sound";
 import { BODY, EYES, Stroll, type Roller, type Spot } from "./stroll";
 import { ROOM_EYE, clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
@@ -162,7 +163,7 @@ class Thing implements ScreenHandle {
   dispose() { this.target.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); this.o.dispose?.(); }
 }
 
-export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality, still = false): Building<Room> {
+export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality, still = false, narrow = false): Building<Room> {
   const fine = quality.tier !== "low";
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0a0c");
@@ -403,8 +404,9 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       id, anchor: V(at[0], DESK + 0.06, at[1]), hits: [{ s: [w, 0.04, h], at: V(at[0], DESK + 0.02, at[1]), yaw }], views: [{ ...held, w, h }], foot, body: g, held,
       show: (i) => p.show(i), update: (f, k, n) => p.update(f.dt, n, k), dispose: () => p.dispose(),
     });
+    return g;
   };
-  sheet("resume", 0.21, 0.297, [-0.36, -5.52], 0.14, 0.002, white);
+  const cv = sheet("resume", 0.21, 0.297, [-0.36, -5.52], 0.14, 0.002, white);
   sheet("sketchbook", 0.3, 0.21, [0.9, -5.53], -0.1, 0.012, black, (g) => {
     const rings: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 16; i++) rings.push(new THREE.TorusGeometry(0.007, 0.0012, 6, 12).rotateY(Math.PI / 2).translate(-0.13 + (i * 0.26) / 15, 0.105, -0.004));
@@ -667,8 +669,46 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     out.look.set(x - Math.sin(yaw) * Math.cos(pitch) * 5, EYE + Math.sin(pitch) * 5, z - Math.cos(yaw) * Math.cos(pitch) * 5);
   };
 
+  // ---------- the way out ----------
+  // The resume rises from the desk, folds itself into a plane and flies out of the window with the visitor behind it.
+  const folded = paperPlane(), leaf = printed(new THREE.MeshStandardMaterial({ color: "#fff6e6", roughness: 0.9, side: THREE.DoubleSide, emissive: "#ffedd6", emissiveIntensity: 0.32 }));
+  const dart = new THREE.Mesh(folded.geometry, leaf);
+  dart.castShadow = true;
+  dart.visible = false;
+  scene.add(dart);
+  const gone = new AbortController(), aloft = seat(narrow);
+  const print = src.samples.resume[0]?.image;
+  if (print) grab(folded, print, gone.signal, (t) => { t.wrapT = THREE.RepeatWrapping; t.repeat.y = -1; t.generateMipmaps = true; leaf.map = leaf.emissiveMap = t; leaf.needsUpdate = true; });
+  const HELD = V(0, 1.78, -4.98), EYE_AT = V(0, 1.66, narrow ? -4.1 : -4.24), OUT = V(0, 2, -7.2), RAISED = turn(0, -0.12), SHOWN = turn(0, -Math.PI / 2 + 0.5), LEVEL = turn(0, -Math.PI / 2 + 0.035), tilt = new THREE.Quaternion();
+  const depart = (s: number, from: Pose, out: Pose) => {
+    const came = smooth(0, 1.15, s), up = smooth(0.15, 1.1, s), k = clamp((s - 1.05) / 2.35), go = clamp((s - TAKEOFF.hold) / (TAKEOFF.out - TAKEOFF.hold));
+    cv.visible = false;
+    dart.visible = true;
+    folded.fold(k);
+    // Off the desk, held up to be read, then level with its nose to the window.
+    dart.position.lerpVectors(cv.position, HELD, up);
+    dart.position.y += Math.sin(Math.PI * up) * 0.08;
+    dart.quaternion.slerpQuaternions(cv.quaternion, RAISED, up).slerp(SHOWN, smooth(0.42, 1, k)).slerp(LEVEL, smooth(0, 0.35, go));
+    // Against the light the paper glows; outside, the sky is all around it.
+    leaf.emissiveIntensity = lerp(0.32, 0.08, go);
+    leaf.color.setScalar(lerp(1, 0.62, go));
+    const air = smooth(0.8, 1, k) * (1 - go);
+    dart.position.y += Math.sin(s * 3.1) * 0.012 * air - 0.13 * smooth(0.45, 1, k) * (1 - go);
+    dart.quaternion.multiply(tilt.setFromAxisAngle(V(0, 1, 0), Math.sin(s * 2.3) * 0.07 * air + Math.sin(go * Math.PI) * 0.24));
+    out.pos.lerpVectors(from.pos, EYE_AT, came);
+    out.look.lerpVectors(from.look, HELD, came);
+    if (go > 0) {
+      const rush = Math.pow(go, 2.1), fly = Math.pow(go, 1.45), end = OUT.clone().add(aloft.at), big = Math.pow(smooth(0.3, 1, go), 1.6);
+      out.pos.lerpVectors(EYE_AT, OUT, rush);
+      out.look.lerp(OUT.clone().add(AHEAD), smooth(0, 1, go));
+      dart.position.set(lerp(HELD.x, end.x, fly) + Math.sin(go * Math.PI) * 0.12, (1 - fly) * (1 - fly) * (HELD.y - 0.13) + 2 * fly * (1 - fly) * 2.35 + fly * fly * end.y, lerp(HELD.z, end.z, fly));
+      dart.scale.setScalar(lerp(1, aloft.scale, big));
+    } else dart.scale.setScalar(1);
+  };
+  const home = () => { cv.visible = true; dart.visible = false; };
+
   return {
-    scene, pose, stroll, screens: things,
+    scene, pose, stroll, screens: things, depart, home,
     sounds: { tap: "switch", done: "switch", step: (x, z) => (Math.abs(x - 0.35) < 1.5 && Math.abs(z + 3.05) < 1.06 ? ["carpet", 1] : ["wood", 1]) },
     envFrom: studio, envIntensity: 0.9,
     bake: [...skin.bake, ...range.bake],
@@ -697,6 +737,6 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       budget.left = 1;
       things.forEach((t) => t.update(f, n));
     },
-    dispose() { things.forEach((t) => t.dispose()); photos.dispose(); views.dispose(); skin.dispose(); range.dispose(); steamM.dispose(); ikat.dispose(); blue.dispose(); rugMap.dispose(); },
+    dispose() { gone.abort(); forget(folded); leaf.map?.dispose(); things.forEach((t) => t.dispose()); photos.dispose(); views.dispose(); skin.dispose(); range.dispose(); steamM.dispose(); ikat.dispose(); blue.dispose(); rugMap.dispose(); },
   };
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import type { Engine, EngineEvents, LabelState } from "./engine";
+import type { Engine, EngineEvents, Flown, LabelState } from "./engine";
 import type { journeyCopy } from "@/data/journey";
 import type { RoomData, RoomLink } from "@/data/room";
 import { cn } from "@/lib/cn";
@@ -31,15 +31,16 @@ interface StopProps {
   coda?: string;
   projects: JourneyProject[];
 }
+interface Contact { email: string; links: { label: string; href: string }[] }
 type Phase = "idle" | "loading" | "ready" | "off";
 
-/** Each world's share of the scroll track. */
+/** Each world's share of the scroll track. The sky is not on it. */
 const LENGTHS = [1, 1.15, 1.25, 0.35];
 const TOTAL = LENGTHS.reduce((a, b) => a + b, 0);
 /** Where each world begins on the track, 0..1. */
 const STARTS = LENGTHS.map((_, i) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / TOTAL);
 
-const PLACES: Place[] = ["valley", "city", "signal", "room"];
+const PLACES: Place[] = ["valley", "city", "signal", "room", "sky"], ROOM = 3, SKY = 4;
 
 /** Things in the workshop go by this name in the engine. */
 const inRoom = (slug: string) => slug.startsWith("room-");
@@ -54,7 +55,7 @@ let inside = false;
 /** Skipped on this visit: coming back from a case shows the light version again. A reload brings the walk back. */
 let skipped = false;
 
-const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onTouch() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
+const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onTouch() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onFly() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
 
 /** A walk left for a case study is kept for two minutes, so Back returns to it at once. Phones let go of it to free memory. */
 let kept: { engine: Engine; key: string; timer: number } | undefined;
@@ -70,7 +71,7 @@ function letGo() {
  * follows its object on screen, so keyboard and screen-reader visitors get the
  * same work. Three.js loads only here and only in the browser.
  */
-export default function Journey({ copy, stops, room, tape, name }: { copy: Record<keyof typeof journeyCopy, string>; stops: StopProps[]; room: RoomData; tape: string[]; name: string }) {
+export default function Journey({ copy, stops, room, tape, name, sky, contact }: { copy: Record<keyof typeof journeyCopy, string>; stops: StopProps[]; room: RoomData; tape: string[]; name: string; sky: string; contact: Contact }) {
   const root = useRef<HTMLElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
@@ -90,7 +91,10 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   /** Still outside, in front of the question. */
   const outside = gate === "shut" || gate === "asked";
   /** At the far end of the last world. */
-  const end = coda && world === stops.length - 1;
+  const end = world === SKY || (coda && world === ROOM);
+  /** Leaving by paper plane. */
+  const [flight, setFlight] = useState<Flown>("no");
+  const letter = useRef<HTMLDivElement>(null);
   const [hits, setHits] = useState<Record<string, number>>({});
   const [found, setFound] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<string | null>(null);
@@ -126,7 +130,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   const leave = useCallback(() => {
     const el = root.current;
     if (!el) return;
-    const p = STARTS[3] - 0.11 / TOTAL;
+    const p = STARTS[ROOM] - 0.11 / TOTAL;
     window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
     engine.current?.setProgress(p);
     engine.current?.warp();
@@ -173,7 +177,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     if (lost.current) tier = "low";
     setTier(tier);
     const narrow = window.innerWidth / window.innerHeight < 0.8;
-    const key = JSON.stringify([tape, name, narrow]);
+    const key = JSON.stringify([tape, name, sky, narrow]);
     const sizes = new Map<string, { w: number; h: number; at: string }>();
     let first: string | undefined;
     /** Boxes of the names already placed in this frame. */
@@ -242,8 +246,9 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
         }
       },
       onRoam: setRoam,
+      onFly: setFlight,
       onTouch: (slug) => slug === "room-door" && leave(),
-      onWait: (w) => setWaiting(w ? Math.min(stops.length - 1, STARTS.findLastIndex((s) => s <= progress())) : null),
+      onWait: (w) => setWaiting(w ? (engine.current?.flying && at.current !== SKY ? SKY : STARTS.findLastIndex((s) => s <= Math.max(0, progress()))) : null),
       onSlow: (hopeless) => {
         if (!hopeless) return setSlow((v) => (v === "no" ? "yes" : v));
         giveUp();
@@ -322,7 +327,17 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
                   ...[`400 40px ${fonts.serif}`, `400 40px ${fonts.sans}`, `600 40px ${fonts.sans}`].map((f) => document.fonts.load(f, room.text.name + room.text.title).catch(() => [])),
                 ]);
                 const samples = Object.fromEntries(room.items.map((i) => [i.id, i.samples.map((s) => s.show)])) as Parameters<typeof m.createRoomWorld>[0]["samples"];
-                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q, still);
+                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q, still, narrow);
+              },
+            },
+            {
+              length: 0,
+              build: function* () {
+                let m!: typeof import("./skyWorld");
+                const serif = getComputedStyle(document.body).getPropertyValue("--font-serif") || "serif";
+                yield Promise.all([import("./skyWorld").then((x) => (m = x)), document.fonts.load(`400 40px ${serif}`, sky).catch(() => [])]);
+                const page = room.items.find((i) => i.id === "resume")?.samples[0]?.show;
+                return yield* m.createSkyWorld(sky, (page && "image" in page && page.image) || "", serif, q, narrow, still);
               },
             },
           ],
@@ -342,14 +357,14 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     return () => {
       dead = true;
     };
-  }, [phase, stops, room, tape, name, off, progress, leave]);
+  }, [phase, stops, room, tape, name, sky, off, progress, leave]);
 
   useEffect(
     () => () => {
       const e = engine.current;
       engine.current = null;
       if (!e) return;
-      if (e.q.tier === "low" || !e.settled) return e.dispose();
+      if (e.q.tier === "low" || !e.settled || e.flying) return e.dispose();
       e.close();
       e.setPaused(true);
       e.el.remove();
@@ -425,7 +440,8 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
       const t = ev.target as HTMLElement;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey || root.current?.dataset.roam) return;
       // In the workshop the first step on the keys takes over by itself.
-      if (at.current === LENGTHS.length - 1 && /^Key[WASD]$/.test(ev.code)) return steer();
+      if (at.current === SKY) return;
+      if (at.current === ROOM && /^Key[WASD]$/.test(ev.code)) return steer();
       if (ev.code === "KeyW" || ev.code === "KeyS") window.scrollBy({ top: ev.code === "KeyW" ? 170 : -170, behavior: "smooth" });
     };
     size();
@@ -481,11 +497,32 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     if (!el) return;
     // A step inside, past the point where the head is held still for the crossing. In the workshop there is nothing to
     // scroll past: the visitor stands in it and walks.
-    const p = i === LENGTHS.length - 1 ? 1 : i ? STARTS[i] + 0.02 : 0;
+    const p = i >= ROOM ? 1 : i ? STARTS[i] + 0.02 : 0, e = engine.current;
     window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
-    engine.current?.setProgress(p);
-    engine.current?.warp();
+    e?.setProgress(p);
+    if (i === SKY) e?.fly();
+    else if (e?.flying) e.land();
+    else e?.warp();
   }, []);
+  /** Off by paper plane, from the button in the room or with the resume in hand. */
+  const depart = useCallback(() => {
+    setOpen(null);
+    setTried({ turn: true, walk: true, open: true });
+    hop(SKY);
+  }, [hop]);
+  // In the air there is nothing to scroll; Escape goes back down.
+  useEffect(() => {
+    if (flight === "no") return;
+    const html = document.documentElement, before = html.style.overflow;
+    html.style.overflow = "hidden";
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") engine.current?.land(); };
+    window.addEventListener("keydown", key);
+    if (flight === "there") letter.current?.focus({ preventScroll: true });
+    return () => {
+      html.style.overflow = before;
+      window.removeEventListener("keydown", key);
+    };
+  }, [flight]);
   /** A tap on the picture itself, not on a label. */
   const poke = useCallback((x: number, y: number) => {
     const e = engine.current;
@@ -558,7 +595,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   const fps = live && /[?&]fps\b/.test(window.location.search);
 
   return (
-    <section ref={root} aria-label={copy.region} data-testid="journey" data-phase={phase} data-gate={gate} data-roam={roam || undefined} className={css.track}>
+    <section ref={root} aria-label={copy.region} data-testid="journey" data-phase={phase} data-gate={gate} data-roam={roam || undefined} data-fly={flight === "no" ? undefined : flight} className={css.track}>
       <div
         className={css.stage}
         onPointerDown={(ev) => {
@@ -675,10 +712,16 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
               ))}
             </ul>
           ) : null}
-          {world === stops.length - 1 && !roam && !open ? (
+          {world === ROOM && !roam && !open && flight === "no" ? (
             <button type="button" className={css.steer} onClick={steer}>
               <b>{copy.steer}</b>
               <span className={css.byMouse}>{copy.steerMouse}</span><span className={css.byTouch}>{copy.steerTouch}</span>
+            </button>
+          ) : null}
+          {roam && !open ? (
+            <button type="button" className={css.fly} onClick={depart}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3 2 10.5l6.5 2.6L22 3 10 14.2V21l3.6-5 4.6 2z" /></svg>
+              <span><b>{copy.fly}</b> <em>{copy.flyHint}</em></span>
             </button>
           ) : null}
           {roam && !open ? <Stick label={copy.stick} onPush={(x, y) => { engine.current?.stick(x, y); if (x || y) setTried((t) => (t.walk ? t : { ...t, walk: true })); }} /> : null}
@@ -702,9 +745,34 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
         )}
 
         {/* Outside the overlay, so it can be used while the worlds are still loading. */}
-        {open || end ? null : <a href="?3d=0" className={css.skip} onClick={skip}>{copy.skip}</a>}
+        {flight === "fold" || flight === "up" ? <button type="button" className={css.skip} onClick={() => engine.current?.hurry()}>{copy.skipFlight}</button> : null}
+        {flight === "there" ? (
+          <div ref={letter} role="region" aria-labelledby="journey-letter" tabIndex={-1} className={css.letter}>
+            <h2 id="journey-letter">{copy.openTo}</h2>
+            <p>{copy.openLine}</p>
+            <div className={css.ticket}>
+              <div>
+                <small>{copy.email}</small>
+                <strong>{contact.email}</strong>
+                <div className={css.ways}>
+                  <a href={`mailto:${contact.email}`}>{copy.write}</a>
+                  {contact.links.map((l) => <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a>)}
+                </div>
+              </div>
+              <dl aria-hidden="true">
+                <div><dt>{copy.toLabel}</dt><dd>{copy.to}</dd></div>
+                <div><dt>{copy.seatLabel}</dt><dd>1A</dd></div>
+              </dl>
+            </div>
+            <div className={css.back}>
+              <button type="button" onClick={() => engine.current?.land()}>{copy.land}</button>
+              <button type="button" onClick={() => hop(0)}>{copy.again}</button>
+            </div>
+          </div>
+        ) : null}
+        {open || end || flight !== "no" ? null : <a href="?3d=0" className={css.skip} onClick={skip}>{copy.skip}</a>}
 
-        {slow === "yes" && live && !open ? (
+        {slow === "yes" && live && !open && flight === "no" ? (
           <div role="status" className={css.heavy}>
             <p>{copy.heavy}</p>
             <div className={css.actions}>
@@ -741,6 +809,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
                   <button type="button" className={css.turn} aria-label={copy.next} onClick={() => leaf(1)}>→</button>
                 </>
               ) : null}
+              {item.id === "resume" ? <button type="button" className={css.solid} onClick={depart}>{copy.fold}</button> : null}
               <button type="button" className={css.line} onClick={close}>{copy.back}</button>
             </div>
           </div>

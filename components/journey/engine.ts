@@ -4,7 +4,8 @@ import { Governor } from "./governor";
 import type { Quality } from "./quality";
 import { nextTexture, screenOptions } from "./screens";
 import { clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
-import { cue } from "./sound";
+import { FLIGHT, TAKEOFF, WRITTEN } from "./paperPlane";
+import { cue, type Cue } from "./sound";
 import type { Stroll } from "./stroll";
 import type { PortalInfo } from "./voxelWorld";
 
@@ -19,7 +20,7 @@ import type { PortalInfo } from "./voxelWorld";
  */
 export interface Stop {
   build(): Building<JourneyWorld>;
-  /** Share of the scroll track. */
+  /** Share of the scroll track; 0 for the one that is reached by paper plane, after all others. */
   length: number;
 }
 export type JourneyWorld = World & { portal?: PortalInfo; shake?: () => number; setHover?: (slug: string | null) => void; /** A world to walk about in once the scroll has brought the visitor inside. */ stroll?: Stroll };
@@ -45,6 +46,8 @@ export interface EngineEvents {
   onProgress(world: number, t: number): void;
   /** The visitor can (or can no longer) walk about freely. */
   onRoam(on: boolean): void;
+  /** On the way out by paper plane: folding it, outside, arrived; or back on the ground. */
+  onFly(stage: Flown): void;
   /** The visitor is waiting at a world that is still being built. */
   onWait(waiting: boolean): void;
   /** Everything is turned down and it is still slow. `hopeless` means a frame takes a quarter of a second. */
@@ -54,6 +57,9 @@ export interface EngineEvents {
   /** A world could not be built. */
   onFail(err: unknown): void;
 }
+export type Flown = "no" | "fold" | "up" | "there";
+/** What the folding sounds like, and when. */
+const FOLDING: [number, Cue][] = [[0.1, "paper"], [1.15, "paper"], [1.75, "paper"], [2.4, "paper"], [2.95, "paper"], [TAKEOFF.hold + 0.1, "whoosh"]];
 /** i: the world it raises, or -1 for clearing one away. */
 interface Job { i: number; steps: Building<void>; waiting: boolean }
 interface Slot { world?: JourneyWorld; env?: THREE.WebGLRenderTarget; job?: Job; ready: boolean }
@@ -117,6 +123,11 @@ export class Engine {
   private pointer = new THREE.Vector2();
   /** Set while the visitor steers. */
   private roaming: Stroll | null = null;
+  /** Set from the moment the paper plane is asked for. `on`: folding it in the workshop; otherwise it waits for the sky and goes there at once. */
+  private flight: { up: boolean; on: boolean; s: number; from: Pose; said: Flown; home: boolean } | null = null;
+  /** How many worlds lie on the scroll track, and which one is the sky (-1: none). */
+  private track: number;
+  private sky: number;
   private dragging = false;
   private trail: { t: number; x: number }[] = [];
   private look = new THREE.Vector2();
@@ -173,13 +184,15 @@ export class Engine {
     let s = 0;
     for (const st of stops) { this.starts.push(s); s += st.length; }
     this.total = s;
+    this.sky = stops.findIndex((x) => !x.length);
+    this.track = this.sky < 0 ? stops.length : this.sky;
   }
 
   // ---------- building worlds ----------
 
   private indexAt(at: number) {
     let i = 0;
-    while (i < this.stops.length - 1 && at >= this.starts[i + 1]) i++;
+    while (i < this.track - 1 && at >= this.starts[i + 1]) i++;
     return i;
   }
 
@@ -302,13 +315,23 @@ export class Engine {
 
   /** Which worlds should be in memory. Phones hold two: this one and the one the visitor is heading for. */
   private plan(i: number, t: number) {
-    if (this.q.worlds < this.stops.length) {
+    if (i === this.sky) {
+      // Up here only the way back is kept, and nothing is built before the flight is over.
+      const back = this.indexAt(this.at);
+      if (this.q.worlds < this.track) this.slots.forEach((_, k) => k !== i && k !== back && this.drop(k));
+      if (this.flight?.home || t >= 1) this.want(back, true);
+      return;
+    }
+    const last = i === this.track - 1;
+    if (this.q.worlds < this.track) {
       if (t > 0.25) this.ahead = true;
       else if (t < 0.15) this.ahead = false;
-      const other = this.ahead && i + 1 < this.stops.length ? i + 1 : i > 0 ? i - 1 : i + 1;
-      this.slots.forEach((_, k) => k !== i && k !== other && k !== this.hopTo && this.drop(k));
+      const other = this.ahead && i + 1 < this.track ? i + 1 : i > 0 ? i - 1 : i + 1;
+      this.slots.forEach((_, k) => k !== i && k !== other && k !== this.hopTo && (k !== this.sky || (!last && !this.flight)) && this.drop(k));
       this.want(other);
-    } else for (const k of [i + 1, i - 1, i + 2, i - 2]) this.want(k);
+    } else for (const k of [i + 1, i - 1, i + 2, i - 2]) if (k < this.track) this.want(k);
+    // It is small, and comes last.
+    if (last && t > 0.5 && this.sky > 0) this.want(this.sky);
   }
 
   private drop(i: number) {
@@ -436,6 +459,60 @@ export class Engine {
     if (this.running) { this.last = performance.now(); this.settle = 3; this.gov.reset(); this.raf = requestAnimationFrame(this.tick); }
     else cancelAnimationFrame(this.raf);
   }
+  // ---------- away by paper plane ----------
+
+  /** Folds the resume into a plane and flies off on it. From anywhere but the workshop it goes straight up. */
+  fly() {
+    if (this.sky < 0 || this.flight) return;
+    this.close();
+    const on = !this.o.still && !!this.roaming && !!this.slots[this.world]?.world?.depart;
+    const from = { pos: this.cam.position.clone(), look: this.cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(5).add(this.cam.position) };
+    this.flight = { up: false, on, s: 0, from, said: "no", home: false };
+    // A finger leaves no pointer behind for the head to lean after.
+    if (!this.canHover) this.pointer.set(0, 0);
+    this.want(this.sky, true);
+    this.say("fold");
+  }
+  /** Straight to the last picture. */
+  hurry() {
+    const f = this.flight;
+    if (!f) return;
+    if (f.up) { f.s = Math.max(f.s, FLIGHT * WRITTEN); this.post.flash = this.o.still ? 0 : 0.7; }
+    else f.on = false;
+  }
+  /** Down again, to wherever the page is scrolled to. Stays up until that world is ready. */
+  land() { if (this.flight) { this.flight.home = true; this.jump(); } }
+  get flying() { return !!this.flight; }
+  private say(stage: Flown) { if (this.flight && this.flight.said !== stage) { this.flight.said = stage; this.ev.onFly(stage); } }
+  private pass(dt: number) {
+    const f = this.flight;
+    if (!f) return;
+    const back = this.indexAt(this.at);
+    if (f.home && this.slots[back].ready) {
+      this.slots[back].world?.home?.();
+      this.flight = null;
+      this.post.flash = this.o.still ? 0 : 1;
+      this.tone = undefined;
+      cue("cross");
+      return this.ev.onFly("no");
+    }
+    if (f.up) {
+      f.s = Math.min(FLIGHT, f.s + dt);
+      return this.say(f.s >= FLIGHT * WRITTEN ? "there" : "up");
+    }
+    const ready = this.slots[this.sky].ready, was = f.s;
+    if (f.on) {
+      // The plane stays in the air until there is a sky to fly into.
+      f.s = Math.min(f.s + dt, ready ? Infinity : TAKEOFF.hold);
+      for (const [at, name] of FOLDING) if (was < at && f.s >= at) cue(name, { rate: 0.9 + at * 0.06 });
+      if (f.s < TAKEOFF.out) return;
+    } else if (!ready) return;
+    if (!f.on) this.post.flash = this.o.still ? 0 : 1;
+    f.up = true;
+    f.s = this.o.still ? FLIGHT : 0;
+    this.say(this.o.still ? "there" : "up");
+  }
+
   setPointer(x: number, y: number) { this.pointer.set(x, y); }
 
   private handle(slug: string) { return this.slots.flatMap((s) => s.world?.screens ?? []).find((s) => s.slug === slug); }
@@ -589,14 +666,16 @@ export class Engine {
       }
     }
 
+    this.pass(dt);
+    const air = this.flight;
     const before = this.at;
-    const goal = this.hopTo !== null ? this.at : this.reach(this.target);
+    const goal = this.hopTo !== null || air ? this.at : this.reach(this.target);
     if (!this.focused) this.at = damp(this.at, goal, 4.2, dt);
     if (this.hopTo !== null && this.slots[this.hopTo].ready) this.warp();
-    const held = this.hopTo !== null || (goal !== this.target && Math.abs(goal - this.at) < 0.02);
+    const held = this.hopTo !== null || (!!air && (air.home || (!air.up && !this.slots[this.sky].ready && (!air.on || air.s >= TAKEOFF.hold)))) || (!air && goal !== this.target && Math.abs(goal - this.at) < 0.02);
     if (held !== this.waiting) this.ev.onWait((this.waiting = held));
     this.walk += Math.abs(this.at - before) * 46;
-    const i = this.indexAt(this.at);
+    const i = air?.up ? this.sky : this.indexAt(this.at);
     if (i !== this.world) {
       this.world = i;
       this.rest = this.q.over;
@@ -604,8 +683,8 @@ export class Engine {
       this.ev.onWorld(i);
     }
     const w = this.slots[i].world!;
-    const t = this.local(i);
-    const roam = w.stroll && t > 0.97 && this.target > this.total - 0.004 ? w.stroll : null;
+    const t = air?.up ? air.s / FLIGHT : this.local(i);
+    const roam = !air && w.stroll && t > 0.97 && this.target > this.total - 0.004 ? w.stroll : null;
     if (roam !== this.roaming) {
       this.letGo();
       this.roaming = roam;
@@ -630,7 +709,8 @@ export class Engine {
     this.look.x = damp(this.look.x, this.pointer.x, 4, dt);
     this.look.y = damp(this.look.y, this.pointer.y, 4, dt);
     const pose = mkPose();
-    w.pose(t, pose);
+    if (air?.on && !air.up && w.depart) w.depart(air.s, air.from, pose);
+    else w.pose(t, pose);
     const ease = 1 - Math.pow(1 - this.entered, 3);
     if (i === 0 && !this.o.still) { pose.pos.z += (1 - ease) * 7; pose.pos.y += (1 - ease) * 3.2; }
     this.focusK = damp(this.focusK, this.focused ? 1 : 0, 3.4, dt);
@@ -643,7 +723,7 @@ export class Engine {
     // Near a threshold the head goes still, so both sides of the portal line up.
     const calm = free * (1 - smooth(0.93, 0.995, t) * (w.portal ? 1 : 0)) * (i ? smooth(0, 0.05, t) : 1);
     // Where the visitor turns by hand, the head does not lean after the pointer as well.
-    const lean = w.stroll ? 0 : calm;
+    const lean = w.stroll ? 0 : air?.up ? calm * lerp(1, 0.3, smooth(0.5, 0.7, t)) : calm;
     pose.pos.lerp(this.focusPose.pos, k);
     pose.look.lerp(this.focusPose.look, k);
     const sway = this.o.still || w.stroll ? 0 : calm;
@@ -651,7 +731,7 @@ export class Engine {
     this.cam.position.copy(pose.pos);
     this.cam.position.y += bob + Math.sin(this.time * 1.1) * 0.012 * sway;
     this.cam.position.x += Math.cos(this.walk * 1.1) * 0.035 * sway;
-    const head = w.stroll?.head;
+    const head = air ? undefined : w.stroll?.head;
     if (head) {
       // The step goes through the whole body; the eyes stay on what they look at.
       const side = new THREE.Vector3().subVectors(pose.look, pose.pos).setY(0).normalize();
@@ -667,6 +747,7 @@ export class Engine {
     const sh = this.o.still ? 0 : (w.shake?.() ?? 0) * 0.014;
     this.cam.rotateY(-this.look.x * 0.2 * lean - this.look.x * 0.03 * k + Math.sin(this.time * 61) * sh);
     this.cam.rotateX(this.look.y * 0.11 * lean + this.look.y * 0.02 * k + Math.cos(this.time * 53) * sh);
+    if (pose.roll) this.cam.rotateZ(pose.roll * free);
     if (head) { this.cam.rotateX(head.nod * free); this.cam.rotateZ(head.roll * free); }
     this.cam.updateMatrixWorld();
 
@@ -682,7 +763,7 @@ export class Engine {
     }
     w.setHover?.(slug);
     // Any movement goes back to the quick picture at once; rest brings the fine one a moment later.
-    if (Math.abs(goal - this.at) > 0.0006 || Math.abs(this.focusK - (this.focused ? 1 : 0)) > 0.012 || this.entered < 1 || this.post.flash > 0.03 || roam?.moving) this.busy = this.time;
+    if (Math.abs(goal - this.at) > 0.0006 || Math.abs(this.focusK - (this.focused ? 1 : 0)) > 0.012 || this.entered < 1 || this.post.flash > 0.03 || roam?.moving || (air && !(air.up && t >= 1))) this.busy = this.time;
     const still = !fixed && this.time - this.busy > 0.3;
     if (still !== this.still) {
       this.still = still;
