@@ -510,19 +510,20 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
     setTried({ turn: true, walk: true, open: true });
     hop(SKY);
   }, [hop]);
-  // In the air there is nothing to scroll; Escape goes back down.
+  // In the air there is nothing to scroll; Escape goes back down. Going back also puts the page where it belongs:
+  // focus or a zoom may have moved it a little, and a few pixels up the workshop is not yet reached.
   useEffect(() => {
     if (flight === "no") return;
     const html = document.documentElement, before = html.style.overflow;
     html.style.overflow = "hidden";
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") engine.current?.land(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") hop(ROOM); };
     window.addEventListener("keydown", key);
     if (flight === "there") letter.current?.focus({ preventScroll: true });
     return () => {
       html.style.overflow = before;
       window.removeEventListener("keydown", key);
     };
-  }, [flight]);
+  }, [flight, hop]);
   /** A tap on the picture itself, not on a label. */
   const poke = useCallback((x: number, y: number) => {
     const e = engine.current;
@@ -765,7 +766,7 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
               </dl>
             </div>
             <div className={css.back}>
-              <button type="button" onClick={() => engine.current?.land()}>{copy.land}</button>
+              <button type="button" onClick={() => hop(ROOM)}>{copy.land}</button>
               <button type="button" onClick={() => hop(0)}>{copy.again}</button>
             </div>
           </div>

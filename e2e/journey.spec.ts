@@ -200,6 +200,8 @@ test("the resume folds into a plane, flies above the clouds and hands over the c
   await expect(letter).toBeFocused();
   await expect(letter.getByRole("link", { name: "Write to me" })).toHaveAttribute("href", /^mailto:.+@.+/);
   for (const name of ["Telegram", "LinkedIn", "Instagram"]) await expect(letter.getByRole("link", { name })).toHaveAttribute("href", /^https:/);
+  // The page may have been moved a little meanwhile, by focus or zoom.
+  await page.evaluate(() => window.scrollBy(0, -60));
   await letter.getByRole("button", { name: "Back to the workshop" }).click();
   await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 40_000 });
   await expect(stage(page)).not.toHaveAttribute("data-fly");
