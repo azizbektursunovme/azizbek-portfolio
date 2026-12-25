@@ -101,6 +101,10 @@ export const journeyCopy = {
   next: { en: "Next" },
   prev: { en: "Previous" },
   back: { en: "Back to the room" },
+  /** The button that ends the scrolling in the workshop. */
+  steer: { en: "Take control" },
+  steerMouse: { en: "Walk with W A S D or the mouse" },
+  steerTouch: { en: "Walk and look with your finger" },
   /** How to get about in the workshop; each line goes once it has been done. */
   turnMouse: { en: "Look around: drag with the mouse" },
   turnTouch: { en: "Look around: drag with a finger" },

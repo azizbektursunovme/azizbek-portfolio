@@ -394,6 +394,17 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     return () => html.removeAttribute("data-journey");
   }, [phase, end, outside]);
 
+  /** In the workshop: no more scrolling, the visitor steers from here on. The camera glides the rest of the way in. */
+  const steer = useCallback(() => {
+    const el = root.current;
+    if (!el) return;
+    window.scrollTo({ top: el.offsetTop + el.offsetHeight - window.innerHeight, behavior: "instant" });
+    engine.current?.setProgress(1);
+    cue("switch");
+    // The button goes away with this; the keys must not stay with it.
+    (document.activeElement as HTMLElement | null)?.blur();
+  }, []);
+
   // Scroll, size, visibility and pointer all feed the engine.
   useEffect(() => {
     if (phase !== "ready" || outside) return;
@@ -413,6 +424,8 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
     const key = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey || root.current?.dataset.roam) return;
+      // In the workshop the first step on the keys takes over by itself.
+      if (at.current === LENGTHS.length - 1 && /^Key[WASD]$/.test(ev.code)) return steer();
       if (ev.code === "KeyW" || ev.code === "KeyS") window.scrollBy({ top: ev.code === "KeyW" ? 170 : -170, behavior: "smooth" });
     };
     size();
@@ -428,7 +441,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
       window.removeEventListener("keydown", key);
       document.removeEventListener("visibilitychange", read);
     };
-  }, [phase, outside, progress]);
+  }, [phase, outside, progress, steer]);
 
   // In the workshop the wheel and the keys walk instead of scrolling the page.
   useEffect(() => {
@@ -466,8 +479,9 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
   const hop = useCallback((i: number) => {
     const el = root.current;
     if (!el) return;
-    // A step inside, past the point where the head is held still for the crossing.
-    const p = i ? STARTS[i] + 0.02 : 0;
+    // A step inside, past the point where the head is held still for the crossing. In the workshop there is nothing to
+    // scroll past: the visitor stands in it and walks.
+    const p = i === LENGTHS.length - 1 ? 1 : i ? STARTS[i] + 0.02 : 0;
     window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
     engine.current?.setProgress(p);
     engine.current?.warp();
@@ -660,6 +674,12 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
                 <li key={k} data-done={tried[k] || undefined}><span className={css.byMouse}>{mouse}</span><span className={css.byTouch}>{touch}</span></li>
               ))}
             </ul>
+          ) : null}
+          {world === stops.length - 1 && !roam && !open ? (
+            <button type="button" className={css.steer} onClick={steer}>
+              <b>{copy.steer}</b>
+              <span className={css.byMouse}>{copy.steerMouse}</span><span className={css.byTouch}>{copy.steerTouch}</span>
+            </button>
           ) : null}
           <p className={cn(css.scroll, walked && css.scrollGone)} aria-hidden={walked}>
             <span aria-hidden="true" />

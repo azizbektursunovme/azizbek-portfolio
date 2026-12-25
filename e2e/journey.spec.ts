@@ -160,6 +160,35 @@ test("things in the workshop open, turn through the work they hold and close aga
   expect(errors).toEqual([]);
 });
 
+test("one button ends the scrolling in the workshop, and the keys walk at once", async ({ page }) => {
+  await page.goto("/en?3d=1");
+  await enter(page);
+  // Just through the star, as a visitor who scrolls there stands.
+  await walkTo(page, 3.44);
+  const steer = page.getByRole("button", { name: /^Take control/ });
+  await expect(steer).toBeInViewport({ timeout: 60_000, ratio: 1 });
+  await expect(stage(page)).not.toHaveAttribute("data-roam");
+  await steer.click();
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 40_000 });
+  await expect(steer).toHaveCount(0);
+  // Holding W brings the desk closer: its things spread apart on the screen.
+  const gap = async () => (await page.locator("[data-thing=tablet]").boundingBox())!.x - (await page.locator("[data-thing=laptop]").boundingBox())!.x;
+  await expect(page.locator("[data-thing=laptop]")).toHaveAttribute("data-show", "true", { timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const before = await gap(), at = await page.evaluate(() => window.scrollY);
+  await page.keyboard.down("w");
+  await expect.poll(gap, { timeout: 30_000 }).toBeGreaterThan(before * 1.15);
+  await page.keyboard.up("w");
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+});
+
+test("the fourth world key leads straight to walking about", async ({ page }) => {
+  await page.goto("/en?3d=1");
+  await enter(page);
+  await page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" }).click();
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 70_000 });
+});
+
 test("the workshop is walked with the mouse: turn, step, open what is pointed at, leave by the star", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
