@@ -86,7 +86,7 @@ export class Photos {
       uPhA: { value: this.none as THREE.Texture }, uPhB: { value: this.none as THREE.Texture }, uPhDA: { value: this.none as THREE.Texture }, uPhDB: { value: this.none as THREE.Texture },
       uPhMA: { value: new THREE.Matrix4() }, uPhMB: { value: new THREE.Matrix4() }, uPhK: { value: new THREE.Vector3() },
       // Below the first number of picture pixels per screen pixel the drawn surface shows, above the second the picture.
-      uPhFine: { value: new THREE.Vector2(0.14, 0.3) },
+      uPhFine: { value: new THREE.Vector2(0.18, 0.38) },
       uPhSky: { value: this.none as THREE.Texture }, uPhSM: { value: this.matrix(sky) }, uPhS: { value: 0 },
     };
   }
@@ -123,13 +123,17 @@ export class Photos {
             p_=instanceMatrix*p_;
             #endif
             vPhoto=(modelMatrix*p_).xyz; }`);
-          const look = `vec4 ph_=photo(vec4(vPhoto,1.),${cut ? "1.2" : ".1"}); if(ph_.a>.995){ gl_FragColor=vec4(ph_.rgb,1.); return; }`;
+          // `over`: what is painted on the picture itself, such as lettering no picture should have to spell.
+          // A leaf that lands on a piece of sky in the picture was not there: no plant is that blue.
+          const sky = cut ? "ph_.a*=1.-step(1.03,ph_.b/max(ph_.g,1e-4));" : "";
+          const look = `vec4 ph_=photo(vec4(vPhoto,1.),${cut ? "1.2" : ".1"}); ${sky} ${m.userData.over ?? ""} if(ph_.a>.995){ gl_FragColor=vec4(ph_.rgb,1.); return; }`;
           s.fragmentShader = s.fragmentShader
             .replace("#include <common>", `#include <common>\nvarying vec3 vPhoto; ${this.glsl}`)
             .replace(cut ? "#include <alphatest_fragment>" : "#include <clipping_planes_fragment>", (x) => `${x}\n${look}`)
-            .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.rgb=mix(gl_FragColor.rgb,ph_.rgb,ph_.a);");
+            // What is drawn is brighter and more colourful than what is photographed; side by side they have to agree.
+            .replace("#include <opaque_fragment>", `#include <opaque_fragment>\n{ vec3 c_=gl_FragColor.rgb; c_=mix(vec3(dot(c_,vec3(.3,.6,.1))),c_,.86)*${cut ? ".6" : ".78"}; gl_FragColor.rgb=mix(c_,ph_.rgb,ph_.a); }`);
         };
-        m.customProgramCacheKey = () => `${key()}|photo${cut}`;
+        m.customProgramCacheKey = () => `${key()}|photo${cut}${m.userData.over ? "over" : ""}`;
         m.needsUpdate = true;
       }
     });

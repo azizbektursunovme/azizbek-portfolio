@@ -70,7 +70,7 @@ export function roomMaterials(light: RoomLight, photos: RoomPhotos) {
         .replace("#include <clipping_planes_fragment>", (x) => real ? `${x}
           float rs_; { float foot=1.; ${rolls} rs_=foot; }
           vec4 rp_=roomPhoto(vRoom,normalize(vRoomN)*(gl_FrontFacing?1.:-1.)); if(rp_.a>.995){ gl_FragColor=vec4(rp_.rgb*rs_,1.); return; }` : x)
-        .replace("#include <opaque_fragment>", (x) => real ? `${x}\ngl_FragColor.rgb=mix(gl_FragColor.rgb,rp_.rgb*rs_,rp_.a);` : x)
+        .replace("#include <opaque_fragment>", (x) => real ? `${x}\ngl_FragColor.rgb=mix(gl_FragColor.rgb*mix(1.,.8,uRpOn),rp_.rgb*rs_,rp_.a);` : x)
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
           { vec3 rn=inverseTransformDirection(geometryNormal,viewMatrix); float occ; float foot=1.; ${feet(under)} ${feet(stand)} ${rolls}
             irradiance=roomLight(vRoom,rn,occ)*foot;

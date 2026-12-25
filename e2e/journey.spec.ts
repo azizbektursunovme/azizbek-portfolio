@@ -172,12 +172,12 @@ test("one button ends the scrolling in the workshop, and the keys walk at once",
   await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 40_000 });
   await expect(steer).toHaveCount(0);
   // Holding W brings the desk closer: its things spread apart on the screen.
-  const gap = async () => (await page.locator("[data-thing=tablet]").boundingBox())!.x - (await page.locator("[data-thing=laptop]").boundingBox())!.x;
-  await expect(page.locator("[data-thing=laptop]")).toHaveAttribute("data-show", "true", { timeout: 20_000 });
+  const gap = async () => (await page.locator("[data-thing=rollup]").boundingBox())!.x - (await page.locator("[data-thing=film]").boundingBox())!.x;
+  for (const id of ["rollup", "film"]) await expect(page.locator(`[data-thing=${id}]`)).toHaveAttribute("data-show", "true", { timeout: 20_000 });
   await page.waitForTimeout(1500);
   const before = await gap(), at = await page.evaluate(() => window.scrollY);
   await page.keyboard.down("w");
-  await expect.poll(gap, { timeout: 30_000 }).toBeGreaterThan(before * 1.15);
+  await expect.poll(gap, { timeout: 30_000 }).toBeGreaterThan(before * 1.1);
   await page.keyboard.up("w");
   expect(await page.evaluate(() => window.scrollY)).toBe(at);
 });

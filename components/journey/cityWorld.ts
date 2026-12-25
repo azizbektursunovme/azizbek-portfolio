@@ -242,6 +242,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const grassMat = leafMaterial(atlas, time, cityLook(sunDir, 0.07), lamps);
   // The curtains over the signs come off, so no picture is laid on them.
   const coverMat = leafMaterial(atlas, time, cityLook(sunDir, 0.035), lamps);
+  if (shot) coverMat.color.setRGB(0.3, 0.27, 0.26);
   const ivy = new Foliage(), grass = new Foliage(), crowns = new Foliage();
   const grow = (to: Foliage, p: THREE.Vector3, ...card: [THREE.Quaternion, number, number, 0 | 1 | 2 | 3 | 4 | 5, number]) => to.add(p, ...card, sunlit(p));
   const e = new THREE.Euler();
@@ -544,6 +545,8 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     tex.anisotropy = 8;
     mural = tex;
     const wall = weathered({ color: "#c3b59b", color2: "#a3967f", bump: 1, streak: 1, moss: 0.2, uniforms: { uMap: { value: tex } }, extra: `vec2 mu=vec2((P.x-14.4)/11.,(P.y-3.)/22.); float ink=texture2D(uMap,mu).r*step(0.,mu.x)*step(mu.x,1.)*step(0.,mu.y)*step(mu.y,1.); float worn=smoothstep(.3,.5,fine*.7+big*.5); vec3 bg=mix(vec3(.05,.27,.29),vec3(.07,.36,.36),fine); float field=step(.02,mu.x)*step(mu.x,.98)*step(.3,mu.y)*step(mu.y,.98); col=mix(col,bg,field*worn*.9); col=mix(col,vec3(.93,.83,.62),ink*worn*.95);` });
+    // Paint on old plaster: it takes the light and the stains of the picture beneath.
+    wall.userData.over = `{ vec2 mu=vec2((vPhoto.x-14.4)/11.,(vPhoto.y-3.)/22.); float ink=texture2D(uMap,mu).r*step(0.,mu.x)*step(mu.x,1.)*step(0.,mu.y)*step(mu.y,1.); float lum=dot(ph_.rgb,vec3(.3,.6,.1)); ph_.rgb=mix(ph_.rgb,vec3(1.,.9,.68)*min(lum*2.4,1.1),ink*smoothstep(.3,.46,wf(vPhoto.xy*1.7)*.7+wf(vPhoto.xy*.3)*.45)*.92); }`;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 30.5).translate(FACE + 1.45 + 5.5, 15.4, -85.94), wall);
     m.receiveShadow = true;
     scene.add(m);
