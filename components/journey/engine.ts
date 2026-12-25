@@ -4,7 +4,7 @@ import { Governor } from "./governor";
 import type { Quality } from "./quality";
 import { nextTexture, screenOptions } from "./screens";
 import { clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
-import { FLIGHT, TAKEOFF, WRITTEN } from "./paperPlane";
+import { ARRIVED, BOARD, FLIGHT, OUTSIDE, TAKEOFF } from "./flight";
 import { cue, type Cue } from "./sound";
 import type { Stroll } from "./stroll";
 import type { PortalInfo } from "./voxelWorld";
@@ -20,7 +20,7 @@ import type { PortalInfo } from "./voxelWorld";
  */
 export interface Stop {
   build(): Building<JourneyWorld>;
-  /** Share of the scroll track; 0 for the one that is reached by paper plane, after all others. */
+  /** Share of the scroll track; 0 for the one that is reached by aeroplane, after all others. */
   length: number;
 }
 export type JourneyWorld = World & { portal?: PortalInfo; shake?: () => number; setHover?: (slug: string | null) => void; /** A world to walk about in once the scroll has brought the visitor inside. */ stroll?: Stroll };
@@ -46,7 +46,7 @@ export interface EngineEvents {
   onProgress(world: number, t: number): void;
   /** The visitor can (or can no longer) walk about freely. */
   onRoam(on: boolean): void;
-  /** On the way out by paper plane: folding it, outside, arrived; or back on the ground. */
+  /** On the way out by aeroplane: to the gate, on board, arrived; or back on the ground. */
   onFly(stage: Flown): void;
   /** The visitor is waiting at a world that is still being built. */
   onWait(waiting: boolean): void;
@@ -57,9 +57,10 @@ export interface EngineEvents {
   /** A world could not be built. */
   onFail(err: unknown): void;
 }
-export type Flown = "no" | "fold" | "up" | "there";
-/** What the folding sounds like, and when. */
-const FOLDING: [number, Cue][] = [[0.1, "paper"], [1.15, "paper"], [1.75, "paper"], [2.4, "paper"], [2.95, "paper"], [TAKEOFF.hold + 0.1, "whoosh"]];
+export type Flown = "no" | "gate" | "up" | "there";
+/** What the way to the gate sounds like, and the flight, and when. */
+const GATE: [number, Cue][] = [[TAKEOFF.hold - 0.05, "switch"], [TAKEOFF.hold + 0.1, "roll"], [TAKEOFF.hold + 0.5, "whoosh"]];
+const ABOARD: [number, Cue][] = [[BOARD + 0.2, "switch"], [BOARD + 1, "roar"], [OUTSIDE - 0.8, "whoosh"]];
 /** i: the world it raises, or -1 for clearing one away. */
 interface Job { i: number; steps: Building<void>; waiting: boolean }
 interface Slot { world?: JourneyWorld; env?: THREE.WebGLRenderTarget; job?: Job; ready: boolean }
@@ -123,7 +124,7 @@ export class Engine {
   private pointer = new THREE.Vector2();
   /** Set while the visitor steers. */
   private roaming: Stroll | null = null;
-  /** Set from the moment the paper plane is asked for. `on`: folding it in the workshop; otherwise it waits for the sky and goes there at once. */
+  /** Set from the moment the flight is asked for. `on`: on foot, through the gate; otherwise it waits for the sky and goes there at once. */
   private flight: { up: boolean; on: boolean; s: number; from: Pose; said: Flown; home: boolean } | null = null;
   /** How many worlds lie on the scroll track, and which one is the sky (-1: none). */
   private track: number;
@@ -459,9 +460,9 @@ export class Engine {
     if (this.running) { this.last = performance.now(); this.settle = 3; this.gov.reset(); this.raf = requestAnimationFrame(this.tick); }
     else cancelAnimationFrame(this.raf);
   }
-  // ---------- away by paper plane ----------
+  // ---------- away by aeroplane ----------
 
-  /** Folds the resume into a plane and flies off on it. From anywhere but the workshop it goes straight up. */
+  /** To the gate, out and on board. From anywhere but the workshop it goes straight up. */
   fly() {
     if (this.sky < 0 || this.flight) return;
     this.close();
@@ -471,13 +472,13 @@ export class Engine {
     // A finger leaves no pointer behind for the head to lean after.
     if (!this.canHover) this.pointer.set(0, 0);
     this.want(this.sky, true);
-    this.say("fold");
+    this.say("gate");
   }
   /** Straight to the last picture. */
   hurry() {
     const f = this.flight;
     if (!f) return;
-    if (f.up) { f.s = Math.max(f.s, FLIGHT * WRITTEN); this.post.flash = this.o.still ? 0 : 0.7; }
+    if (f.up) { f.s = Math.max(f.s, FLIGHT * ARRIVED); this.post.flash = this.o.still ? 0 : 0.7; }
     else f.on = false;
   }
   /** Down again, to wherever the page is scrolled to. Stays up until that world is ready. */
@@ -497,14 +498,19 @@ export class Engine {
       return this.ev.onFly("no");
     }
     if (f.up) {
+      const was = f.s;
       f.s = Math.min(FLIGHT, f.s + dt);
-      return this.say(f.s >= FLIGHT * WRITTEN ? "there" : "up");
+      for (const [at, name] of ABOARD) if (was < at && f.s >= at) cue(name);
+      // Steps on concrete, then on the metal of the stairs.
+      const foot = Math.floor(f.s / 0.561);
+      if (f.s < 6.9 && foot !== Math.floor(was / 0.561)) cue("stone", { gain: 0.6, rate: f.s > 5 ? 1.7 : 1, pan: foot % 2 ? 0.14 : -0.14 });
+      return this.say(f.s >= FLIGHT * ARRIVED ? "there" : "up");
     }
     const ready = this.slots[this.sky].ready, was = f.s;
     if (f.on) {
-      // The plane stays in the air until there is a sky to fly into.
+      // The door stays shut until there is something behind it.
       f.s = Math.min(f.s + dt, ready ? Infinity : TAKEOFF.hold);
-      for (const [at, name] of FOLDING) if (was < at && f.s >= at) cue(name, { rate: 0.9 + at * 0.06 });
+      for (const [at, name] of GATE) if (was < at && f.s >= at) cue(name);
       if (f.s < TAKEOFF.out) return;
     } else if (!ready) return;
     if (!f.on) this.post.flash = this.o.still ? 0 : 1;

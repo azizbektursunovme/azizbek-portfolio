@@ -71,7 +71,7 @@ function letGo() {
  * follows its object on screen, so keyboard and screen-reader visitors get the
  * same work. Three.js loads only here and only in the browser.
  */
-export default function Journey({ copy, stops, room, tape, name, sky, contact }: { copy: Record<keyof typeof journeyCopy, string>; stops: StopProps[]; room: RoomData; tape: string[]; name: string; sky: string; contact: Contact }) {
+export default function Journey({ copy, stops, room, tape, name, contact }: { copy: Record<keyof typeof journeyCopy, string>; stops: StopProps[]; room: RoomData; tape: string[]; name: string; contact: Contact }) {
   const root = useRef<HTMLElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
@@ -92,9 +92,10 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
   const outside = gate === "shut" || gate === "asked";
   /** At the far end of the last world. */
   const end = world === SKY || (coda && world === ROOM);
-  /** Leaving by paper plane. */
+  /** Leaving by aeroplane. */
   const [flight, setFlight] = useState<Flown>("no");
   const letter = useRef<HTMLDivElement>(null);
+  const go = useRef(() => {});
   const [hits, setHits] = useState<Record<string, number>>({});
   const [found, setFound] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<string | null>(null);
@@ -177,7 +178,7 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
     if (lost.current) tier = "low";
     setTier(tier);
     const narrow = window.innerWidth / window.innerHeight < 0.8;
-    const key = JSON.stringify([tape, name, sky, narrow]);
+    const key = JSON.stringify([tape, name, narrow]);
     const sizes = new Map<string, { w: number; h: number; at: string }>();
     let first: string | undefined;
     /** Boxes of the names already placed in this frame. */
@@ -247,7 +248,7 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
       },
       onRoam: setRoam,
       onFly: setFlight,
-      onTouch: (slug) => slug === "room-door" && leave(),
+      onTouch: (slug) => { if (slug === "room-door") leave(); if (slug === "room-gate") go.current(); },
       onWait: (w) => setWaiting(w ? (engine.current?.flying && at.current !== SKY ? SKY : STARTS.findLastIndex((s) => s <= Math.max(0, progress()))) : null),
       onSlow: (hopeless) => {
         if (!hopeless) return setSlow((v) => (v === "no" ? "yes" : v));
@@ -327,17 +328,15 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
                   ...[`400 40px ${fonts.serif}`, `400 40px ${fonts.sans}`, `600 40px ${fonts.sans}`].map((f) => document.fonts.load(f, room.text.name + room.text.title).catch(() => [])),
                 ]);
                 const samples = Object.fromEntries(room.items.map((i) => [i.id, i.samples.map((s) => s.show)])) as Parameters<typeof m.createRoomWorld>[0]["samples"];
-                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q, still, narrow);
+                return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q, still);
               },
             },
             {
               length: 0,
               build: function* () {
-                let m!: typeof import("./skyWorld");
-                const serif = getComputedStyle(document.body).getPropertyValue("--font-serif") || "serif";
-                yield Promise.all([import("./skyWorld").then((x) => (m = x)), document.fonts.load(`400 40px ${serif}`, sky).catch(() => [])]);
-                const page = room.items.find((i) => i.id === "resume")?.samples[0]?.show;
-                return yield* m.createSkyWorld(sky, (page && "image" in page && page.image) || "", serif, q, narrow, still);
+                let m!: typeof import("./jetWorld");
+                yield import("./jetWorld").then((x) => (m = x));
+                return yield* m.createJetWorld(q, narrow, still);
               },
             },
           ],
@@ -357,7 +356,7 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
     return () => {
       dead = true;
     };
-  }, [phase, stops, room, tape, name, sky, off, progress, leave]);
+  }, [phase, stops, room, tape, name, off, progress, leave]);
 
   useEffect(
     () => () => {
@@ -504,12 +503,13 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
     else if (e?.flying) e.land();
     else e?.warp();
   }, []);
-  /** Off by paper plane, from the button in the room or with the resume in hand. */
+  /** Off to the aeroplane, by the button in the room or by the gate itself. */
   const depart = useCallback(() => {
     setOpen(null);
     setTried({ turn: true, walk: true, open: true });
     hop(SKY);
   }, [hop]);
+  useEffect(() => { go.current = depart; }, [depart]);
   // In the air there is nothing to scroll; Escape goes back down. Going back also puts the page where it belongs:
   // focus or a zoom may have moved it a little, and a few pixels up the workshop is not yet reached.
   useEffect(() => {
@@ -721,7 +721,7 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
           ) : null}
           {roam && !open ? (
             <button type="button" className={css.fly} onClick={depart}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3 2 10.5l6.5 2.6L22 3 10 14.2V21l3.6-5 4.6 2z" /></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" /></svg>
               <span><b>{copy.fly}</b> <em>{copy.flyHint}</em></span>
             </button>
           ) : null}
@@ -746,7 +746,7 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
         )}
 
         {/* Outside the overlay, so it can be used while the worlds are still loading. */}
-        {flight === "fold" || flight === "up" ? <button type="button" className={css.skip} onClick={() => engine.current?.hurry()}>{copy.skipFlight}</button> : null}
+        {flight === "gate" || flight === "up" ? <button type="button" className={css.skip} onClick={() => engine.current?.hurry()}>{copy.skipFlight}</button> : null}
         {flight === "there" ? (
           <div ref={letter} role="region" aria-labelledby="journey-letter" tabIndex={-1} className={css.letter}>
             <h2 id="journey-letter">{copy.openTo}</h2>
@@ -810,7 +810,6 @@ export default function Journey({ copy, stops, room, tape, name, sky, contact }:
                   <button type="button" className={css.turn} aria-label={copy.next} onClick={() => leaf(1)}>→</button>
                 </>
               ) : null}
-              {item.id === "resume" ? <button type="button" className={css.solid} onClick={depart}>{copy.fold}</button> : null}
               <button type="button" className={css.line} onClick={close}>{copy.back}</button>
             </div>
           </div>

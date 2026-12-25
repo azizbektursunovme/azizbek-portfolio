@@ -77,19 +77,16 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, 
     projects: [],
   },
   {
-    // Not on the scroll track: the resume from the desk flies there as a paper plane.
+    // Not on the scroll track: a door in the workshop leads to an aeroplane.
     id: "sky",
     name: { en: "Above the Clouds" },
     action: { en: "Write to me" },
     line: {
-      en: "My resume, folded once more. Hold on.",
+      en: "Fasten your seat belt.",
     },
     projects: [],
   },
 ];
-
-/** What the plane writes above the clouds. */
-export const journeySky: Localized = { en: "Let’s build it." };
 
 /** Words printed on the tape in the last world. */
 export const journeyTape: Localized<string[]> = {
@@ -126,13 +123,12 @@ export const journeyCopy = {
   walkTouch: { en: "Walk: the stick, or tap the floor" },
   openThing: { en: "Open: click any object" },
   openTouch: { en: "Open: tap any object" },
-  /** The way out by paper plane, and what waits at its end. */
+  /** The way out by aeroplane, and what waits at its end. */
   fly: { en: "Got a project?" },
-  flyHint: { en: "Take the paper plane" },
-  fold: { en: "Fold it and fly" },
+  flyHint: { en: "Board the plane" },
   skipFlight: { en: "Skip the flight" },
-  openTo: { en: "Got a project? I’m open." },
-  openLine: { en: "Write me a line. It flies straight to me." },
+  openTo: { en: "Got a project? Come aboard." },
+  openLine: { en: "I’m open to new work: websites, brand identities and the ads that sell them." },
   email: { en: "Email" },
   write: { en: "Write to me" },
   toLabel: { en: "To" },

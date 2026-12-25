@@ -94,7 +94,7 @@ export interface World {
   sounds?: { tap: Cue; done: Cue; step(x: number, z: number): [Cue, number, number?] };
   /** A tap on the ground itself; true when something there gave way. */
   poke?(x: number, z: number): boolean;
-  /** Leaving by paper plane: what is seen `s` seconds after the visitor stood at `from`. */
+  /** Leaving by the gate: what is seen `s` seconds after the visitor stood at `from`. */
   depart?(s: number, from: Pose, out: Pose): void;
   /** They are back: everything where it was. */
   home?(): void;

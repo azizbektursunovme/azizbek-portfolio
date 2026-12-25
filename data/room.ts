@@ -58,6 +58,7 @@ const toyNames: Record<RoomToy, [Localized, Localized]> = {
   plant: [L("Ficus"), L("Rustle the leaves")],
   china: [L("Lagan plates"), L("Set them spinning")],
   door: [L("Star door"), L("Back to the globe")],
+  gate: [L("Gate 05"), L("Board the plane")],
 };
 
 const own = {

@@ -98,6 +98,8 @@ const TAKES: Record<Cue, [number, number, Take]> = {
   }],
   type: [0.34, 0.04, (r) => { const o = make(0.09); click(o, 0, 1.2 + r() * 0.5, 0.7, r); return o; }],
   whoosh: [0.55, 0.2, (r) => { const o = make(1.9); hiss(o, 0, 1.7, 260, 3200, 1, swell(0.62), r); hiss(o, 0.5, 1.1, 2400, 7600, 0.3, swell(0.5), r); return o; }],
+  // Engines running up, the wheels on the runway, and then only air.
+  roar: [0.62, 0.12, (r) => { const o = make(11); const up = (u: number) => Math.pow(Math.min(1, u / 0.36), 1.6) * (u < 0.4 ? 1 : 1 - 0.62 * Math.min(1, (u - 0.4) / 0.25)) * (1 - Math.pow(Math.max(0, (u - 0.8) / 0.2), 2)); hiss(o, 0, 11, 70, 260, 0.9, up, r); hiss(o, 0, 11, 420, 1500, 0.42, up, r); hiss(o, 0.4, 5, 2200, 6200, 0.10, swell(0.75), r); return o; }],
   cross: [0.5, 0.5, (r) => { const o = make(1.6); hiss(o, 0, 1.4, 180, 1700, 1, swell(0.45), r); hiss(o, 0.2, 1, 1200, 6000, 0.25, swell(0.5), r); return o; }],
 };
 /** For the tests: one take of a sound, as it would be played. */

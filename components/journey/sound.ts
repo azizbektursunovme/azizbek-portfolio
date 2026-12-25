@@ -6,7 +6,7 @@
  */
 export type Cue =
   | "key" | "keySoft" | "dig" | "break" | "tear" | "dial" | "tune" | "grass" | "stone" | "wood" | "carpet"
-  | "switch" | "roll" | "cup" | "china" | "leaves" | "paper" | "open" | "close" | "door" | "yes" | "type" | "cross" | "whoosh";
+  | "switch" | "roll" | "cup" | "china" | "leaves" | "paper" | "open" | "close" | "door" | "yes" | "type" | "cross" | "whoosh" | "roar";
 export interface CueOptions {
   /** 0..1, on top of the sound's own level. */
   gain?: number;

@@ -1,5 +1,5 @@
 import Journey, { type JourneyProject } from "./Journey";
-import { journeyCopy, journeySky, journeyStops, journeyTape } from "@/data/journey";
+import { journeyCopy, journeyStops, journeyTape } from "@/data/journey";
 import { getProject } from "@/data/projects";
 import { roomFor } from "@/data/room";
 import { profile } from "@/data/profile";
@@ -45,7 +45,7 @@ export default function JourneySection({ locale }: { locale: Locale }) {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: PROBE }} />
-      <Journey copy={copy} stops={stops} room={roomFor(locale)} tape={tr(journeyTape, locale)} name={profile.name} sky={tr(journeySky, locale)} contact={contact} />
+      <Journey copy={copy} stops={stops} room={roomFor(locale)} tape={tr(journeyTape, locale)} name={profile.name} contact={contact} />
     </>
   );
 }

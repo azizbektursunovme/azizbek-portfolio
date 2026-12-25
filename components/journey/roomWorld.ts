@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { box, lattice, merge } from "./cityParts";
 import { mountains } from "./cityNature";
 import { makeMotes } from "./parts";
-import { AHEAD, paperPlane, printed, seat, TAKEOFF } from "./paperPlane";
+import { TAKEOFF } from "./flight";
 import { RoomPhotos } from "./photo";
+import type { PortalInfo } from "./voxelWorld";
 import type { Quality } from "./quality";
 import { LAMP, RING, ROOM, adras, carpet, glaze, roomMaterials, surfaces } from "./roomLight";
 import { ROOM_SHEET } from "./roomShots";
@@ -11,10 +12,10 @@ import { contactScreen, homeScreen, sketchPage, toolBoard, type Fonts, type Room
 import * as parts from "./roomParts";
 import { Display, Print, budget, type Sample } from "./roomScreens";
 import { Views, outlook, shafts, starDoor } from "./roomView";
-import { forget, grab, type View } from "./screens";
+import type { View } from "./screens";
 import { cue, type Cue } from "./sound";
 import { BODY, EYES, Stroll, type Roller, type Spot } from "./stroll";
-import { ROOM_EYE, clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
+import { canvas, ROOM_EYE, clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 
 /*
  * The last world: the workshop the signal comes from. A room on an upper floor
@@ -22,7 +23,7 @@ import { ROOM_EYE, clamp, damp, lerp, smooth, type Building, type Frame, type Gr
  * furniture answers a tap, and what it holds is real work.
  */
 export type RoomThing = "monitor" | "laptop" | "tablet" | "phone" | "film" | "cards" | "truck" | "frames" | "rollup" | "tv" | "coffee" | "guides" | "sketchbook" | "resume" | "clients" | "tools";
-export type RoomToy = "lamp" | "chair" | "tea" | "plant" | "china" | "door";
+export type RoomToy = "lamp" | "chair" | "tea" | "plant" | "china" | "door" | "gate";
 export const roomSlug = (id: RoomThing | RoomToy) => `room-${id}`;
 export interface RoomSource { samples: Record<RoomThing, Sample[]>; text: RoomText }
 type Room = World & { stroll: Stroll; setHover: (s: string | null) => void };
@@ -58,7 +59,7 @@ function gaze(v: View, aspect: number, free: (x: number, z: number) => { x: numb
 }
 
 const SAYS: Partial<Record<RoomThing | RoomToy, Cue>> = {
-  lamp: "switch", chair: "roll", tea: "cup", coffee: "cup", china: "china", plant: "leaves", door: "door", monitor: "switch", laptop: "switch", tv: "switch", film: "switch", tablet: "type", phone: "type", resume: "paper", sketchbook: "paper", cards: "paper", guides: "paper",
+  lamp: "switch", chair: "roll", tea: "cup", coffee: "cup", china: "china", plant: "leaves", door: "door", gate: "switch", monitor: "switch", laptop: "switch", tv: "switch", film: "switch", tablet: "type", phone: "type", resume: "paper", sketchbook: "paper", cards: "paper", guides: "paper",
 };
 
 interface ThingOpts {
@@ -163,7 +164,7 @@ class Thing implements ScreenHandle {
   dispose() { this.target.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); this.o.dispose?.(); }
 }
 
-export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality, still = false, narrow = false): Building<Room> {
+export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality, still = false): Building<Room> {
   const fine = quality.tier !== "low";
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0a0c");
@@ -404,9 +405,8 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       id, anchor: V(at[0], DESK + 0.06, at[1]), hits: [{ s: [w, 0.04, h], at: V(at[0], DESK + 0.02, at[1]), yaw }], views: [{ ...held, w, h }], foot, body: g, held,
       show: (i) => p.show(i), update: (f, k, n) => p.update(f.dt, n, k), dispose: () => p.dispose(),
     });
-    return g;
   };
-  const cv = sheet("resume", 0.21, 0.297, [-0.36, -5.52], 0.14, 0.002, white);
+  sheet("resume", 0.21, 0.297, [-0.36, -5.52], 0.14, 0.002, white);
   sheet("sketchbook", 0.3, 0.21, [0.9, -5.53], -0.1, 0.012, black, (g) => {
     const rings: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 16; i++) rings.push(new THREE.TorusGeometry(0.007, 0.0012, 6, 12).rotateY(Math.PI / 2).translate(-0.13 + (i * 0.26) / 15, 0.105, -0.004));
@@ -670,45 +670,77 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   };
 
   // ---------- the way out ----------
-  // The resume rises from the desk, folds itself into a plane and flies out of the window with the visitor behind it.
-  const folded = paperPlane(), leaf = printed(new THREE.MeshStandardMaterial({ color: "#fff6e6", roughness: 0.9, side: THREE.DoubleSide, emissive: "#ffedd6", emissiveIntensity: 0.32 }));
-  const dart = new THREE.Mesh(folded.geometry, leaf);
-  dart.castShadow = true;
-  dart.visible = false;
-  scene.add(dart);
-  const gone = new AbortController(), aloft = seat(narrow);
-  const print = src.samples.resume[0]?.image;
-  if (print) grab(folded, print, gone.signal, (t) => { t.wrapT = THREE.RepeatWrapping; t.repeat.y = -1; t.generateMipmaps = true; leaf.map = leaf.emissiveMap = t; leaf.needsUpdate = true; });
-  const HELD = V(0, 1.78, -4.98), EYE_AT = V(0, 1.66, narrow ? -4.1 : -4.24), OUT = V(0, 2, -7.2), RAISED = turn(0, -0.12), SHOWN = turn(0, -Math.PI / 2 + 0.5), LEVEL = turn(0, -Math.PI / 2 + 0.035), tilt = new THREE.Quaternion();
+  // A door in the corner, with the apron behind it. The next world is drawn in the opening while it stands open.
+  const GATE = { w: 1, h: 2.08, z: -0.32 }, gate = M4(ROOM.x, 0, GATE.z, -Math.PI / 2), door = new THREE.Group(), spill = { value: 0 };
+  {
+    const { w, h } = GATE, oak = timber("#93694a", 0.45), frame = timber("#5f3f2a", 0.5), t = 0.1;
+    add(merge([parts.grain(parts.soft(t, h + t, 0.09, 0.008, [-w / 2 - t / 2, (h + t) / 2, 0.045]), "y"), parts.grain(parts.soft(t, h + t, 0.09, 0.008, [w / 2 + t / 2, (h + t) / 2, 0.045]), "y"), parts.grain(parts.soft(w + t * 2, t, 0.09, 0.008, [0, h + t / 2, 0.045]), "x")]).applyMatrix4(gate), frame);
+    const hinge = new THREE.Group();
+    // The leaf: a frame around two sunk panels, seen from both sides once it is open.
+    const leaf: THREE.BufferGeometry[] = [box(w - 0.02, h - 0.01, 0.022, w / 2, h / 2, 0)];
+    for (const [x, y, a, b] of [[0.07, h / 2, 0.12, h - 0.02], [w - 0.07, h / 2, 0.12, h - 0.02], [w / 2, 0.11, w - 0.26, 0.2], [w / 2, h - 0.075, w - 0.26, 0.13], [w / 2, 0.98, w - 0.26, 0.12]] as const) leaf.push(parts.soft(a, b, 0.044, 0.005, [x, y, 0]));
+    for (const [y, b] of [[0.565, 0.6], [1.49, 0.8]] as const) leaf.push(parts.soft(w - 0.36, b, 0.036, 0.012, [w / 2, y, 0]));
+    gate.clone().multiply(M4(-w / 2, 0, 0.06)).decompose(hinge.position, hinge.quaternion, hinge.scale);
+    add(merge(leaf.map((g) => parts.grain(g, "y"))), oak, door);
+    add(merge([...[-1, 1].flatMap((k) => [new THREE.CylinderGeometry(0.026, 0.026, 0.008, 28).rotateX(Math.PI / 2).translate(w - 0.07, 1.02, k * 0.026), parts.bar([w - 0.07, 1.02, k * 0.03], [w - 0.07, 1.02, k * 0.062], 0.008), parts.bar([w - 0.07, 1.02, k * 0.06], [w - 0.19, 1.02, k * 0.06], 0.009)])]), brass, door);
+    hinge.add(door);
+    scene.add(hinge);
+    const { c, g } = canvas(1024, 256);
+    g.fillStyle = "#100e0c";
+    g.fillRect(0, 0, 1024, 256);
+    g.fillStyle = "#f2c14e";
+    g.font = `700 118px ${fonts.sans}`;
+    g.fillText("Gate 05", 56, 126);
+    g.fillStyle = "#8be8c8";
+    g.font = `500 62px ${fonts.sans}`;
+    g.fillText("Now boarding", 58, 208);
+    g.fillStyle = "#f2c14e";
+    g.translate(850, 128);
+    g.rotate(Math.PI / 4);
+    g.scale(6.4, 6.4);
+    g.translate(-12, -12);
+    g.fill(new Path2D("M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"));
+    const sign = new THREE.CanvasTexture(c);
+    sign.colorSpace = THREE.SRGBColorSpace;
+    sign.anisotropy = 8;
+    add(parts.soft(1.16, 0.3, 0.07, 0.012, [0, h + 0.3, 0.04]).applyMatrix4(gate), black);
+    add(new THREE.PlaneGeometry(1.1, 0.275).applyMatrix4(on(gate, 0, h + 0.3, 0.0765)), new THREE.MeshBasicMaterial({ map: sign, color: new THREE.Color().setScalar(1.35) }), scene, false);
+    // Daylight from outside falls across the boards as it opens.
+    const beam = add(new THREE.PlaneGeometry(2.4, 1.7).rotateX(-Math.PI / 2).translate(ROOM.x - 1.22, 0.014, GATE.z), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: spill },
+      vertexShader: "varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+      fragmentShader: "varying vec2 vU; uniform float uK; void main(){ float a=smoothstep(.5,.28,abs(vU.y-.5)*(1.15-.4*(1.-vU.x)))*vU.x*vU.x*uK; if(a<.003) discard; gl_FragColor=vec4(vec3(1.,.72,.42)*a*.42,1.); }",
+    }) as unknown as THREE.Material, scene, false);
+    beam.renderOrder = 12;
+    beam.receiveShadow = false;
+    things.push(new Thing({ id: "gate", anchor: spot(on(gate, 0, 1.62, 0.12)).p, hits: [{ s: [0.16, 2.5, 1.2], at: spot(on(gate, 0, 1.25, 0.05)).p }], tap: () => {} }));
+  }
+  const opening = new THREE.Mesh(new THREE.PlaneGeometry(GATE.w, GATE.h), new THREE.ShaderMaterial({
+    uniforms: { uNext: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uOpen: { value: 0 } },
+    vertexShader: "void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+    fragmentShader: "uniform sampler2D uNext; uniform vec2 uRes; void main(){ gl_FragColor=vec4(texture2D(uNext,gl_FragCoord.xy/uRes).rgb,1.); }",
+  }));
+  on(gate, 0, GATE.h / 2, 0.024).decompose(opening.position, opening.quaternion, opening.scale);
+  opening.visible = false;
+  scene.add(opening);
+  const STAND = V(2.2, 1.64, GATE.z), LAST = V(3.62, 1.64, GATE.z), portal: PortalInfo = { origin: V(LAST.x, 0, LAST.z), surface: opening, from: 0 };
   const depart = (s: number, from: Pose, out: Pose) => {
-    const came = smooth(0, 1.15, s), up = smooth(0.15, 1.1, s), k = clamp((s - 1.05) / 2.35), go = clamp((s - TAKEOFF.hold) / (TAKEOFF.out - TAKEOFF.hold));
-    cv.visible = false;
-    dart.visible = true;
-    folded.fold(k);
-    // Off the desk, held up to be read, then level with its nose to the window.
-    dart.position.lerpVectors(cv.position, HELD, up);
-    dart.position.y += Math.sin(Math.PI * up) * 0.08;
-    dart.quaternion.slerpQuaternions(cv.quaternion, RAISED, up).slerp(SHOWN, smooth(0.42, 1, k)).slerp(LEVEL, smooth(0, 0.35, go));
-    // Against the light the paper glows; outside, the sky is all around it.
-    leaf.emissiveIntensity = lerp(0.32, 0.08, go);
-    leaf.color.setScalar(lerp(1, 0.62, go));
-    const air = smooth(0.8, 1, k) * (1 - go);
-    dart.position.y += Math.sin(s * 3.1) * 0.012 * air - 0.13 * smooth(0.45, 1, k) * (1 - go);
-    dart.quaternion.multiply(tilt.setFromAxisAngle(V(0, 1, 0), Math.sin(s * 2.3) * 0.07 * air + Math.sin(go * Math.PI) * 0.24));
-    out.pos.lerpVectors(from.pos, EYE_AT, came);
-    out.look.lerpVectors(from.look, HELD, came);
-    if (go > 0) {
-      const rush = Math.pow(go, 2.1), fly = Math.pow(go, 1.45), end = OUT.clone().add(aloft.at), big = Math.pow(smooth(0.3, 1, go), 1.6);
-      out.pos.lerpVectors(EYE_AT, OUT, rush);
-      out.look.lerp(OUT.clone().add(AHEAD), smooth(0, 1, go));
-      dart.position.set(lerp(HELD.x, end.x, fly) + Math.sin(go * Math.PI) * 0.12, (1 - fly) * (1 - fly) * (HELD.y - 0.13) + 2 * fly * (1 - fly) * 2.35 + fly * fly * end.y, lerp(HELD.z, end.z, fly));
-      dart.scale.setScalar(lerp(1, aloft.scale, big));
-    } else dart.scale.setScalar(1);
+    const { hold, out: end } = TAKEOFF, near = smooth(0, hold, s), wide = smooth(hold, hold + 1.05, s), u = clamp((s - hold - 0.65) / (end - hold - 0.65)), T = end - hold - 0.65, way = LAST.x - STAND.x;
+    door.rotation.y = -1.85 * wide;
+    spill.value = wide;
+    opening.visible = s > hold;
+    world.portal = s > hold - 0.15 ? portal : undefined;
+    out.pos.lerpVectors(from.pos, STAND, near);
+    // They come through at the pace they go on with outside.
+    if (u > 0) out.pos.x = STAND.x + way * (u * u * (3 - 2 * u) + ((0.94 * T) / way) * (u * u * u - u * u));
+    out.pos.y += Math.abs(Math.sin(s * 5.6)) * 0.024 * smooth(0, 0.3, s) * (1 - (u > 0 ? smooth(0.7, 1, u) : smooth(hold - 0.4, hold, s)));
+    out.look.lerpVectors(from.look, V(STAND.x + 6, 1.8, GATE.z), near);
+    if (u > 0) out.look.set(out.pos.x + 16.6, lerp(1.8 + (12 / 6) * 0.16, 2.35, u), GATE.z);
   };
-  const home = () => { cv.visible = true; dart.visible = false; };
+  const home = () => { door.rotation.y = 0; spill.value = 0; opening.visible = false; world.portal = undefined; };
 
-  return {
-    scene, pose, stroll, screens: things, depart, home,
+  const world: Room & { portal?: PortalInfo } = {
+    portal: undefined, scene, pose, stroll, screens: things, depart, home,
     sounds: { tap: "switch", done: "switch", step: (x, z) => (Math.abs(x - 0.35) < 1.5 && Math.abs(z + 3.05) < 1.06 ? ["carpet", 1] : ["wood", 1]) },
     envFrom: studio, envIntensity: 0.9,
     bake: [...skin.bake, ...range.bake],
@@ -737,6 +769,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       budget.left = 1;
       things.forEach((t) => t.update(f, n));
     },
-    dispose() { gone.abort(); forget(folded); leaf.map?.dispose(); things.forEach((t) => t.dispose()); photos.dispose(); views.dispose(); skin.dispose(); range.dispose(); steamM.dispose(); ikat.dispose(); blue.dispose(); rugMap.dispose(); },
+    dispose() { things.forEach((t) => t.dispose()); photos.dispose(); views.dispose(); skin.dispose(); range.dispose(); steamM.dispose(); ikat.dispose(); blue.dispose(); rugMap.dispose(); },
   };
+  return world;
 }
