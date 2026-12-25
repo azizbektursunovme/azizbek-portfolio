@@ -182,6 +182,27 @@ test("one button ends the scrolling in the workshop, and the keys walk at once",
   expect(await page.evaluate(() => window.scrollY)).toBe(at);
 });
 
+test("on a touch screen a stick walks the workshop", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await page.goto("/en?3d=low");
+  await enter(page);
+  await page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" }).click();
+  const stick = page.locator("[data-stick]");
+  await expect(stick).toBeInViewport({ timeout: 70_000, ratio: 1 });
+  const box = (await stick.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const monitor = page.locator("[data-thing=monitor]");
+  await expect(monitor).toHaveAttribute("data-show", "true", { timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const before = (await monitor.boundingBox())!.y;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - 45, id: 1 }] });
+  await expect.poll(async () => Math.abs((await monitor.boundingBox())!.y - before), { timeout: 30_000 }).toBeGreaterThan(8);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await context.close();
+});
+
 test("the fourth world key leads straight to walking about", async ({ page }) => {
   await page.goto("/en?3d=1");
   await enter(page);

@@ -55,7 +55,7 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop] 
       en: "Three sets have lost their channel. Tune them in.",
     },
     coda: {
-      en: "The signal comes from Tashkent.",
+      en: "The signal comes from my workshop.",
     },
     projects: [
       { slug: "workers", image: shot("workers"), small: small("workers"), glow: "#ff7a5c" },
@@ -80,7 +80,7 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop] 
 
 /** Words printed on the tape in the last world. */
 export const journeyTape: Localized<string[]> = {
-  en: ["Websites", "Brand identity", "Ads", "Tashkent", "On air"],
+  en: ["Websites", "Brand identity", "Ads", "Design", "On air"],
 };
 
 export const journeyCopy = {
@@ -104,12 +104,13 @@ export const journeyCopy = {
   /** The button that ends the scrolling in the workshop. */
   steer: { en: "Take control" },
   steerMouse: { en: "Walk with W A S D or the mouse" },
-  steerTouch: { en: "Walk and look with your finger" },
+  steerTouch: { en: "One thumb walks, the other looks" },
+  stick: { en: "Walking stick: push it the way you want to go" },
   /** How to get about in the workshop; each line goes once it has been done. */
   turnMouse: { en: "Look around: drag with the mouse" },
   turnTouch: { en: "Look around: drag with a finger" },
   walkMouse: { en: "Walk: click the floor, or W A S D" },
-  walkTouch: { en: "Walk: tap the floor" },
+  walkTouch: { en: "Walk: the stick, or tap the floor" },
   openThing: { en: "Open: click any object" },
   /** The entrance. */
   ready: { en: "Are you ready?" },

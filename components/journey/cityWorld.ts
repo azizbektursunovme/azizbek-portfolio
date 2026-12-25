@@ -725,7 +725,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   meadow.layers.set(1);
   meadow.castShadow = false;
   yield;
-  scene.add(yield* chunked(meadow, 12, { from: quality.tier === "high" ? 40 : 26, thin: 2 }), yield* chunked(ivy.build(leafMat), 40, { from: 60, thin: 2 }), yield* mark(yield* chunked(crowns.build(leafMat), 40, { from: 60, thin: 2 })));
+  scene.add(yield* chunked(meadow, 12, shot ? { from: quality.tier === "high" ? 32 : 18, thin: 3 } : { from: quality.tier === "high" ? 40 : 26, thin: 2 }), yield* chunked(ivy.build(leafMat), 40, { from: 60, thin: 2 }), yield* mark(yield* chunked(crowns.build(leafMat), 40, { from: 60, thin: 2 })));
   function* mark(g: THREE.Object3D): Building<THREE.Object3D> { g.traverse((o) => (o.userData.crown = true)); yield; return g; }
 
   // ---------- birds ----------

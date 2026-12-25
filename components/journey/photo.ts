@@ -49,13 +49,16 @@ const LOOK = /* glsl */ `
   // rgb of the picture at p.xyz, a: how well it covers it.
   vec4 slide(sampler2D map, sampler2D deep, mat4 m, vec4 p, vec3 px, vec3 py, float soft){
     vec4 c=m*p; if(c.w<.05) return vec4(0.); vec2 u=c.xy/c.w*.5+.5; vec2 e=min(u,1.-u); float a=smoothstep(0.,.035,min(e.x,e.y)); if(a<=0.) return vec4(0.);
-    float d=deepAt(deep,u); a*=1.-smoothstep(d*1.015+soft,d*1.03+soft*1.6+.05,c.w);
+    float d=soft>1.?textureLod(deep,u,0.).r:deepAt(deep,u); a*=1.-smoothstep(d*1.015+soft,d*1.03+soft*1.6+.05,c.w);
     // How finely the picture shows this: along the coarser way, its own pixels for one on the screen.
     vec4 cx=m*vec4(p.xyz+px,1.), cy=m*vec4(p.xyz+py,1.); vec2 gx=cx.xy/cx.w*.5+.5-u, gy=cy.xy/cy.w*.5+.5-u; vec2 sz=vec2(textureSize(map,0));
     a*=smoothstep(uPhFine.x,uPhFine.y,sqrt(min(dot(gx*sz,gx*sz),dot(gy*sz,gy*sz)))); if(a<=0.) return vec4(0.);
     return vec4(textureGrad(map,vec2(u.x,1.-u.y),gx*vec2(1.,-1.),gy*vec2(1.,-1.)).rgb,a); }
   vec4 photo(vec4 p, float soft){ vec3 px=dFdx(p.xyz), py=dFdy(p.xyz);
-    vec4 a=uPhK.x>0.?slide(uPhA,uPhDA,uPhMA,p,px,py,soft):vec4(0.), b=uPhK.y>0.?slide(uPhB,uPhDB,uPhMB,p,px,py,soft):vec4(0.);
+    // The nearer picture first; the other one only while they change over or where the first saw nothing.
+    vec4 a=vec4(0.), b=vec4(0.); bool first=uPhK.z<.5;
+    if(first){ if(uPhK.x>0.) a=slide(uPhA,uPhDA,uPhMA,p,px,py,soft); if(uPhK.y>0.&&(uPhK.z>0.||a.a<.99)) b=slide(uPhB,uPhDB,uPhMB,p,px,py,soft); }
+    else { if(uPhK.y>0.) b=slide(uPhB,uPhDB,uPhMB,p,px,py,soft); if(uPhK.x>0.&&(uPhK.z<1.||b.a<.99)) a=slide(uPhA,uPhDA,uPhMA,p,px,py,soft); }
     a.a*=uPhK.x; b.a*=uPhK.y; float wa=a.a*max(1.-uPhK.z,.004), wb=b.a*max(uPhK.z,.004), w=wa+wb; if(w<1e-5) return vec4(0.);
     vec3 c=(a.rgb*wa+b.rgb*wb)/w; return vec4(ungrade(pow(c,vec3(1./2.2))),max(a.a,b.a)); }`;
 
@@ -244,6 +247,15 @@ export class Photos {
  * different places lie on one sheet, and every bit of wall takes the one that
  * saw it best. They show the room by day; as it gets dark the drawn light takes over.
  */
+export interface RoomSheet {
+  image: string;
+  small: string;
+  /** The same places after sunset, fetched when the lamp is first lit. */
+  dusk?: string;
+  duskSmall?: string;
+  /** `above`: a picture taken close to something may not lend itself to what lies below this height. */
+  shots: (Omit<Shot, "image" | "small"> & { above?: number })[];
+}
 export class RoomPhotos {
   readonly uniforms;
   readonly head: string;
@@ -254,7 +266,9 @@ export class RoomPhotos {
   private cams: THREE.PerspectiveCamera[];
   private rows: number;
 
-  constructor(private sheet: { image: string; small: string; shots: Omit<Shot, "image" | "small">[] }, g: Grade, private low: boolean) {
+  private night = false;
+
+  constructor(private sheet: RoomSheet, g: Grade, private low: boolean) {
     const n = Math.max(1, sheet.shots.length), rows = (this.rows = Math.ceil(n / 2)), w = low ? 512 : 960, h = (w * 9) / 16;
     this.depth = new THREE.WebGLRenderTarget(w * 2, h * rows, { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.cams = sheet.shots.map((s) => {
@@ -266,24 +280,41 @@ export class RoomPhotos {
     });
     const m = Array.from({ length: n }, (_, i) => { const c = this.cams[i]; return c ? new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse) : new THREE.Matrix4(); });
     this.uniforms = {
-      uRp: { value: this.none as THREE.Texture }, uRpD: { value: this.depth.texture }, uRpM: { value: m }, uRpC: { value: Array.from({ length: n }, (_, i) => this.cams[i]?.position ?? new THREE.Vector3()) }, uRpOn: { value: 0 },
+      uRp: { value: this.none as THREE.Texture }, uRpD: { value: this.depth.texture }, uRpM: { value: m }, uRpC: { value: Array.from({ length: n }, (_, i) => { const p = this.cams[i]?.position ?? new THREE.Vector3(); return new THREE.Vector4(p.x, p.y, p.z, sheet.shots[i]?.above ?? -9); }) }, uRpOn: { value: 0 },
+      uRpN: { value: this.none as THREE.Texture }, uRpDay: { value: 1 },
     };
     this.head = /* glsl */ `${ungrade(g)} ${DEEP}
-      uniform sampler2D uRp,uRpD; uniform mat4 uRpM[${n}]; uniform vec3 uRpC[${n}]; uniform float uRpOn;
+      uniform sampler2D uRp,uRpD; uniform mat4 uRpM[${n}]; uniform vec4 uRpC[${n}]; uniform float uRpOn; uniform sampler2D uRpN; uniform float uRpDay;
       vec2 rpAt(int i, vec3 p){ vec4 c=uRpM[i]*vec4(p,1.); return c.w>.02?c.xy/c.w*.5+.5:vec2(-9.); }
       vec2 rpCell(int i, vec2 u){ return vec2((u.x+float(i%2))*.5,(u.y+float(i/2))/${rows}.); }
-      vec3 rpGet(int i, vec2 u, vec3 p, vec3 px, vec3 py){ vec2 k=vec2(.5,-1./${rows}.); vec2 a=clamp(u,.002,.998); vec2 c=rpCell(i,a); return textureGrad(uRp,vec2(c.x,1.-c.y),(rpAt(i,p+px)-u)*k,(rpAt(i,p+py)-u)*k).rgb; }
+      vec3 rpTap(int i, vec2 u, vec2 gx, vec2 gy){ vec2 c=rpCell(i,clamp(u,.002,.998)); c.y=1.-c.y;
+        vec3 d=uRpDay>0.?textureGrad(uRp,c,gx,gy).rgb:vec3(0.); return uRpDay<1.?mix(textureGrad(uRpN,c,gx,gy).rgb,d,uRpDay):d; }
+      vec3 rpGet(int i, vec2 u, vec3 p, vec3 px, vec3 py){ vec2 k=vec2(.5,-1./${rows}.); return rpTap(i,u,(rpAt(i,p+px)-u)*k,(rpAt(i,p+py)-u)*k); }
+      // The nearest and the farthest of four distances around a place.
+      vec2 rpEnds(vec2 u){ vec2 e=1.5/vec2(textureSize(uRpD,0)), f=vec2(e.x,-e.y); vec4 d=vec4(textureLod(uRpD,u+e,0.).r,textureLod(uRpD,u-e,0.).r,textureLod(uRpD,u+f,0.).r,textureLod(uRpD,u-f,0.).r); return vec2(min(min(d.x,d.y),min(d.z,d.w)),max(max(d.x,d.y),max(d.z,d.w))); }
+      // What a desk leg hides, or colours along its edge, is taken from the same flat surface beside it.
+      vec4 rpBeside(int i, vec2 u, vec3 p, vec3 px, vec3 py){
+        vec2 ux=rpAt(i,p+px)-u, uy=rpAt(i,p+py)-u, k=vec2(.5,-1./${rows}.); float j=ux.x*uy.y-ux.y*uy.x; if(abs(j)<1e-12) return vec4(0.);
+        // On a plane one over the distance changes evenly across the picture.
+        float q=1./(uRpM[i]*vec4(p,1.)).w; vec2 dq=vec2(1./(uRpM[i]*vec4(p+px,1.)).w,1./(uRpM[i]*vec4(p+py,1.)).w)-q;
+        vec2 g=vec2(dq.x*uy.y-dq.y*ux.y,dq.y*ux.x-dq.x*uy.x)/j, t=1./vec2(${w}.,${h}.); vec4 s=vec4(0.);
+        for(int r=0;r<4;r++) for(int n=0;n<8;n++){ float far=r==0?9.:r==1?18.:r==2?34.:62., an=float(n)*.785+float(r)*.4; vec2 o=vec2(cos(an),sin(an))*far*t, v=u+o;
+          if(min(min(v.x,v.y),min(1.-v.x,1.-v.y))<.01) continue; vec2 d=rpEnds(rpCell(i,v)); float z=1./(q+dot(g,o)); if(z<0.||d.x<z*.985-.01||d.y>z*1.015+.01) continue;
+          s+=vec4(rpTap(i,v,ux*k,uy*k),1.)/far; }
+        return s.a>0.?vec4(s.rgb/s.a,1.):vec4(0.); }
       // rgb: the picture at p on a surface facing n; a: how sure it is.
       vec4 roomPhoto(vec3 p, vec3 n){ vec3 px=dFdx(p), py=dFdy(p); if(uRpOn<=0.) return vec4(0.);
-        int a=-1,b=-1; float wa=0.,wb=0.; vec2 ua=vec2(0.),ub=vec2(0.);
-        for(int i=0;i<${n};i++){ vec2 u=rpAt(i,p); vec2 e=min(u,1.-u); float ed=smoothstep(0.,.07,min(e.x,e.y)); if(ed<=0.) continue;
-          vec3 v=uRpC[i]-p; float r2=dot(v,v), f=dot(n,v)/sqrt(r2); if(f<.05) continue;
-          float w=ed*f*f/(r2+.4); if(w<=wb) continue;
-          float z=(uRpM[i]*vec4(p,1.)).w, d=deepAt(uRpD,rpCell(i,clamp(u,.002,.998))); w*=1.-smoothstep(d*1.006+.012/max(f,.2),d*1.012+.03/max(f,.2),z); if(w<=wb) continue;
-          if(w>wa){ b=a; wb=wa; ub=ua; a=i; wa=w; ua=u; } else { b=i; wb=w; ub=u; } }
+        int a=-1,b=-1,h=-1; float wa=0.,wb=0.,wh=0.; vec2 ua=vec2(0.),ub=vec2(0.),uh=vec2(0.); bool ea=false;
+        for(int i=0;i<${n};i++){ if(p.y<uRpC[i].w) continue; vec2 u=rpAt(i,p); vec2 e=min(u,1.-u); float ed=smoothstep(0.,.07,min(e.x,e.y)); if(ed<=0.) continue;
+          vec3 v=uRpC[i].xyz-p; float r2=dot(v,v), f=dot(n,v)/sqrt(r2); if(f<.03) continue;
+          float w=ed*f*f/(r2+.4); if(w>wh){ wh=w; h=i; uh=u; } if(w<=wb) continue;
+          float z=(uRpM[i]*vec4(p,1.)).w; vec2 d=rpEnds(rpCell(i,clamp(u,.002,.998))); w*=1.-smoothstep(d.y*1.006+.012/max(f,.2),d.y*1.012+.03/max(f,.2),z);
+          bool edge=z>d.x*1.03+.06; if(edge) w*=.02; if(w<=wb) continue;
+          if(w>wa){ b=a; wb=wa; ub=ua; a=i; wa=w; ua=u; ea=edge; } else { b=i; wb=w; ub=u; } }
+        if((a<0||ea)&&h>=0){ vec4 s=rpBeside(a<0?h:a,a<0?uh:ua,p,px,py); if(s.a>0.) return vec4(ungrade(pow(s.rgb,vec3(1./2.2))),uRpOn); }
         if(a<0) return vec4(0.); vec3 c=rpGet(a,ua,p,px,py); float k=0.;
         if(b>=0){ k=pow(wb/wa,3.); k=k/(1.+k); if(k>.02) c=mix(c,rpGet(b,ub,p,px,py),k); }
-        return vec4(ungrade(pow(c,vec3(1./2.2))),smoothstep(0.,.004,wa)*uRpOn); }`;
+        return vec4(ungrade(pow(c,vec3(1./2.2))),smoothstep(0.,.00004,wa)*uRpOn); }`;
   }
 
   /** How far away the room itself is from each place; `shell` tells what belongs to it. */
@@ -327,12 +358,21 @@ export class RoomPhotos {
       this.asked = true;
       grab(this, this.low ? this.sheet.small : this.sheet.image, this.gone.signal, (t) => { t.generateMipmaps = true; u.uRp.value = t; });
     }
-    u.uRpOn.value = u.uRp.value === this.none ? 0 : smooth(0.35, 1, day);
+    const dusk = this.low ? this.sheet.duskSmall : this.sheet.dusk;
+    if (!this.night && dusk && day < 0.99 && u.uRp.value !== this.none) {
+      this.night = true;
+      grab(this, dusk, this.gone.signal, (t) => { t.generateMipmaps = true; u.uRpN.value = t; });
+    }
+    const both = u.uRpN.value !== this.none;
+    u.uRpDay.value = both ? day : 1;
+    const on = u.uRp.value === this.none ? 0 : both ? 1 : smooth(0.35, 1, day);
+    // The evening sheet may arrive after the lamp is lit: it fades in.
+    u.uRpOn.value = day < 0.99 ? Math.min(on, u.uRpOn.value + 0.04) : on;
   }
   dispose() {
     this.gone.abort();
     forget(this);
-    if (this.uniforms.uRp.value !== this.none) this.uniforms.uRp.value.dispose();
+    for (const t of [this.uniforms.uRp, this.uniforms.uRpN]) if (t.value !== this.none) t.value.dispose();
     this.none.dispose();
     this.depth.dispose();
   }

@@ -13,10 +13,13 @@ const trace = <T extends THREE.Path>(s: T, w: number, h: number, r: number): T =
 };
 
 /** A dished keycap, `w` units wide, top at y = 0. uv covers the top face only (0..1), the skirt gets uv.x = -1. */
-export function keycap(w: number, unit: number, seg: number) {
+/** `plain`: the outline and the dish only, for keys a few pixels tall. */
+export function keycap(w: number, unit: number, seg: number, plain = false) {
   const W = w * unit - 0.07, D = unit - 0.07;
   // rings: [inset, y, corner]
-  const rings: [number, number, number][] = [[0, -0.62, 0.1], [0.02, -0.4, 0.12], [0.1, -0.08, 0.2], [0.125, -0.025, 0.21], [0.155, -0.004, 0.21], [0.2, -0.004, 0.2], [0.34, -0.034, 0.16]];
+  const all: [number, number, number][] = [[0, -0.62, 0.1], [0.02, -0.4, 0.12], [0.1, -0.08, 0.2], [0.125, -0.025, 0.21], [0.155, -0.004, 0.21], [0.2, -0.004, 0.2], [0.34, -0.034, 0.16]];
+  // The first three carry no legend; the rest do.
+  const rings = plain ? [all[0], all[2], all[4], all[6]] : all, blank = plain ? 2 : 3;
   const ring = ([i, y, c]: [number, number, number]) => {
     const p: [number, number, number][] = [];
     const hw = W / 2 - i, hd = D / 2 - i;
@@ -26,7 +29,7 @@ export function keycap(w: number, unit: number, seg: number) {
   };
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const N = (seg + 1) * 4;
-  rings.forEach((r, ri) => ring(r).forEach(([x, y, z]) => { pos.push(x, y, z); if (ri < 3) uv.push(-1, -1); else uv.push(x / D + 0.5, 0.5 - z / D); }));
+  rings.forEach((r, ri) => ring(r).forEach(([x, y, z]) => { pos.push(x, y, z); if (ri < blank) uv.push(-1, -1); else uv.push(x / D + 0.5, 0.5 - z / D); }));
   for (let r = 0; r < rings.length - 1; r++) for (let k = 0; k < N; k++) { const a = r * N + k, b = r * N + ((k + 1) % N), c = a + N, d = b + N; idx.push(a, c, b, b, c, d); }
   const mid = pos.length / 3;
   pos.push(0, -0.04, 0);
@@ -117,8 +120,8 @@ export function* keyboard(rows: number, cols: number, unit: number, z0: number, 
     l.m.forEach((x, k) => { m.setMatrixAt(k, x); m.setColorAt(k, l.c[k]); });
     m.receiveShadow = true;
     m.castShadow = false;
-    // Beyond 16 m a key is a few pixels tall; a plainer cap does.
-    g.add(yield* chunked(m, unit * 8, seg > 2 ? { geometry: keycap(widths[i], unit, 2), from: 16 } : undefined));
+    // Farther off a key is a few pixels tall; a plainer cap does.
+    g.add(yield* chunked(m, unit * (seg > 5 ? 8 : 6), { geometry: keycap(widths[i], unit, seg > 5 ? 2 : 1, seg <= 5), from: seg > 5 ? 16 : 13 }));
   }
   const at = (x: number, z: number) => {
     const j = Math.round((z0 - z) / unit), k = plan[j]?.findLast(([left]) => left <= x);

@@ -534,6 +534,7 @@ export class Engine {
   /** Wheel in CSS pixels. True when it was a step in the room, so the page must not scroll. */
   wheel(dy: number) { return !!this.roaming && !this.focused && this.roaming.wheel(clamp(dy, -240, 240) * 0.0045); }
   walkKey(code: string, down: boolean) { return !!this.roaming && !this.focused && this.roaming.key(code, down); }
+  stick(x: number, y: number) { if (!this.focused) this.roaming?.stick(x, y); }
   letGo() { this.roaming?.letGo(); this.endDrag(); }
 
   private local(i: number) { return clamp((this.at - this.starts[i]) / this.stops[i].length); }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import type { Engine, EngineEvents, LabelState } from "./engine";
 import type { journeyCopy } from "@/data/journey";
@@ -563,7 +563,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
         className={css.stage}
         onPointerDown={(ev) => {
           const on = ev.target as HTMLElement;
-          if (!roam || open || press.current || ev.button || on.closest("nav, a, [role=dialog], [role=status]")) return;
+          if (!roam || open || press.current || ev.button || on.closest("nav, a, [role=dialog], [role=status], [data-stick]")) return;
           press.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, far: 0, label: !!on.closest("[data-thing]") };
         }}
         onPointerMove={(ev) => {
@@ -681,6 +681,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
               <span className={css.byMouse}>{copy.steerMouse}</span><span className={css.byTouch}>{copy.steerTouch}</span>
             </button>
           ) : null}
+          {roam && !open ? <Stick label={copy.stick} onPush={(x, y) => { engine.current?.stick(x, y); if (x || y) setTried((t) => (t.walk ? t : { ...t, walk: true })); }} /> : null}
           <p className={cn(css.scroll, walked && css.scrollGone)} aria-hidden={walked}>
             <span aria-hidden="true" />
             {copy.scroll}
@@ -746,6 +747,43 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
         ) : null}
       </div>
     </section>
+  );
+}
+
+/** For thumbs: held and pushed, it walks; the other hand is free to look around. Shown on touch screens only (stylesheet). */
+function Stick({ label, onPush }: { label: string; onPush: (x: number, y: number) => void }) {
+  const knob = useRef<HTMLElement>(null), id = useRef(-1), push = useRef(onPush);
+  useEffect(() => { push.current = onPush; });
+  // It may vanish under the thumb, when something opens.
+  useEffect(() => () => push.current(0, 0), []);
+  const move = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    const b = ev.currentTarget.getBoundingClientRect(), r = b.width / 2;
+    let x = (ev.clientX - b.left - r) / (r * 0.62), y = (ev.clientY - b.top - r) / (r * 0.62);
+    const h = Math.max(1, Math.hypot(x, y));
+    x /= h;
+    y /= h;
+    if (knob.current) knob.current.style.transform = `translate(${(x * r * 0.62).toFixed(1)}px, ${(y * r * 0.62).toFixed(1)}px)`;
+    push.current(x, -y);
+  };
+  const stop = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    if (ev.pointerId !== id.current) return;
+    id.current = -1;
+    if (knob.current) knob.current.style.transform = "";
+    push.current(0, 0);
+  };
+  return (
+    <div
+      className={css.stick}
+      data-stick
+      role="img"
+      aria-label={label}
+      onPointerDown={(ev) => { if (id.current >= 0) return; id.current = ev.pointerId; ev.currentTarget.setPointerCapture(ev.pointerId); move(ev); }}
+      onPointerMove={(ev) => { if (ev.pointerId === id.current) move(ev); }}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+    >
+      <i ref={knob} />
+    </div>
   );
 }
 

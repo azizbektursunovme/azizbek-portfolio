@@ -317,10 +317,11 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     const z = ROOM.far - 0.12, frame: THREE.BufferGeometry[] = [];
     for (const x of [-WX + 0.03, -0.82, 0.82, WX - 0.03]) frame.push(parts.grain(box(0.06, WY1 - WY0, 0.08, x, (WY0 + WY1) / 2, z), "y", x));
     for (const y of [WY0 + 0.03, WY1 - 0.03]) frame.push(parts.grain(box(WX * 2, 0.06, 0.08, 0, y, z), "x", y));
-    put(dark, merge(frame));
+    // Thin bars seen from a few steps and from close by: no one picture serves both.
+    put(timber("#5a3a26", 0.7, { real: "shape" }), merge(frame));
     put(ivory, parts.soft(WX * 2 + 0.16, 0.04, 0.42, 0.012, [0, WY0 - 0.02, ROOM.far - 0.1]));
     const screen = merge([-1, 1].map((s) => lattice(0.86, WY1 - WY0 - 0.1, 2, 4, 0.03, 0.03).translate(s * 1.29, (WY0 + WY1) / 2, z)));
-    const m = add(screen, timber("#a87f57", 0.6, { shadowSide: THREE.DoubleSide, real: true }));
+    const m = add(screen, timber("#6b4630", 0.65, { shadowSide: THREE.DoubleSide, real: "shape" }));
     m.name = "lattice";
     yield;
     for (const s of [-1, 1]) add(parts.curtain(0.74, 2.7, s), linen, scene).position.set(s * 2.12, 0.1, ROOM.far + 0.14);

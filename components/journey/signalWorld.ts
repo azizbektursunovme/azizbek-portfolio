@@ -78,7 +78,7 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   /** Keys going down under a finger: seconds since. */
   const pressed = uni.uPress.value.map(() => 9);
   let finger = 0;
-  const floor = yield* keyboard(detail > 0.5 ? 66 : 62, detail > 0.5 ? 34 : 20, 1.15, 5, detail > 0.5 ? 6 : 3, uni);
+  const floor = yield* keyboard(detail > 0.5 ? 66 : 62, detail > 0.5 ? 34 : 20, 1.15, 5, detail > 0.8 ? 6 : detail > 0.5 ? 4 : 3, uni);
   scene.add(floor);
   const under = new THREE.Mesh(
     new THREE.PlaneGeometry(340, 340).rotateX(-Math.PI / 2).translate(0, -0.66, -40),

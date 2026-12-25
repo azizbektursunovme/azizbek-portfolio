@@ -54,6 +54,8 @@ export class Stroll {
   /** Walking to a tapped place, the head turns there by itself until the visitor turns it. */
   private lead = false;
   private held = new Set<string>();
+  private sx = 0;
+  private sy = 0;
 
   constructor(private start: { x: number; z: number; pitch: number }, private room: { x: number; near: number; far: number }, private things: Obstacle[], readonly rollers: Roller[] = [], private calm = false) {
     this.x = start.x;
@@ -71,7 +73,7 @@ export class Stroll {
     this.head = { y: 0, x: 0, roll: 0, nod: 0 };
     this.halt();
     this.spot = null;
-    this.held.clear();
+    this.letGo();
   }
   private halt() {
     this.goal = null;
@@ -124,10 +126,12 @@ export class Stroll {
     if (down) this.held.add(code); else this.held.delete(code);
     return !code.startsWith("Shift");
   }
-  letGo() { this.held.clear(); }
+  /** A thumb on the stick: x to the right, y forward, both -1..1. */
+  stick(x: number, y: number) { this.sx = clamp(x, -1, 1); this.sy = clamp(y, -1, 1); }
+  letGo() { this.held.clear(); this.stick(0, 0); }
 
   get moving() {
-    return this.goal !== null || this.held.size > 0 || this.speed > 0.02 || Math.abs(this.roll) > 0.02 || Math.abs(this.toYaw - this.yaw) + Math.abs(this.toPitch - this.pitch) > 0.002 || Math.abs(this.spin) > 0.02
+    return this.goal !== null || this.held.size > 0 || Math.hypot(this.sx, this.sy) > 0.1 || this.speed > 0.02 || Math.abs(this.roll) > 0.02 || Math.abs(this.toYaw - this.yaw) + Math.abs(this.toPitch - this.pitch) > 0.002 || Math.abs(this.spin) > 0.02
       || this.rollers.some((r) => Math.hypot(r.vx, r.vz) + Math.abs(r.spin) > 0.03);
   }
 
@@ -221,6 +225,13 @@ export class Stroll {
       const pace = (on("ShiftLeft", "ShiftRight") && forth > 0 ? RUN : EASY) * (forth < 0 ? 0.68 : forth ? 1 : 0.8) / Math.hypot(forth, side);
       wx = (-s * forth + c * side) * pace;
       wz = (-c * forth - s * side) * pace;
+    } else if (Math.hypot(this.sx, this.sy) > 0.1) {
+      this.halt();
+      this.roll = 0;
+      // How far the thumb goes is how fast the feet go.
+      const h = Math.hypot(this.sx, this.sy), f = this.sy / h, pace = (BRISK * Math.min(1, h) * lerp(0.8, f < 0 ? 0.68 : 1, Math.abs(f))) / h;
+      wx = (-s * this.sy + c * this.sx) * pace;
+      wz = (-c * this.sy - s * this.sx) * pace;
     } else if (this.goal) {
       const next = this.route[0];
       let left = Math.hypot(next.x - this.x, next.z - this.z);

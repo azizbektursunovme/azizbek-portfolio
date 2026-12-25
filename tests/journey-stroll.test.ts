@@ -17,6 +17,29 @@ const clear = (s: { x: number; z: number }) => {
   }
 };
 
+describe("the thumb stick", () => {
+  it("walks the way it is pushed, slower when pushed less, and stops when let go", () => {
+    const go = (x: number, y: number) => { const s = make(); s.drag(-Math.PI / 2, 0); run(s, 1); const z = s.z; s.stick(x, y); run(s, 1.2); return { s, dx: s.x, dz: s.z - z }; };
+    const full = go(0, 1), half = go(0, 0.5), side = go(1, 0);
+    expect(full.dx).toBeGreaterThan(1);
+    expect(Math.abs(full.dz)).toBeLessThan(0.05);
+    expect(half.dx).toBeGreaterThan(0.3);
+    expect(half.dx).toBeLessThan(full.dx * 0.75);
+    expect(side.dz).toBeGreaterThan(0.4);
+    full.s.stick(0, 0);
+    run(full.s, 1);
+    expect(full.s.moving).toBe(false);
+  });
+  it("lets one look around while walking, and never walks through things", () => {
+    const s = make();
+    s.stick(0, 1);
+    run(s, 12, (t) => { s.drag(Math.sin(t) * 0.02, 0); clear(s); });
+    s.letGo();
+    run(s, 1);
+    expect(s.moving).toBe(false);
+  });
+});
+
 describe("walking like a person", () => {
   it("goes at a walking pace, two steps a second, and takes a moment to start and stop", () => {
     const s = make();

@@ -43,8 +43,8 @@ type Opts = THREE.MeshStandardMaterialParameters & {
   under?: [number, number, number, number][];
   /** How far that darkness reaches. */
   soft?: number;
-  /** Belongs to the empty room, which has photographs. */
-  real?: boolean;
+  /** Belongs to the empty room, which has photographs. "shape": hides what is behind it in them, but is drawn itself. */
+  real?: boolean | "shape";
   /** Like `under`, for things that are not in those photographs; their shade is. */
   stand?: [number, number, number, number][];
   /** The chair rolls over this one. */
@@ -55,9 +55,9 @@ type Opts = THREE.MeshStandardMaterialParameters & {
 
 export function roomMaterials(light: RoomLight, photos: RoomPhotos) {
   return (o: Opts = {}) => {
-    const { under, soft = 0.3, through = 0, chair = false, real = false, stand, ...rest } = o;
+    const { under, soft = 0.3, through = 0, chair = false, real: part = false, stand, ...rest } = o, real = part === true;
     const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, shadowSide: THREE.DoubleSide, ...rest });
-    m.userData.real = real;
+    m.userData.real = !!part;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, light, real ? photos.uniforms : undefined);
       s.vertexShader = s.vertexShader
@@ -70,7 +70,7 @@ export function roomMaterials(light: RoomLight, photos: RoomPhotos) {
         .replace("#include <clipping_planes_fragment>", (x) => real ? `${x}
           float rs_; { float foot=1.; ${rolls} rs_=foot; }
           vec4 rp_=roomPhoto(vRoom,normalize(vRoomN)*(gl_FrontFacing?1.:-1.)); if(rp_.a>.995){ gl_FragColor=vec4(rp_.rgb*rs_,1.); return; }` : x)
-        .replace("#include <opaque_fragment>", (x) => real ? `${x}\ngl_FragColor.rgb=mix(gl_FragColor.rgb*mix(1.,.8,uRpOn),rp_.rgb*rs_,rp_.a);` : x)
+        .replace("#include <opaque_fragment>", (x) => real ? `${x}\ngl_FragColor.rgb=mix(gl_FragColor.rgb*mix(1.,${through ? ".45" : ".8"},uRpOn),rp_.rgb*rs_,rp_.a);` : x)
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
           { vec3 rn=inverseTransformDirection(geometryNormal,viewMatrix); float occ; float foot=1.; ${feet(under)} ${feet(stand)} ${rolls}
             irradiance=roomLight(vRoom,rn,occ)*foot;
