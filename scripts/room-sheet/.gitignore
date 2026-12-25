@@ -1,0 +1,6 @@
+*.json
+*.npz
+fit/
+shots/
+day.png
+dusk.png

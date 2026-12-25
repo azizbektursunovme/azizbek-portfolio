@@ -169,7 +169,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   const time = { value: 0 };
   const chair: Roller = { x: -1.5, z: -4.6, r: 0.33, yaw: 2.5, vx: 0, vz: 0, spin: 0 };
   const light = { uDay: { value: 1 }, uLamp: { value: 0 }, uRing: { value: 0.5 }, uChair: { value: new THREE.Vector2(chair.x, chair.z) } };
-  const grade: Grade = { lift: new THREE.Color(0.01, 0.007, 0.006), gain: new THREE.Color(1.02, 1, 0.96), saturation: 1.06, contrast: 1.12, exposure: 1.12, vignette: 0.14, grain: 0.004, bloom: 0.14, rays: 0, crt: 0, ao: ROOM_SHEET.shots.length ? 0.12 : 0.32 };
+  const grade: Grade = { lift: new THREE.Color(0.01, 0.007, 0.006), gain: new THREE.Color(1.02, 1, 0.96), saturation: 1.06, contrast: 1.12, exposure: 1.12, vignette: 0.14, grain: 0.004, bloom: 0.14, rays: 0, crt: 0, ao: 0.12 };
   const photos = new RoomPhotos(ROOM_SHEET, grade, quality.tier === "low");
   const views = new Views(grade, quality.tier === "low");
   const mat = roomMaterials(light, photos);
@@ -318,10 +318,10 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     for (const x of [-WX + 0.03, -0.82, 0.82, WX - 0.03]) frame.push(parts.grain(box(0.06, WY1 - WY0, 0.08, x, (WY0 + WY1) / 2, z), "y", x));
     for (const y of [WY0 + 0.03, WY1 - 0.03]) frame.push(parts.grain(box(WX * 2, 0.06, 0.08, 0, y, z), "x", y));
     // Thin bars seen from a few steps and from close by: no one picture serves both.
-    put(timber("#5a3a26", 0.7, { real: "shape" }), merge(frame));
+    put(timber("#5a3a26", 0.7), merge(frame));
     put(ivory, parts.soft(WX * 2 + 0.16, 0.04, 0.42, 0.012, [0, WY0 - 0.02, ROOM.far - 0.1]));
     const screen = merge([-1, 1].map((s) => lattice(0.86, WY1 - WY0 - 0.1, 2, 4, 0.03, 0.03).translate(s * 1.29, (WY0 + WY1) / 2, z)));
-    const m = add(screen, timber("#6b4630", 0.65, { shadowSide: THREE.DoubleSide, real: "shape" }));
+    const m = add(screen, timber("#6b4630", 0.65, { shadowSide: THREE.DoubleSide }));
     m.name = "lattice";
     yield;
     for (const s of [-1, 1]) add(parts.curtain(0.74, 2.7, s), linen, scene).position.set(s * 2.12, 0.1, ROOM.far + 0.14);
@@ -636,6 +636,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   for (const [m, g] of pile) { add(merge(g), m); yield; }
 
   yield photos.first();
+  photos.fit(scene);
 
   const dust = makeMotes({ count: Math.round(170 * quality.detail), box: V(7, 3, 7), size: 0.007, color: "#ffd9a0", fall: V(0.02, -0.012, 0.03), sway: 0.16, soft: true, additive: true, opacity: 0.55 });
   scene.add(dust);
@@ -670,7 +671,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     scene, pose, stroll, screens: things,
     sounds: { tap: "switch", done: "switch", step: (x, z) => (Math.abs(x - 0.35) < 1.5 && Math.abs(z + 3.05) < 1.06 ? ["carpet", 1] : ["wood", 1]) },
     envFrom: studio, envIntensity: 0.9,
-    bake: [...skin.bake, ...range.bake, ...photos.measure(scene, (o) => !!(o.material as THREE.Material).userData?.real)],
+    bake: [...skin.bake, ...range.bake],
     grade,
     setHover: (s) => things.forEach((t) => (t.hovered = t.slug === s)),
     update(f) {

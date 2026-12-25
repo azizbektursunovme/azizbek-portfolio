@@ -43,8 +43,8 @@ type Opts = THREE.MeshStandardMaterialParameters & {
   under?: [number, number, number, number][];
   /** How far that darkness reaches. */
   soft?: number;
-  /** Belongs to the empty room, which has photographs. "shape": hides what is behind it in them, but is drawn itself. */
-  real?: boolean | "shape";
+  /** Belongs to the empty room, which has photographs. */
+  real?: boolean;
   /** Like `under`, for things that are not in those photographs; their shade is. */
   stand?: [number, number, number, number][];
   /** The chair rolls over this one. */
@@ -55,21 +55,21 @@ type Opts = THREE.MeshStandardMaterialParameters & {
 
 export function roomMaterials(light: RoomLight, photos: RoomPhotos) {
   return (o: Opts = {}) => {
-    const { under, soft = 0.3, through = 0, chair = false, real: part = false, stand, ...rest } = o, real = part === true;
+    const { under, soft = 0.3, through = 0, chair = false, real = false, stand, ...rest } = o;
     const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, shadowSide: THREE.DoubleSide, ...rest });
-    m.userData.real = !!part;
+    m.userData.real = real;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, light, real ? photos.uniforms : undefined);
       s.vertexShader = s.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vRoom, vRoomN;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvec4 rp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nrp=instanceMatrix*rp;\n#endif\nvRoom=(modelMatrix*rp).xyz; vRoomN=mat3(modelMatrix)*objectNormal;");
+        .replace("#include <common>", `#include <common>\nvarying vec3 vRoom, vRoomN;${real ? " attribute vec2 sheet; varying vec2 vSheet;" : ""}`)
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvec4 rp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nrp=instanceMatrix*rp;\n#endif\nvRoom=(modelMatrix*rp).xyz; vRoomN=mat3(modelMatrix)*objectNormal;" + (real ? " vSheet=sheet*2.-.5;" : ""));
       const feet = (list?: number[][]) => list?.map(([x, z, w, d]) => `{ vec2 q=abs(vRoom.xz-vec2(${x.toFixed(3)},${z.toFixed(3)}))-vec2(${w.toFixed(3)},${d.toFixed(3)}); float g=length(max(q,0.))+min(max(q.x,q.y),0.)*.6; foot*=1.-.62*(1.-smoothstep(${(-soft).toFixed(3)},${soft.toFixed(3)},g)); }`).join("\n") ?? "";
       const rolls = chair ? "foot*=1.-.6*(1.-smoothstep(-.1,.42,length(vRoom.xz-uChair)-.16));" : "";
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", `#include <common>\nvarying vec3 vRoom, vRoomN;\n${LIGHT}\n${real ? photos.head : ""}`)
         .replace("#include <clipping_planes_fragment>", (x) => real ? `${x}
           float rs_; { float foot=1.; ${rolls} rs_=foot; }
-          vec4 rp_=roomPhoto(vRoom,normalize(vRoomN)*(gl_FrontFacing?1.:-1.)); if(rp_.a>.995){ gl_FragColor=vec4(rp_.rgb*rs_,1.); return; }` : x)
+          vec4 rp_=roomPhoto(); if(rp_.a>.995){ gl_FragColor=vec4(rp_.rgb*rs_,1.); return; }` : x)
         .replace("#include <opaque_fragment>", (x) => real ? `${x}\ngl_FragColor.rgb=mix(gl_FragColor.rgb*mix(1.,${through ? ".45" : ".8"},uRpOn),rp_.rgb*rs_,rp_.a);` : x)
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
           { vec3 rn=inverseTransformDirection(geometryNormal,viewMatrix); float occ; float foot=1.; ${feet(under)} ${feet(stand)} ${rolls}

@@ -670,7 +670,7 @@ export default function Journey({ copy, stops, room, tape, name }: { copy: Recor
           </div>
           {roam ? (
             <ul className={css.guide}>
-              {([["turn", copy.turnMouse, copy.turnTouch], ["walk", copy.walkMouse, copy.walkTouch], ["open", copy.openThing, copy.openThing]] as const).map(([k, mouse, touch]) => (
+              {([["turn", copy.turnMouse, copy.turnTouch], ["walk", copy.walkMouse, copy.walkTouch], ["open", copy.openThing, copy.openTouch]] as const).map(([k, mouse, touch]) => (
                 <li key={k} data-done={tried[k] || undefined}><span className={css.byMouse}>{mouse}</span><span className={css.byTouch}>{touch}</span></li>
               ))}
             </ul>

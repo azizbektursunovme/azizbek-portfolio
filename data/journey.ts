@@ -112,6 +112,7 @@ export const journeyCopy = {
   walkMouse: { en: "Walk: click the floor, or W A S D" },
   walkTouch: { en: "Walk: the stick, or tap the floor" },
   openThing: { en: "Open: click any object" },
+  openTouch: { en: "Open: tap any object" },
   /** The entrance. */
   ready: { en: "Are you ready?" },
   yes: { en: "Yes, let me in" },

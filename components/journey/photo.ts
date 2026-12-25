@@ -242,127 +242,67 @@ export class Photos {
   }
 }
 
-/**
- * The same for a room one can walk about in: a handful of pictures taken from
- * different places lie on one sheet, and every bit of wall takes the one that
- * saw it best. They show the room by day; as it gets dark the drawn light takes over.
- */
 export interface RoomSheet {
+  /** Every surface of the empty room laid out flat, by day; the smaller one is for ordinary phones. */
   image: string;
   small: string;
-  /** The same places after sunset, fetched when the lamp is first lit. */
-  dusk?: string;
-  duskSmall?: string;
-  /** `above`: a picture taken close to something may not lend itself to what lies below this height. */
-  shots: (Omit<Shot, "image" | "small"> & { above?: number })[];
+  /** The same after sunset, fetched when the lamp is first lit. */
+  dusk: string;
+  duskSmall: string;
+  /** Where on the sheet each corner of each surface lies. */
+  corners: string;
 }
+/**
+ * The empty workshop's photographs. They were worked onto its surfaces ahead of
+ * time (scripts/room-sheet), so that here a surface only looks up its own place.
+ */
 export class RoomPhotos {
   readonly uniforms;
   readonly head: string;
-  private depth: THREE.WebGLRenderTarget;
   private none = Object.assign(new THREE.DataTexture(new Uint8Array([120, 110, 95, 255]), 1, 1), { needsUpdate: true });
   private gone = new AbortController();
+  private corners?: ArrayBuffer;
   private asked = false;
-  private cams: THREE.PerspectiveCamera[];
-  private rows: number;
-
   private night = false;
+  private fits = false;
 
   constructor(private sheet: RoomSheet, g: Grade, private low: boolean) {
-    const n = Math.max(1, sheet.shots.length), rows = (this.rows = Math.ceil(n / 2)), w = low ? 512 : 960, h = (w * 9) / 16;
-    this.depth = new THREE.WebGLRenderTarget(w * 2, h * rows, { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.cams = sheet.shots.map((s) => {
-      const c = new THREE.PerspectiveCamera(s.fov, 16 / 9, 0.05, 30);
-      c.position.fromArray(s.p);
-      c.quaternion.fromArray(s.q);
-      c.updateMatrixWorld();
-      return c;
-    });
-    const m = Array.from({ length: n }, (_, i) => { const c = this.cams[i]; return c ? new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse) : new THREE.Matrix4(); });
-    this.uniforms = {
-      uRp: { value: this.none as THREE.Texture }, uRpD: { value: this.depth.texture }, uRpM: { value: m }, uRpC: { value: Array.from({ length: n }, (_, i) => { const p = this.cams[i]?.position ?? new THREE.Vector3(); return new THREE.Vector4(p.x, p.y, p.z, sheet.shots[i]?.above ?? -9); }) }, uRpOn: { value: 0 },
-      uRpN: { value: this.none as THREE.Texture }, uRpDay: { value: 1 },
-    };
-    this.head = /* glsl */ `${ungrade(g)} ${DEEP}
-      uniform sampler2D uRp,uRpD; uniform mat4 uRpM[${n}]; uniform vec4 uRpC[${n}]; uniform float uRpOn; uniform sampler2D uRpN; uniform float uRpDay;
-      vec2 rpAt(int i, vec3 p){ vec4 c=uRpM[i]*vec4(p,1.); return c.w>.02?c.xy/c.w*.5+.5:vec2(-9.); }
-      vec2 rpCell(int i, vec2 u){ return vec2((u.x+float(i%2))*.5,(u.y+float(i/2))/${rows}.); }
-      vec3 rpTap(int i, vec2 u, vec2 gx, vec2 gy){ vec2 c=rpCell(i,clamp(u,.002,.998)); c.y=1.-c.y;
-        vec3 d=uRpDay>0.?textureGrad(uRp,c,gx,gy).rgb:vec3(0.); return uRpDay<1.?mix(textureGrad(uRpN,c,gx,gy).rgb,d,uRpDay):d; }
-      vec3 rpGet(int i, vec2 u, vec3 p, vec3 px, vec3 py){ vec2 k=vec2(.5,-1./${rows}.); return rpTap(i,u,(rpAt(i,p+px)-u)*k,(rpAt(i,p+py)-u)*k); }
-      // The nearest and the farthest of four distances around a place.
-      vec2 rpEnds(vec2 u){ vec2 e=1.5/vec2(textureSize(uRpD,0)), f=vec2(e.x,-e.y); vec4 d=vec4(textureLod(uRpD,u+e,0.).r,textureLod(uRpD,u-e,0.).r,textureLod(uRpD,u+f,0.).r,textureLod(uRpD,u-f,0.).r); return vec2(min(min(d.x,d.y),min(d.z,d.w)),max(max(d.x,d.y),max(d.z,d.w))); }
-      // What a desk leg hides, or colours along its edge, is taken from the same flat surface beside it.
-      vec4 rpBeside(int i, vec2 u, vec3 p, vec3 px, vec3 py){
-        vec2 ux=rpAt(i,p+px)-u, uy=rpAt(i,p+py)-u, k=vec2(.5,-1./${rows}.); float j=ux.x*uy.y-ux.y*uy.x; if(abs(j)<1e-12) return vec4(0.);
-        // On a plane one over the distance changes evenly across the picture.
-        float q=1./(uRpM[i]*vec4(p,1.)).w; vec2 dq=vec2(1./(uRpM[i]*vec4(p+px,1.)).w,1./(uRpM[i]*vec4(p+py,1.)).w)-q;
-        vec2 g=vec2(dq.x*uy.y-dq.y*ux.y,dq.y*ux.x-dq.x*uy.x)/j, t=1./vec2(${w}.,${h}.); vec4 s=vec4(0.);
-        for(int r=0;r<4;r++) for(int n=0;n<8;n++){ float far=r==0?9.:r==1?18.:r==2?34.:62., an=float(n)*.785+float(r)*.4; vec2 o=vec2(cos(an),sin(an))*far*t, v=u+o;
-          if(min(min(v.x,v.y),min(1.-v.x,1.-v.y))<.01) continue; vec2 d=rpEnds(rpCell(i,v)); float z=1./(q+dot(g,o)); if(z<0.||d.x<z*.985-.01||d.y>z*1.015+.01) continue;
-          s+=vec4(rpTap(i,v,ux*k,uy*k),1.)/far; }
-        return s.a>0.?vec4(s.rgb/s.a,1.):vec4(0.); }
-      // rgb: the picture at p on a surface facing n; a: how sure it is.
-      vec4 roomPhoto(vec3 p, vec3 n){ vec3 px=dFdx(p), py=dFdy(p); if(uRpOn<=0.) return vec4(0.);
-        int a=-1,b=-1,h=-1; float wa=0.,wb=0.,wh=0.; vec2 ua=vec2(0.),ub=vec2(0.),uh=vec2(0.); bool ea=false;
-        for(int i=0;i<${n};i++){ if(p.y<uRpC[i].w) continue; vec2 u=rpAt(i,p); vec2 e=min(u,1.-u); float ed=smoothstep(0.,.07,min(e.x,e.y)); if(ed<=0.) continue;
-          vec3 v=uRpC[i].xyz-p; float r2=dot(v,v), f=dot(n,v)/sqrt(r2); if(f<.03) continue;
-          float w=ed*f*f/(r2+.4); if(w>wh){ wh=w; h=i; uh=u; } if(w<=wb) continue;
-          float z=(uRpM[i]*vec4(p,1.)).w; vec2 d=rpEnds(rpCell(i,clamp(u,.002,.998))); w*=1.-smoothstep(d.y*1.006+.012/max(f,.2),d.y*1.012+.03/max(f,.2),z);
-          bool edge=z>d.x*1.03+.06; if(edge) w*=.02; if(w<=wb) continue;
-          if(w>wa){ b=a; wb=wa; ub=ua; a=i; wa=w; ua=u; ea=edge; } else { b=i; wb=w; ub=u; } }
-        if((a<0||ea)&&h>=0){ vec4 s=rpBeside(a<0?h:a,a<0?uh:ua,p,px,py); if(s.a>0.) return vec4(ungrade(pow(s.rgb,vec3(1./2.2))),uRpOn); }
-        if(a<0) return vec4(0.); vec3 c=rpGet(a,ua,p,px,py); float k=0.;
-        if(b>=0){ k=pow(wb/wa,3.); k=k/(1.+k); if(k>.02) c=mix(c,rpGet(b,ub,p,px,py),k); }
-        return vec4(ungrade(pow(c,vec3(1./2.2))),smoothstep(0.,.00004,wa)*uRpOn); }`;
+    this.uniforms = { uRp: { value: this.none as THREE.Texture }, uRpN: { value: this.none as THREE.Texture }, uRpDay: { value: 1 }, uRpOn: { value: 0 } };
+    this.head = /* glsl */ `${ungrade(g)}
+      uniform sampler2D uRp, uRpN; uniform float uRpOn, uRpDay; varying vec2 vSheet;
+      // rgb: the photograph of this place; a: how much of it shows.
+      vec4 roomPhoto(){ if(uRpOn<=0.) return vec4(0.); vec3 c=vec3(0.);
+        if(uRpDay>0.) c=texture2D(uRp,vSheet).rgb*uRpDay; if(uRpDay<1.) c+=texture2D(uRpN,vSheet).rgb*(1.-uRpDay);
+        return vec4(ungrade(pow(c,vec3(1./2.2))),uRpOn); }`;
   }
 
-  /** How far away the room itself is from each place; `shell` tells what belongs to it. */
-  measure(scene: THREE.Scene, shell: (o: THREE.Mesh) => boolean): ((r: THREE.WebGLRenderer) => void)[] {
-    const far = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: "varying float vD; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); vD=-p.z; gl_Position=projectionMatrix*p; }", fragmentShader: "varying float vD; void main(){ gl_FragColor=vec4(vD,0.,0.,1.); }" });
-    return this.cams.map((c, i) => (r) => {
-      const was: [THREE.Mesh, THREE.Material | THREE.Material[], number][] = [], off: THREE.Object3D[] = [], back = scene.background, auto = r.shadowMap.autoUpdate, clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
-      scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh) { was.push([m, m.material, m.layers.mask]); if (shell(m)) m.material = far; else m.layers.mask = 0; }
-        else if ((o as THREE.Points).isPoints && o.visible) { o.visible = false; off.push(o); }
-      });
-      const w = this.depth.width / 2, h = this.depth.height / this.rows;
-      this.depth.viewport.set((i % 2) * w, Math.floor(i / 2) * h, w, h);
-      this.depth.scissor.copy(this.depth.viewport);
-      this.depth.scissorTest = true;
-      scene.background = null;
-      r.shadowMap.autoUpdate = false;
-      r.setClearColor(new THREE.Color(1000, 0, 0), 1);
-      r.setRenderTarget(this.depth);
-      r.clear();
-      r.render(scene, c);
-      r.setRenderTarget(null);
-      r.setClearColor(clear, alpha);
-      scene.background = back;
-      r.shadowMap.autoUpdate = auto;
-      for (const [m, x, v] of was) { m.material = x; m.layers.mask = v; }
-      off.forEach((o) => (o.visible = true));
-      if (i === this.cams.length - 1) far.dispose();
-    });
+  /** Fetches what is needed to begin with. */
+  async first() {
+    const get = (u: string) => fetch(u, { signal: this.gone.signal }).then((r) => (r.ok ? r : Promise.reject()));
+    const all = Promise.all([get(this.sheet.corners).then((r) => r.arrayBuffer()).then((b) => (this.corners = b)), get(this.low ? this.sheet.small : this.sheet.image).then((r) => r.blob())]);
+    await Promise.race([all.catch(() => {}), new Promise((r) => setTimeout(r, 12000))]);
   }
-
-  first() {
-    if (!this.cams.length) return Promise.resolve();
-    return Promise.race([fetch(this.low ? this.sheet.small : this.sheet.image, { signal: this.gone.signal }).then((r) => r.blob()).catch(() => {}), new Promise((r) => setTimeout(r, 12000))]);
+  /** Tells every corner of the room its place on the sheet. If the room is not the one the sheet was made for, it stays drawn. */
+  fit(scene: THREE.Object3D) {
+    if (!this.corners) return;
+    const list: THREE.Mesh[] = [], n = new Uint32Array(this.corners, 0, 1)[0], counts = new Uint32Array(this.corners, 4, n);
+    scene.traverse((o) => { if (((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.real) list.push(o as THREE.Mesh); });
+    const size = (g: THREE.BufferGeometry) => (g.index ?? g.attributes.position).count;
+    if (list.length !== n || list.some((m, i) => size(m.geometry) !== counts[i])) return console.warn("The workshop has changed: its photographs have to be made again (docs/photographs.md).");
+    let at = 4 + n * 4;
+    list.forEach((m, i) => {
+      if (m.geometry.index) m.geometry = m.geometry.toNonIndexed();
+      m.geometry.setAttribute("sheet", new THREE.BufferAttribute(new Uint16Array(this.corners!, at, counts[i] * 2), 2, true));
+      at += counts[i] * 4;
+    });
+    this.fits = true;
   }
   /** `day` 0..1. */
   update(day: number) {
-    const u = this.uniforms;
-    if (!this.asked && this.cams.length) {
-      this.asked = true;
-      grab(this, this.low ? this.sheet.small : this.sheet.image, this.gone.signal, (t) => { t.generateMipmaps = true; u.uRp.value = t; });
-    }
-    const dusk = this.low ? this.sheet.duskSmall : this.sheet.dusk;
-    if (!this.night && dusk && day < 0.99 && u.uRp.value !== this.none) {
-      this.night = true;
-      grab(this, dusk, this.gone.signal, (t) => { t.generateMipmaps = true; u.uRpN.value = t; });
-    }
+    if (!this.fits) return;
+    const u = this.uniforms, load = (url: string, to: { value: THREE.Texture }) => grab(this, url, this.gone.signal, (t) => { t.generateMipmaps = true; to.value = t; });
+    if (!this.asked) { this.asked = true; load(this.low ? this.sheet.small : this.sheet.image, u.uRp); }
+    if (!this.night && day < 0.99 && u.uRp.value !== this.none) { this.night = true; load(this.low ? this.sheet.duskSmall : this.sheet.dusk, u.uRpN); }
     const both = u.uRpN.value !== this.none;
     u.uRpDay.value = both ? day : 1;
     const on = u.uRp.value === this.none ? 0 : both ? 1 : smooth(0.35, 1, day);
@@ -374,6 +314,5 @@ export class RoomPhotos {
     forget(this);
     for (const t of [this.uniforms.uRp, this.uniforms.uRpN]) if (t.value !== this.none) t.value.dispose();
     this.none.dispose();
-    this.depth.dispose();
   }
 }

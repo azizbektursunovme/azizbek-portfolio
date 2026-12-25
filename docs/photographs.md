@@ -12,8 +12,8 @@ into a photograph by an image model.
 | Sky and mountains, one for the whole walk | `public/journey/city/sky.webp` | `CITY_SKY` in the same file | FLUX.2 klein 4B |
 | Plants for grass, ivy and trees | `public/journey/city/plants.webp` | cells as in `weather.ts` | FLUX.2 klein 4B |
 | Asphalt, meadow, concrete, brick for close by | `public/journey/city/{asphalt,…}.webp` | `SKIN_MEAN`, `weather.ts` | Nano Banana 3 |
-| Empty workshop from six places, on one sheet | `public/journey/room/walls.webp` | `roomShots.ts` | Nano Banana 3 |
-| The same six places in the evening, made from the day pictures | `public/journey/room/walls-dusk.webp` | same file; fetched when the lamp is first lit | Nano Banana 3 |
+| Empty workshop, taken from six places and worked onto its surfaces | `public/journey/room/walls.webp`, `walls.bin` | `roomShots.ts`, `scripts/room-sheet` | Nano Banana 3 |
+| The same in the evening, made from the day pictures | `public/journey/room/walls-dusk.webp` | same; fetched when the lamp is first lit | Nano Banana 3 |
 | View from the window, day and dusk | `public/journey/room/city-{day,dusk}.webp` | `roomView.ts` | FLUX.2 klein 4B |
 | Hall of televisions seen through the star | `public/journey/room/star.webp` | `roomView.ts` | a still of our own scene |
 
@@ -36,10 +36,13 @@ Files ending in `-s` are the small versions for ordinary devices.
 A picture only fits the shapes it was taken of. Move a house, a car, the desk or
 the camera's way and the pictures that show it have to be made again. Where no
 picture reaches, or none has loaded, the drawn materials show, so nothing breaks
-in the meantime. In the workshop, what a desk leg hides from the camera is filled
-in from the same wall or floor beside it (`rpBeside`), `above` keeps the picture
-taken close to the desk off the floor under it, and the window lattice is always
-drawn, because its bars are too thin for a picture taken across the room. Project screens, frames,
+in the meantime. The workshop, where one walks about freely, is different: its
+pictures are not thrown at it while it is shown but were worked onto a flat sheet
+ahead of time, with what no picture saw filled in (`scripts/room-sheet/README.md`).
+If a wall or a cabinet changes, the sheet has to be made again; until then the
+site notices, says so in the console and shows the drawn room. The window lattice
+is always drawn, because its bars are too thin for a picture taken across the
+room. Project screens, frames,
 posters and every text are never part of a picture; the name on the wall is
 painted over it by `cityWorld.ts`. When the television world changes, the picture
 behind the star has to be taken again.
