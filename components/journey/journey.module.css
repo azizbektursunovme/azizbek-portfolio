@@ -237,7 +237,11 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   .back { margin-top: 0.4rem; }
 }
 /* In a low window it keeps clear of the name on the left and of the notice at the top. */
-@media (max-height: 560px) { .steer { bottom: 5.25rem; left: auto; right: 6rem; margin: 0; min-width: 15rem; padding: 0.7rem 1.2rem 0.8rem; } }
+@media (max-height: 560px) { .steer { bottom: 5.25rem; left: auto; right: 6rem; margin: 0; min-width: 15rem; padding: 0.7rem 1.2rem 0.8rem; }
+  /* Between the walking stick and the world keys, clear of the notice above. */
+  .hud .rise { left: 0; right: 0; bottom: 2.25rem; width: max-content; min-width: 0; margin: 0 auto; padding: 0.6rem 1rem 0.65rem; }
+  .hud .rise span { display: none; }
+}
 /* --- the walking stick --- */
 .stick { display: none; position: absolute; left: 1.5rem; bottom: 2.25rem; width: 8rem; height: 8rem; border-radius: 50%; background: rgb(20 17 14 / 0.5); box-shadow: inset 0 0 0 2px rgb(251 243 226 / 0.5); pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .stick::before { content: ""; position: absolute; inset: 0.7rem; background: radial-gradient(circle at 50% 0.2rem, #fbf3e2 0.16rem, transparent 0.2rem), radial-gradient(circle at 50% calc(100% - 0.2rem), #fbf3e2 0.16rem, transparent 0.2rem), radial-gradient(circle at 0.2rem 50%, #fbf3e2 0.16rem, transparent 0.2rem), radial-gradient(circle at calc(100% - 0.2rem) 50%, #fbf3e2 0.16rem, transparent 0.2rem); opacity: 0.8; }
@@ -248,3 +252,5 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   .track[data-phase="idle"] { height: 100svh; }
   .cube i, .tagBody, .place, .scroll span::after, .card, .held, .guide, .steer, .letter > * { animation: none; }
 }
+/* A phone on its side: the world keys stand on the left there, the walking stick goes beside them. */
+@media (max-height: 560px) and (min-width: 768px) and (min-aspect-ratio: 1/1) { .hud .stick { left: 6.5rem; } }
