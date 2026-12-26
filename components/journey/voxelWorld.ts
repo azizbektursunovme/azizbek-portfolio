@@ -245,7 +245,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       this.bits = new THREE.InstancedMesh(tileCube(0.3, layer, 0.9), solidMat, DEBRIS);
       this.bits.visible = false;
       this.bits.frustumCulled = false;
-      this.screen = new LiveScreen(src[i], 4.7, fog, { gain: 1.08, phase: i * 0.9 });
+      this.screen = new LiveScreen(src[i], 4.7, fog, { gain: 1.08 });
       this.screen.mesh.position.z = 0.17;
       const h = 4.7 / src[i].aspect;
       // Frame of small plank cubes, with gold corners.
@@ -302,6 +302,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       sun.shadow.needsUpdate = true;
     }
     focus(out: Pose, aspect: number) { this.screen.focus(out, aspect); }
+    browse(by: number) { this.screen.browse(by); }
     update(f: Frame, near: boolean) {
       const { time: tm, dt } = f;
       if (near) this.screen.load();

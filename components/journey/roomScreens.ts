@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Browse } from "./browse";
 import { forget, grab, screenOptions } from "./screens";
 import { clamp } from "./util";
 
@@ -37,6 +38,7 @@ export class Display {
   private from = 0;
   private open = false;
   private since = 0;
+  private page = new Browse();
   private on = 0;
 
   constructor(private samples: Sample[], private ratio: number, geometry: THREE.BufferGeometry, o: { gain?: number } = {}) {
@@ -95,7 +97,7 @@ export class Display {
   }
   private idle() { return !this.held[this.index] && !this.asked.has(`p${this.index}`); }
   engage(on: boolean) {
-    if (on) this.since = 0;
+    if (on) { this.since = 0; this.page.reset(); }
     this.open = on;
   }
   show(i: number) {
@@ -106,19 +108,24 @@ export class Display {
     this.index = i;
     this.slide = 0;
     this.since = 0;
+    this.page.reset();
   }
 
-  /** Which part of a sample's picture fills the screen; a tall page glides a screenful, rests, glides on. */
-  private place(i: number, out: THREE.Vector4, t: number) {
+  /** Screenfuls of the i-th sample below its first one. */
+  private length(i: number) {
+    const h = this.held[i];
+    return h && this.samples[i].fit === "page" ? Math.max(0, this.ratio / h.ratio - 1) : 0;
+  }
+  browse(by: number) { this.page.nudge(by, this.length(this.index)); }
+
+  /** Which part of a sample's picture fills the screen: `at` screenfuls down a tall page. */
+  private place(i: number, out: THREE.Vector4, at: number) {
     const h = this.held[i];
     if (!h) return out.set(1, 1, 0, 0);
     const k = h.ratio / this.ratio;
     if (this.samples[i].fit !== "page") return k < 1 ? out.set(1 / k, 1, (1 - 1 / k) / 2, 0) : out.set(1, k, 0, (1 - k) / 2);
     if (k >= 1) return out.set(1 / k, 1, 0, 0);
-    const steps = Math.max(1, Math.round((1 - k) / k));
-    const c = (Math.max(0, t - 1.4) * 0.3) % (steps * 2), n = Math.floor(c), f = Math.min(1, (c - n) * 1.7), e = f * f * f * (f * (f * 6 - 15) + 10);
-    const at = (n + e <= steps ? n + e : steps * 2 - n - e) / steps;
-    return out.set(1, k, 0, (1 - k) * (1 - at));
+    return out.set(1, k, 0, Math.max(0, 1 - k - at * k));
   }
 
   update(dt: number, near: boolean) {
@@ -129,6 +136,7 @@ export class Display {
     // Swipe only once there is something to swipe to.
     if (this.slide < 1 && this.held[this.index]) this.slide = Math.min(1, this.slide + dt / 0.55);
     this.since += dt;
+    if (near) this.page.step(dt, this.length(this.index)); else this.page.reset();
     if (this.open && this.since > 0.9) this.finer(this.index);
     const e = 1 - Math.pow(1 - clamp(this.slide), 3), a = this.held[this.from], b = this.held[this.index];
     u.uSlide.value = this.slide >= 1 ? 1 : e;
@@ -137,7 +145,7 @@ export class Display {
     u.uB.value = b?.map ?? this.none;
     u.uFlip.value.set(a?.flip ?? 0, b?.flip ?? 0);
     this.place(this.from, u.uFa.value, 0);
-    this.place(this.index, u.uFb.value, this.since);
+    this.place(this.index, u.uFb.value, this.page.at);
     u.uBa.value.set(this.samples[this.from].back ?? "#101214");
     u.uBb.value.set(this.samples[this.index].back ?? "#101214");
     this.held.forEach((h, i) => {

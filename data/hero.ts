@@ -1,7 +1,6 @@
 import type { Localized } from "./types";
 
-/** UI strings for the still page. Identity copy (title, tagline, status) lives in `profile`. */
+/** Heading of the brand board in the workshop. */
 export const heroCopy = {
-  work: { en: "Work" } as Localized,
   marksLabel: { en: "Brands I've built for" } as Localized,
 };

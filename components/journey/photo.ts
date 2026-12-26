@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { paint } from "./nature";
-import { forget, grab } from "./screens";
+import { forget, grab, screenOptions } from "./screens";
 import { clamp, smooth, type Grade } from "./util";
 
 /*
@@ -78,7 +78,8 @@ export class Photos {
 
   constructor(shots: Shot[], private sky: Shot, g: Grade, private small: boolean) {
     const size = small ? 512 : 1024;
-    this.glsl = ungrade(g) + DEEP + LOOK;
+    // The lightest devices compare one distance instead of four, and never mix two pictures without need.
+    this.glsl = ungrade(g) + DEEP + (screenOptions.tiny ? LOOK.replace("soft>1.?textureLod(deep,u,0.).r:deepAt(deep,u)", "textureLod(deep,u,0.).r*1.01").replaceAll("a.a<.99", "a.a<.6").replaceAll("b.a<.99", "b.a<.6") : LOOK);
     this.slides = shots.map((shot) => {
       return {
         shot, matrix: this.matrix(shot), asked: false, on: 0,

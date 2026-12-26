@@ -61,12 +61,18 @@ test("desktop nav lists items in order with CV and no language switch", async ({
   await expect(page.getByRole("banner").getByRole("link", { name: /Download CV/ })).toHaveAttribute("download", "");
 });
 
-test("the still page is one screen: name, work and contacts, nothing below but the footer", async ({ page }) => {
+test("where 3D cannot run the walk comes in pictures: five worlds with their work, and the contacts", async ({ page }) => {
   await page.goto("/en");
   const still = page.getByTestId("still");
   await expect(still.getByRole("heading", { level: 1 })).toHaveText(profile.name);
-  await expect(still.getByRole("navigation", { name: "Work" }).getByRole("link")).toHaveCount(projects.filter((p) => p.caseStudy || p.links.liveStatus === "live").length);
-  for (const n of ["Telegram", "Instagram", "LinkedIn", "Email", "Download CV"]) await expect(still.getByRole("link", { name: n })).toHaveCount(1);
+  await expect(still.locator("[data-world]")).toHaveCount(5);
+  // Whatever can be opened from the walk can be opened from here.
+  for (const p of projects.filter((x) => x.links.liveStatus === "live")) await expect(still.locator(`a[href="${p.links.live}"]`), p.slug).toHaveCount(1);
+  for (const n of ["Telegram", "Instagram", "LinkedIn", "Email", "Download CV"]) await expect(still.getByRole("link", { name: n }).last()).toBeVisible();
   for (const id of ["work", "websites", "branding", "ads", "about", "contact"]) await expect(page.locator(`#${id}`)).toHaveCount(0);
+  await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } });
+  // The rows of cards are swiped sideways; their pictures load as they come in.
+  await page.evaluate(async () => { for (const row of document.querySelectorAll("[data-testid=still] ul")) { row.scrollIntoView(); for (let x = 0; x < row.scrollWidth; x += 200) { row.scrollLeft = x; await new Promise((r) => setTimeout(r, 50)); } } });
+  await expect.poll(() => still.locator("img").evaluateAll((l) => l.filter((i) => !(i as HTMLImageElement).naturalWidth).length)).toBe(0);
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
 });

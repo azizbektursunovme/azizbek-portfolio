@@ -1,10 +1,11 @@
 import * as THREE from "three";
+import { Browse } from "./browse";
 import type { Pose } from "./util";
 
 /*
  * A project screen: a plane that plays the project's site. Tall page captures
- * scroll by themselves (ease, hold, ease) like someone browsing; ad clips play
- * as video textures. The texture loads the first time the world asks for it.
+ * are read from their first page on (browse.ts); ad clips play as video
+ * textures. The texture loads the first time the world asks for it.
  */
 
 export interface ScreenSource {
@@ -20,6 +21,8 @@ export interface ScreenSource {
 /** Set once, from the quality tier. */
 export const screenOptions = {
   small: true,
+  /** Half the pixels of even those, where memory is short. */
+  tiny: false,
   /** Wide enough a window to show the full capture when a screen is looked at closely. */
   close: false,
 };
@@ -37,6 +40,12 @@ export function grab(owner: object, url: string, signal: AbortSignal, show: (t: 
   fetch(url, { signal })
     .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
     .then((b) => createImageBitmap(b))
+    .then(async (big) => {
+      if (!screenOptions.tiny || big.width * big.height < 7e5) return big;
+      const small = await createImageBitmap(big, { resizeWidth: Math.round(big.width * 0.7), resizeHeight: Math.round(big.height * 0.7), resizeQuality: "medium" });
+      big.close();
+      return small;
+    })
     .then((bmp) => {
       if (signal.aborted) return bmp.close();
       arrived.push({
@@ -81,7 +90,7 @@ varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
 void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=-mv.xyz; vFog=-mv.z; gl_Position=projectionMatrix*mv; }`;
 
 const frag = /* glsl */ `
-uniform sampler2D uMap; uniform float uTime,uScroll,uWindow,uOn,uGain,uStatic,uCrt,uFlip; uniform vec3 uFogC; uniform float uFogD;
+uniform sampler2D uMap; uniform float uTime,uScroll,uWindow,uOn,uGain,uStatic,uCrt,uFlip,uClear; uniform vec3 uFogC; uniform float uFogD;
 varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){
@@ -91,15 +100,18 @@ void main(){
   float open=smoothstep(0.,.55,uOn); float y=abs(uv.y-.5)*2.;
   float jump=uStatic*(h(vec2(floor(uv.y*38.),floor(uTime*18.)))-.5)*.09;
   vec2 s=vec2(uv.x+jump, 1.-uScroll-(1.-uv.y)*uWindow);
-  vec3 c=texture2D(uMap,vec2(s.x,mix(s.y,1.-s.y,uFlip))).rgb;
+  // A little sharper than the card would choose by itself: this is text.
+  vec3 c=texture2D(uMap,vec2(s.x,mix(s.y,1.-s.y,uFlip)),-.6).rgb;
   c=mix(c,vec3(n)*vec3(.75,.85,1.),clamp(uStatic,0.,1.)*.85);
   float line=1.-smoothstep(open,open+.03,y);
   c=c*line+vec3(1.,.97,.9)*(1.-smoothstep(.0,.05,abs(y-open)))*(1.-uOn)*step(.01,uOn)*2.;
-  if(uCrt>0.){ c*=1.+uCrt*.16*sin(uv.y*620.); vec3 m=.92+.16*vec3(step(.5,fract(gl_FragCoord.x/3.)),step(.5,fract(gl_FragCoord.x/3.+.33)),step(.5,fract(gl_FragCoord.x/3.+.66))); c*=mix(vec3(1.),m,uCrt*.6); }
+  float crt=uCrt*(1.-uClear);
+  if(crt>.004){ c*=1.+crt*.16*sin(uv.y*620.); vec3 m=.92+.16*vec3(step(.5,fract(gl_FragCoord.x/3.)),step(.5,fract(gl_FragCoord.x/3.+.33)),step(.5,fract(gl_FragCoord.x/3.+.66))); c*=mix(vec3(1.),m,crt*.6); }
   float fr=pow(1.-abs(dot(normalize(vN),normalize(vV))),4.);
-  c=c*uGain+fr*.12;
+  // Looked at closely it is a page to read: no glare, no haze, no tint.
+  c=c*mix(uGain,.94,uClear)+fr*.12*(1.-uClear);
   float f=1.-exp(-uFogD*uFogD*vFog*vFog);
-  gl_FragColor=vec4(mix(c,uFogC,f),1.);
+  gl_FragColor=vec4(mix(c,uFogC,f*(1.-uClear)),1.);
 }`;
 
 export class LiveScreen {
@@ -107,6 +119,9 @@ export class LiveScreen {
   private video?: HTMLVideoElement;
   private requested = false;
   private looks = 0;
+  private asked = false;
+  private away = 0;
+  private page = new Browse();
   private gone = new AbortController();
   private pageAspect = 1;
   on = 0;
@@ -117,7 +132,7 @@ export class LiveScreen {
     private src: ScreenSource,
     public width: number,
     fog: { color: THREE.Color; density: number },
-    opts: { gain?: number; crt?: number; phase?: number } = {},
+    opts: { gain?: number; crt?: number } = {},
   ) {
     const height = width / src.aspect;
     const blank = new THREE.DataTexture(new Uint8Array([18, 18, 20, 255]), 1, 1);
@@ -135,14 +150,13 @@ export class LiveScreen {
         uStatic: { value: 0 },
         uCrt: { value: opts.crt ?? 0 },
         uFlip: { value: 0 },
+        uClear: { value: 0 },
         uFogC: { value: fog.color },
         uFogD: { value: fog.density },
       },
     });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
-    this.phase = opts.phase ?? 0;
   }
-  private phase: number;
 
   /** Start fetching the picture (called when the world comes near). */
   load() {
@@ -172,6 +186,12 @@ export class LiveScreen {
     (u.uMap.value as THREE.Texture).dispose();
     u.uMap.value = tex;
   }
+  /** Screenfuls below the first one. */
+  private get length() { const w = this.mesh.material.uniforms.uWindow.value as number; return (1 - w) / w; }
+  /** The visitor scrolls the site by so many screenfuls. */
+  browse(by: number) { this.page.nudge(by, this.length); }
+  /** Whether there is more of it than the screen shows. */
+  get tall() { return this.length > 0.05; }
 
   update(time: number, dt: number, visible: boolean) {
     const u = this.mesh.material.uniforms;
@@ -179,17 +199,21 @@ export class LiveScreen {
     u.uOn.value = this.on > 0.985 ? 1 : this.on;
     u.uTime.value = time % 1000;
     u.uStatic.value = this.noise;
-    // Browse the page: glide a screenful, rest, glide on; then back up.
-    const range = 1 - (u.uWindow.value as number);
-    if (range > 0.001) {
-      const steps = Math.max(1, Math.round(range / (u.uWindow.value as number)));
-      const cycle = (time * 0.24 + this.phase) % (steps * 2);
-      const i = Math.floor(cycle);
-      const f = Math.min(1, (cycle - i) * 1.7);
-      const e = f * f * f * (f * (f * 6 - 15) + 10);
-      const k = i + e;
-      u.uScroll.value = ((k <= steps ? k : steps * 2 - k) / steps) * range;
-    }
+    // Opened: from its first page, whatever it showed from afar.
+    const open = this.asked;
+    this.asked = false;
+    if (open && !this.looks++) this.page.reset();
+    if (!open) this.looks = 0;
+    u.uClear.value += ((open ? 1 : 0) - u.uClear.value) * (1 - Math.exp(-4 * dt));
+    // Leaves, ivy or a passer-by between the visitor and an opened site would hide what they came to see.
+    const front = u.uClear.value > 0.5, m = this.mesh;
+    if (m.material.depthTest === front) { m.material.depthTest = !front; m.renderOrder = front ? 60 : 0; }
+    // It is read only while it can be: on, tuned in and near. Whoever comes back finds the first page again.
+    const seen = open || (visible && this.on > 0.9 && this.noise < 0.3);
+    this.away = seen ? 0 : this.away + dt;
+    if (seen) this.page.step(dt, this.length);
+    else if (this.away > 1.5) this.page.reset();
+    u.uScroll.value = this.page.at * (u.uWindow.value as number);
     if (this.video) {
       const play = visible && this.target > 0;
       if (play && this.video.paused) this.video.play().catch(() => {});
@@ -200,7 +224,8 @@ export class LiveScreen {
   /** Camera pose that frames the screen. */
   focus(out: Pose, aspect: number) {
     // Asked every frame. Once the visitor has settled in front of it, the full capture replaces the small one.
-    if (++this.looks === 45 && screenOptions.small && screenOptions.close && this.src.small && !this.video) grab(this, this.src.image, this.gone.signal, (t, w, h) => this.fit(t, w, h, 1));
+    this.asked = true;
+    if (this.looks === 45 && screenOptions.small && screenOptions.close && this.src.small && !this.video) grab(this, this.src.image, this.gone.signal, (t, w, h) => this.fit(t, w, h, 1));
     const m = this.mesh;
     m.updateWorldMatrix(true, false);
     const s = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).x;

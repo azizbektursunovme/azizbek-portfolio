@@ -573,7 +573,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     constructor(s: ScreenSource, pos: THREE.Vector3, yaw: number, width: number, public window: [number, number], legs: boolean, phase: number) {
       this.slug = s.slug;
       const h = width / s.aspect;
-      this.screen = new LiveScreen(s, width, fog, { gain: 1.25, crt: 0.12, phase });
+      this.screen = new LiveScreen(s, width, fog, { gain: 1.25, crt: 0.12 });
       this.screen.mesh.position.z = 0.24;
       const g = this.target;
       const b = 0.16 + width * 0.012;
@@ -642,12 +642,13 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     reveal() { if (!this.found) { for (let k = this.hits; k < 3; k++) this.tear(k); this.open(); } }
     private open() { this.found = true; this.since = 0; this.screen.load(); this.screen.target = 1; }
     focus(out: Pose, aspect: number) { this.screen.focus(out, aspect); }
+    browse(by: number) { this.screen.browse(by); }
     dispose() { this.screen.dispose(); }
     update(f: Frame, near: boolean) {
       if (near) this.screen.load();
       this.screen.update(f.time, f.dt, near);
       this.hover = damp(this.hover, this.hovered ? 1 : 0, 8, f.dt);
-      if (this.found) { this.since += f.dt; this.screen.noise = Math.max(0, damp(this.screen.noise, 0, 2.6, f.dt) - (Math.sin(f.time * 0.9 + this.anchor.x) > 0.995 ? -0.5 : 0)); }
+      if (this.found) { this.since += f.dt; this.screen.noise = damp(this.screen.noise, 0, 2.6, f.dt); }
       this.light.intensity = (this.found ? 26 : 12) * this.screen.on * (1 + 0.1 * Math.sin(f.time * 23));
       if (this.gone >= 0 || this.hover > 0.01) {
         const floor = -this.target.position.y + 0.25;

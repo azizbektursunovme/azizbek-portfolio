@@ -118,11 +118,11 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
     /** Where its light falls from, and how bright that is. */
     front: THREE.Vector3;
     glow = 0;
-    constructor(s: ScreenSource, at: THREE.Vector3, yaw: number, w: number, shell: string, public window: [number, number], phase: number) {
+    constructor(s: ScreenSource, at: THREE.Vector3, yaw: number, w: number, shell: string, public window: [number, number]) {
       this.slug = s.slug;
       const h = w / s.aspect;
       const c = cabinet(w, h);
-      this.screen = new LiveScreen(s, w, fog, { gain: 1.2, crt: 0.16, phase });
+      this.screen = new LiveScreen(s, w, fog, { gain: 1.2, crt: 0.16 });
       this.screen.mesh.geometry.dispose();
       this.screen.mesh.geometry = c.glass as THREE.PlaneGeometry;
       this.screen.target = 1;
@@ -167,6 +167,7 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
     }
     reveal() { if (!this.found) { this.found = true; this.spin += 2.4; this.screen.load(); this.wave(); } }
     focus(out: Pose, aspect: number) { this.screen.focus(out, aspect); }
+    browse(by: number) { this.screen.browse(by); }
     dispose() { this.screen.dispose(); }
     update(f: Frame, near: boolean) {
       if (near) this.screen.load();
@@ -212,11 +213,11 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   const y3 = prop(-4 * nx, FLOOR, -37.4, 0.52, 2.4 * nw, RED, true);
   yield;
   const sets: Set[] = [];
-  sets.push(new Set(src[0], new THREE.Vector3(-4.1 * nx, y1, -13), 0.42, 3.5 * nw, RED, [0.05 * WALK, 0.38 * WALK], 0.3));
+  sets.push(new Set(src[0], new THREE.Vector3(-4.1 * nx, y1, -13), 0.42, 3.5 * nw, RED, [0.05 * WALK, 0.38 * WALK]));
   yield;
-  sets.push(new Set(src[1], new THREE.Vector3(4.3 * nx, y2, -25.2), -0.44, 3.6 * nw, TEAL, [0.32 * WALK, 0.62 * WALK], 1.3));
+  sets.push(new Set(src[1], new THREE.Vector3(4.3 * nx, y2, -25.2), -0.44, 3.6 * nw, TEAL, [0.32 * WALK, 0.62 * WALK]));
   yield;
-  sets.push(new Set(src[2], new THREE.Vector3(-3.9 * nx, y3, -37.2), 0.4, 3.5 * nw, SAND, [0.56 * WALK, 0.83 * WALK], 2.1));
+  sets.push(new Set(src[2], new THREE.Vector3(-3.9 * nx, y3, -37.2), 0.4, 3.5 * nw, SAND, [0.56 * WALK, 0.83 * WALK]));
   yield;
   // Neighbours: smaller towers that make the towers feel like a place.
   for (const [x, z, a, w, n] of [[-8.6, -10.5, 0.75, 1.9, 3], [7.6, -11.5, -0.6, 2.1, 2], [8.9, -20, -0.7, 1.8, 3], [-7.8, -23, 0.65, 2.2, 2], [-8.6, -31.5, 0.6, 1.8, 3], [8, -34.5, -0.55, 2.2, 2], [7.2, -43.5, -0.5, 1.9, 3], [-8.4, -45, 0.55, 2, 2]] as const) {

@@ -33,7 +33,9 @@ export const music = {
   /** Call this while handling a click or a key. */
   begin() {
     if (begun || !sound.get()) return;
-    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    // Nearly two megabytes: not on a metered or a very slow line.
+    const line = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (line?.saveData || /2g/.test(line?.effectiveType ?? "")) return;
     begun = true;
     if (!el) {
       // On iPhones: keep to the silent switch, and do not stop what the visitor is listening to.

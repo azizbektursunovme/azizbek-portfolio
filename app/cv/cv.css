@@ -336,12 +336,15 @@
     box-shadow: none;
   }
   .cv-head {
-    grid-template-columns: 1fr 84px;
+    grid-template-columns: minmax(0, 1fr) 72px;
     gap: 16px;
     align-items: start;
   }
   .cv-id {
     grid-column: 1 / -1;
+  }
+  .cv-contact dd {
+    overflow-wrap: anywhere;
   }
   .cv-section,
   .cv-project {

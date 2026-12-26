@@ -49,6 +49,7 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   await expect(card).toBeVisible();
   await expect(card).toBeFocused();
   await expect(card.getByRole("link", { name: "Read the case" })).toHaveAttribute("href", "/en/work/hirara");
+  await expect(card).toContainText("to look through the site");
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
   await expect(hirara).toBeFocused();
@@ -403,6 +404,18 @@ test.describe("reduced motion", () => {
     expect(h).toBeLessThanOrEqual(401);
     await enter(page);
   });
+});
+
+test("an old phone gets the lightest version of the walk by itself", async ({ page }) => {
+  // The chip's name is what the choice goes by; the drawing is still done here.
+  await page.addInitScript(() => {
+    const P = WebGL2RenderingContext.prototype, get = P.getParameter;
+    P.getParameter = function (k: number) { return k === 0x9246 || k === 0x1f01 ? "Adreno (TM) 506" : get.call(this, k); };
+  });
+  await page.goto("/en");
+  await expect(page.getByTestId("gate")).toContainText("lite detail");
+  await enter(page);
+  await expect(page.locator("header")).toBeVisible();
 });
 
 test("a machine that draws WebGL on its processor gets the still page", async ({ page }) => {

@@ -120,6 +120,10 @@
 @keyframes guide { from { opacity: 0; transform: translate(-50%, 1rem); } }
 .guide li { padding: 0.5rem 0.9rem; border-radius: 0.5rem; background: rgb(20 17 14 / 0.82); box-shadow: 0 0 0 1px rgb(251 243 226 / 0.14); transition: opacity 0.5s ease, transform 0.5s ease, visibility 0s 0.5s; }
 .guide li[data-done] { opacity: 0; transform: translateY(0.6rem); visibility: hidden; }
+.read { margin: 0.75rem 0 0; font-size: 0.875rem; color: #f2c14e; }
+/* A finger on an opened site scrolls the site, not the page behind it. */
+.stage[data-reading] { touch-action: none; }
+.stage[data-reading] canvas { touch-action: none !important; }
 .byTouch { display: none; }
 @media (hover: none) { .byTouch { display: inline; } .byMouse { display: none; } }
 
@@ -254,3 +258,9 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
 }
 /* A phone on its side: the world keys stand on the left there, the walking stick goes beside them. */
 @media (max-height: 560px) and (min-width: 768px) and (min-aspect-ratio: 1/1) { .hud .stick { left: 6.5rem; } }
+/* In a low window the card starts under the site's header and scrolls. */
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+  .stage .card, .stage .card.sheet { top: 4.25rem; bottom: 0.75rem; max-height: none; overflow: auto; transform: none; padding-block: 1rem; animation-name: arrive3; }
+}
+.pager span { white-space: nowrap; }
+@media (max-width: 360px) { .pager { gap: 0.5rem; } .pager .line { padding-inline: 0.7rem; font-size: 0.875rem; } }

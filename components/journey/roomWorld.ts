@@ -76,6 +76,7 @@ interface ThingOpts {
   held?: { p: THREE.Vector3; q: THREE.Quaternion; s?: number };
   show?: (i: number) => void;
   engage?: (on: boolean) => void;
+  browse?: (by: number) => void;
   /** For things that only react. */
   tap?: () => void;
   /** How close one has to come to touch it. */
@@ -124,6 +125,7 @@ class Thing implements ScreenHandle {
   reveal() {}
   engage(on: boolean) { this.open = on; this.o.engage?.(on); }
   show(i: number) { this.index = i; this.o.show?.(i); }
+  browse(by: number) { this.o.browse?.(by); }
   private free: (x: number, z: number) => { x: number; z: number } = (x, z) => ({ x, z });
   private view(i: number) { const v = this.o.views!; return v[Math.min(i, v.length - 1)]; }
   focus(out: Pose, aspect: number) {
@@ -342,7 +344,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   add(d.wood.translate(0, 0, DESK_Z), timber("#a57a55", 0.48, { real: true, soft: 0.05, stand: [[0, -6.03, 0.17, 0.12], [-0.74, -5.72, 0.17, 0.1], [0.76, -5.9, 0.13, 0.03], [0, -5.6, 0.2, 0.06], [0.33, -5.58, 0.02, 0.04], [0.5, -5.66, 0.03, 0.03], [-0.36, -5.52, 0.09, 0.13], [0.9, -5.53, 0.13, 0.09], [1.18, -5.62, 0.04, 0.02], [-1.15, -5.98, 0.07, 0.07]] }));
 
   const show = (id: RoomThing, ratio: number, g: THREE.BufferGeometry, to: THREE.Object3D, gain = 1) => { const s = new Display(samples[id], ratio, g, { gain }); to.add(s.mesh); return s; };
-  const lit = (s: Display) => ({ show: (i: number) => s.show(i), engage: (o: boolean) => s.engage(o), update: (f: Frame, _: number, n: boolean) => s.update(f.dt, n), dispose: () => s.dispose() });
+  const lit = (s: Display) => ({ show: (i: number) => s.show(i), engage: (o: boolean) => s.engage(o), browse: (by: number) => s.browse(by), update: (f: Frame, _: number, n: boolean) => s.update(f.dt, n), dispose: () => s.dispose() });
   const thing = (o: ThingOpts) => { const t = new Thing(o); things.push(t); return t; };
 
   {

@@ -152,6 +152,8 @@ export interface ScreenHandle {
   reveal(): void;
   /** Pose for looking straight at the open screen. */
   focus(out: Pose, aspect: number): void;
+  /** Scroll the site it shows by so many screenfuls. */
+  browse?(by: number): void;
   /** The visitor picks it up (true) or puts it down. */
   engage?(on: boolean): void;
   /** Turn to the i-th thing it holds. */

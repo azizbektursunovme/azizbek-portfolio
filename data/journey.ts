@@ -98,7 +98,7 @@ export const journeyCopy = {
   loading: { en: "Building the world" },
   scroll: { en: "Scroll to walk" },
   /** Only offered where the walk runs too slowly. */
-  skip: { en: "Show the still page" },
+  skip: { en: "See it in pictures" },
   hits: { en: "taps left" },
   open: { en: "Look closer" },
   worlds: { en: "Worlds" },
@@ -112,6 +112,9 @@ export const journeyCopy = {
   next: { en: "Next" },
   prev: { en: "Previous" },
   back: { en: "Back to the room" },
+  /** Under an opened site. */
+  readMouse: { en: "Scroll to look through the site" },
+  readTouch: { en: "Swipe the screen to look through the site" },
   /** The button that ends the scrolling in the workshop. */
   steer: { en: "Take control" },
   steerMouse: { en: "Walk with W A S D or the mouse" },

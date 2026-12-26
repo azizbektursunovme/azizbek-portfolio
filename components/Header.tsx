@@ -85,11 +85,11 @@ export default function Header({ lang }: { lang: Locale }) {
           scrolled || open ? "border-rule bg-paper/90 backdrop-blur-md" : "border-transparent bg-paper",
         )}
       >
-        <Container className="flex h-16 items-center justify-between gap-6 md:h-[4.5rem] lg:gap-4 xl:gap-6">
+        <Container className="flex h-16 items-center justify-between gap-3 sm:gap-6 md:h-[4.5rem] lg:gap-4 xl:gap-6">
           <div data-wordmark className="flex items-center gap-4">
             <Link
               href={`/${lang}`}
-              className="whitespace-nowrap font-serif text-[1.625rem] leading-none tracking-[-0.01em] text-ink transition-colors hover:text-accent-ink"
+              className="whitespace-nowrap font-serif text-[clamp(1.25rem,6.6vw,1.625rem)] leading-none tracking-[-0.01em] text-ink transition-colors hover:text-accent-ink"
             >
               {profile.name}
             </Link>

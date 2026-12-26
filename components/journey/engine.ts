@@ -179,9 +179,11 @@ export class Engine {
     // Asking for compile logs makes the page wait for every single shader.
     this.r.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
     screenOptions.small = !q.fullScreens || this.r.capabilities.maxTextureSize < 8192;
-    screenOptions.close = this.r.capabilities.maxTextureSize >= 8192 && window.innerWidth * Math.min(2, window.devicePixelRatio || 1) > 1000;
+    screenOptions.tiny = !!q.lite;
+    screenOptions.close = !q.lite &&  this.r.capabilities.maxTextureSize >= 8192 && window.innerWidth * Math.min(2, window.devicePixelRatio || 1) > 1000;
     el.addEventListener("webglcontextlost", this.lost);
     this.post = new Post(this.r, q);
+    if (q.lite) { this.gov.level = Governor.LEVELS; this.gov.scale = 0.8; this.post.effects = { ao: false, rays: false, bloom: false }; }
     this.cam.layers.enable(1);
     this.cam2.layers.enable(1);
     let s = 0;
@@ -241,7 +243,7 @@ export class Engine {
       this.r.setRenderTarget(null);
       yield;
     }
-    yield Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, 8000))]);
+    yield Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, 25_000))]);
     performance.mark(`journey:compiled:${i}`);
     // Draw it all once where nobody sees it: buffers, textures and shadow map
     // reach the graphics card now, not on the frame the visitor steps in.
@@ -406,7 +408,7 @@ export class Engine {
   /** Take up the governor's latest verdict. */
   private apply() {
     const { level } = this.gov;
-    this.post.effects = { ao: level < 1, rays: level < 1, bloom: level < 3 };
+    this.post.effects = { ao: level < 1, rays: level < 1, bloom: level < 3 && !this.q.lite };
     this.settle = 3;
     this.resize();
   }
@@ -616,6 +618,8 @@ export class Engine {
   /** Wheel in CSS pixels. True when it was a step in the room, so the page must not scroll. */
   wheel(dy: number) { return !!this.roaming && !this.focused && this.roaming.wheel(clamp(dy, -240, 240) * 0.0045); }
   walkKey(code: string, down: boolean) { return !!this.roaming && !this.focused && this.roaming.key(code, down); }
+  /** Scroll the site on the open screen, in screenfuls. */
+  browse(by: number) { this.focused?.browse?.(by); }
   /** Out of the chair. */
   rise() { this.roaming?.rise(); }
   stick(x: number, y: number) { if (!this.focused) this.roaming?.stick(x, y); }
@@ -626,7 +630,9 @@ export class Engine {
   private tick = (now: number) => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.tick);
+    if (this.q.gap && now - this.last < this.q.gap) return;
     if (!this.held) this.frame(now);
+    else this.last = now;
     // Pictures first, one at a time; then whatever is left of the frame goes to the next world.
     if (++this.uploaded > 3) {
       const t = nextTexture();
@@ -669,7 +675,11 @@ export class Engine {
       } else {
         const v = this.gov.sample(raw * 1000);
         if (v === "lower" || v === "raise") this.apply();
-        else if (v) this.ev.onSlow(v === "stuck" && !this.o.insist);
+        else if (v) {
+          this.ev.onSlow(v === "stuck" && !this.o.insist);
+          // The page may have taken this walk down in answer.
+          if (this.gone) return;
+        }
       }
     }
 

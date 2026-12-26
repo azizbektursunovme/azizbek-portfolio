@@ -49,8 +49,8 @@ for (const mode of modes) {
     test("the work and the contacts are visible", async ({ page }) => {
       await page.goto("/en");
       const still = page.getByTestId("still");
-      await expectShown(still.getByRole("link", { name: "Hirara" }));
-      await expectShown(still.getByRole("link", { name: "Telegram" }));
+      await expectShown(still.getByRole("link", { name: /Hirara/ }).first());
+      await expectShown(still.getByRole("link", { name: "Telegram" }).first());
     });
   });
 }

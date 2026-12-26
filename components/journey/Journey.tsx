@@ -48,6 +48,11 @@ const inRoom = (slug: string) => slug.startsWith("room-");
 
 /** Remembered for the visit when 3D turned out hopeless here, so later pages open on the light version. */
 const giveUp = () => { try { sessionStorage.setItem("walk", "off"); } catch {} };
+/** This device got the lightest version in the end: for a week it begins with that one, then it may try again. */
+const lighter = {
+  set() { try { localStorage.setItem("walk-lite", String(Date.now())); } catch {} },
+  get() { try { return Date.now() - Number(localStorage.getItem("walk-lite")) < 7 * 864e5; } catch { return false; } },
+};
 const gaveUp = () => { try { return sessionStorage.getItem("walk") === "off"; } catch { return false; } };
 
 /** Said yes on this visit: coming back from a case goes straight on. A reload asks again. */
@@ -80,6 +85,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const bar = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const lost = useRef(0);
+  /** Built again in the lightest version, because the one before was too much. */
+  const lite = useRef(false);
   const seen = useRef<string[]>([]);
   /** The world last heard, to tell a crossing from the first arrival. */
   const at = useRef(-1);
@@ -177,7 +184,22 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     const nav = navigator as Navigator & { deviceMemory?: number };
     let tier: Tier = want.tier ?? pickTier({ renderer: renderer() ?? "", touch: window.matchMedia("(pointer: coarse)").matches, width: window.innerWidth, cores: nav.hardwareConcurrency, memory: nav.deviceMemory });
     // A lost context usually means the graphics memory ran out: come back lighter.
-    if (lost.current) tier = "low";
+    if (lost.current) tier = tier === "lite" ? "lite" : "low";
+    // What this device could not carry before it need not try again.
+    if (!want.tier && (lite.current || (tier === "low" && lighter.get()))) tier = "lite";
+    /** One more try with the lightest version. False when this already is it, or when the visitor picked a version. */
+    const lighten = () => {
+      if (tier === "lite" || want.on) return false;
+      lite.current = true;
+      lighter.set();
+      engine.current?.dispose();
+      engine.current = null;
+      setOpen(null);
+      // The effect below runs again once the phase has changed.
+      setPhase("idle");
+      requestAnimationFrame(() => setPhase("loading"));
+      return true;
+    };
     setTier(tier);
     const narrow = window.innerWidth / window.innerHeight < 0.8;
     const key = JSON.stringify([tape, name, narrow]);
@@ -254,6 +276,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       onTouch: (slug) => { if (slug === "room-door") leave(); if (slug === "room-gate") go.current(); },
       onWait: (w) => setWaiting(w ? (engine.current?.flying && at.current !== SKY ? SKY : STARTS.findLastIndex((s) => s <= Math.max(0, progress()))) : null),
       onSlow: (hopeless) => {
+        if (lighten()) return;
         if (!hopeless) return setSlow((v) => (v === "no" ? "yes" : v));
         giveUp();
         off();
@@ -352,6 +375,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       } catch (err) {
         if (dead) return;
         console.warn(err);
+        if (/too slow/.test(String(err)) && lighten()) return;
         giveUp();
         off();
       }
@@ -584,10 +608,17 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       if (e.key === "Escape") close();
       if (count > 1 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) leaf(e.key === "ArrowRight" ? 1 : -1);
     };
+    // The page itself holds still, so the wheel scrolls the site on the screen. Over the card it scrolls the card.
+    const wheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest?.("[role=dialog]")) return;
+      engine.current?.browse((e.deltaMode ? e.deltaY * 30 : e.deltaY) / (window.innerHeight * 0.9));
+    };
     window.addEventListener("keydown", key);
+    window.addEventListener("wheel", wheel, { passive: true });
     return () => {
       html.style.overflow = before;
       window.removeEventListener("keydown", key);
+      window.removeEventListener("wheel", wheel);
     };
   }, [open, close, count, leaf]);
   useEffect(() => {
@@ -605,9 +636,10 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     <section ref={root} aria-label={copy.region} data-testid="journey" data-phase={phase} data-gate={gate} data-roam={roam || undefined} data-fly={flight === "no" ? undefined : flight} className={css.track}>
       <div
         className={css.stage}
+        data-reading={open ? "" : undefined}
         onPointerDown={(ev) => {
           const on = ev.target as HTMLElement;
-          if (!roam || open || press.current || ev.button || on.closest("nav, a, [role=dialog], [role=status], [data-stick]")) return;
+          if ((!roam && !open) || press.current || ev.button || on.closest("nav, a, [role=dialog], [role=status], [data-stick]")) return;
           press.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, far: 0, label: !!on.closest("[data-thing]") };
         }}
         onPointerMove={(ev) => {
@@ -619,17 +651,19 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           if (p.far < 6) return;
           // From here on it is a drag, also when it began on a label: that must not open.
           if (!ev.currentTarget.hasPointerCapture(ev.pointerId)) ev.currentTarget.setPointerCapture(ev.pointerId);
-          engine.current?.drag(dx, dy);
+          // An opened site is scrolled like a page: the finger takes it along.
+          if (open) engine.current?.browse(-dy / (window.innerHeight * (window.innerWidth > window.innerHeight ? 0.6 : 0.27)));
+          else engine.current?.drag(dx, dy);
           p.x = ev.clientX;
           p.y = ev.clientY;
-          if (p.far > 90 && !tried.turn) setTried((t) => ({ ...t, turn: true }));
+          if (!open && p.far > 90 && !tried.turn) setTried((t) => ({ ...t, turn: true }));
         }}
         onPointerUp={(ev) => {
           const p = press.current;
           if (!p || p.id !== ev.pointerId) return;
           press.current = null;
           engine.current?.endDrag();
-          if (p.far < 6 && !p.label && !open) poke(ev.clientX, ev.clientY);
+          if (p.far < 6 && !p.label && !open && roam) poke(ev.clientX, ev.clientY);
         }}
         onPointerCancel={() => { press.current = null; engine.current?.endDrag(); }}
       >
@@ -796,6 +830,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             <p className={css.role}>{project.role}</p>
             <h2 id="journey-card-title">{project.title}</h2>
             <p className={css.summary}>{project.summary}</p>
+            <p className={css.read}><span className={css.byMouse}>{copy.readMouse}</span><span className={css.byTouch}>{copy.readTouch}</span></p>
             {project.soon ? <p className={css.soon}>{copy.soon}</p> : null}
             <div className={css.actions}>
               {project.caseHref ? <Link href={project.caseHref} className={css.solid}>{copy.caseStudy}</Link> : null}
@@ -810,6 +845,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         {item ? (
           <div ref={card} role="dialog" aria-modal="true" aria-labelledby="journey-card-title" tabIndex={-1} className={cn(css.card, css.sheet)}>
             <Held item={item} sample={item.samples[Math.min(sample, count - 1)]} soon={copy.soon} />
+            {item.samples[Math.min(sample, count - 1)].show.fit === "page" ? <p className={css.read}><span className={css.byMouse}>{copy.readMouse}</span><span className={css.byTouch}>{copy.readTouch}</span></p> : null}
             <div className={css.pager}>
               {count > 1 ? (
                 <>

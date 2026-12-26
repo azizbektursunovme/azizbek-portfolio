@@ -25,6 +25,14 @@ describe("what the device can carry", () => {
     expect(pickTier({ ...desk, renderer: UHD, cores: 4, memory: 4 })).toBe("low");
     expect(pickTier({ touch: true, width: 390, renderer: "Apple GPU", cores: 6 })).toBe("low");
   });
+  it("gives old and small devices the lightest version, and no others", () => {
+    const phone = { touch: true, width: 390 }, desk = { touch: false, width: 1366, cores: 4, memory: 8 };
+    for (const r of ["Adreno (TM) 308", "Adreno (TM) 506", "Mali-G52 MC2", "Mali-T830", "PowerVR Rogue GE8320"]) expect(pickTier({ ...phone, renderer: r, cores: 8, memory: 4 }), r).toBe("lite");
+    for (const r of ["ANGLE (Intel, Intel(R) HD Graphics 4000 Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)", "Mesa Intel(R) HD Graphics 500 (APL 2)"]) expect(pickTier({ ...desk, renderer: r }), r).toBe("lite");
+    for (const r of ["Adreno (TM) 619", "Adreno (TM) 730", "Mali-G78 MP20", "Mali-G610", "Apple GPU"]) expect(pickTier({ ...phone, renderer: r, cores: 8, memory: 8 }), r).toBe("low");
+    for (const r of [UHD, "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (Intel, Intel(R) HD Graphics 620 (0x00005916) Direct3D11 vs_5_0 ps_5_0, D3D11)"]) expect(pickTier({ ...desk, renderer: r, cores: 8 }), r).toBe("mid");
+    expect(pickTier({ ...phone, renderer: "Adreno (TM) 619", cores: 8, memory: 2 })).toBe("lite");
+  });
   it("walks only where it makes sense, unless the visitor insists", () => {
     expect(walks("gpu", "", false)).toBe(true);
     expect(walks("gpu", "", true)).toBe(false);
