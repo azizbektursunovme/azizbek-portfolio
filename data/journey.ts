@@ -29,7 +29,7 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, 
       en: "Three blocks glow in the clearing. Tap them.",
     },
     projects: [
-      { slug: "jjr-transportation", image: shot("jjr-transportation"), small: small("jjr-transportation"), glow: "#ff6a3d" },
+      { slug: "t-logistics", image: shot("t-logistics"), small: small("t-logistics"), glow: "#ff6a3d" },
       { slug: "hirara", image: strip("hirara"), small: small("hirara"), glow: "#35d0c0" },
       { slug: "davr-group", image: shot("davr-group"), small: small("davr-group"), glow: "#f2c14e" },
     ],
@@ -43,8 +43,8 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, 
     },
     projects: [
       { slug: "fragrise", image: shot("fragrise"), small: small("fragrise"), glow: "#bfe4ff" },
-      { slug: "8iz", image: strip("8iz"), small: small("8iz"), glow: "#bfe4ff" },
-      { slug: "convertboost-ai", image: shot("convertboost-ai"), small: small("convertboost-ai"), glow: "#bfe4ff" },
+      { slug: "8iz", image: shot("8iz"), small: small("8iz"), glow: "#bfe4ff" },
+      { slug: "gfs-group", image: shot("gfs-group"), small: small("gfs-group"), glow: "#bfe4ff" },
     ],
   },
   {
@@ -58,9 +58,9 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, 
       en: "The signal comes from my workshop.",
     },
     projects: [
-      { slug: "workers", image: shot("workers"), small: small("workers"), glow: "#ff7a5c" },
-      { slug: "motionforge", image: shot("motionforge"), small: small("motionforge"), glow: "#4fd6cc" },
-      { slug: "silk-road", image: shot("silk-road"), small: small("silk-road"), glow: "#f2c14e" },
+      { slug: "resepio", image: shot("resepio"), small: small("resepio"), glow: "#ff7a5c" },
+      { slug: "ai-agent-laboratory", image: shot("ai-agent-laboratory"), small: small("ai-agent-laboratory"), glow: "#4fd6cc" },
+      { slug: "xarajat", image: shot("xarajat"), small: small("xarajat"), glow: "#f2c14e" },
     ],
   },
   {
@@ -97,7 +97,8 @@ export const journeyCopy = {
   region: { en: "3D walk through selected projects" },
   loading: { en: "Building the world" },
   scroll: { en: "Scroll to walk" },
-  skip: { en: "Skip the walk" },
+  /** Only offered where the walk runs too slowly. */
+  skip: { en: "Show the still page" },
   hits: { en: "taps left" },
   open: { en: "Look closer" },
   worlds: { en: "Worlds" },
@@ -123,6 +124,9 @@ export const journeyCopy = {
   walkTouch: { en: "Walk: the stick, or tap the floor" },
   openThing: { en: "Open: click any object" },
   openTouch: { en: "Open: tap any object" },
+  /** In the chair. */
+  seated: { en: "Look around: drag, and the chair turns with you" },
+  rise: { en: "Stand up" },
   /** The way out by aeroplane, and what waits at its end. */
   fly: { en: "Got a project?" },
   flyHint: { en: "Board the plane" },

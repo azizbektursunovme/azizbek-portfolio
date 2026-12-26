@@ -56,7 +56,7 @@ let inside = false;
 /** Skipped on this visit: coming back from a case shows the light version again. A reload brings the walk back. */
 let skipped = false;
 
-const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onTouch() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onFly() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
+const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onTouch() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onSeat() {}, onFly() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
 
 /** A walk left for a case study is kept for two minutes, so Back returns to it at once. Phones let go of it to free memory. */
 let kept: { engine: Engine; key: string; timer: number } | undefined;
@@ -104,6 +104,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const [sample, setSample] = useState(0);
   /** In the workshop, steering by themselves. */
   const [roam, setRoam] = useState(false);
+  const [seated, setSeated] = useState(false);
   /** What of it they have tried already: the hints for these are gone. */
   const [tried, setTried] = useState({ turn: false, walk: false, open: false });
   const press = useRef<{ id: number; x: number; y: number; far: number; label: boolean } | null>(null);
@@ -248,6 +249,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         }
       },
       onRoam: setRoam,
+      onSeat: setSeated,
       onFly: setFlight,
       onTouch: (slug) => { if (slug === "room-door") leave(); if (slug === "room-gate") go.current(); },
       onWait: (w) => setWaiting(w ? (engine.current?.flying && at.current !== SKY ? SKY : STARTS.findLastIndex((s) => s <= Math.max(0, progress()))) : null),
@@ -710,7 +712,10 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             <p className={css.placeName}>{current.name}</p>
             <p className={css.placeLine} key={String(coda)}>{coda && current.coda ? current.coda : current.line}</p>
           </div>
-          {roam ? (
+          {roam && seated && !open ? (
+            <button type="button" className={css.rise} onClick={() => engine.current?.rise()}><b>{copy.rise}</b><span>{copy.seated}</span></button>
+          ) : null}
+          {roam && !seated ? (
             <ul className={css.guide}>
               {([["turn", copy.turnMouse, copy.turnTouch], ["walk", copy.walkMouse, copy.walkTouch], ["open", copy.openThing, copy.openTouch]] as const).map(([k, mouse, touch]) => (
                 <li key={k} data-done={tried[k] || undefined}><span className={css.byMouse}>{mouse}</span><span className={css.byTouch}>{touch}</span></li>
@@ -775,7 +780,6 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             </div>
           </div>
         ) : null}
-        {open || end || flight !== "no" ? null : <a href="?3d=0" className={css.skip} onClick={skip}>{copy.skip}</a>}
 
         {slow === "yes" && live && !open && flight === "no" ? (
           <div role="status" className={css.heavy}>

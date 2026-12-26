@@ -52,7 +52,7 @@ test("sitemap lists the home and case pages, in English only", async ({ request 
   const xml = await res.text();
   expect(xml).toContain(`<loc>${SITE}/en</loc>`);
   expect(xml).toContain(`<loc>${SITE}/en/work/hirara</loc>`);
-  expect(xml).toContain(`<loc>${SITE}/en/work/jjr-transportation</loc>`);
+  expect(xml).toContain(`<loc>${SITE}/en/work/davr-group</loc>`);
   expect(xml).not.toMatch(/\/(ru|uz)(\/|<|")/);
 });
 

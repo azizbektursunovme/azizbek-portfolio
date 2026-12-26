@@ -82,6 +82,8 @@ interface ThingOpts {
   near?: number;
   /** It moves about, and what is tapped moves with it. */
   rides?: () => { x: number; z: number };
+  /** Out of reach for now: its label is not shown. */
+  away?: () => boolean;
   update?: (f: Frame, open: number, near: boolean) => void;
   dispose?: () => void;
 }
@@ -153,6 +155,7 @@ class Thing implements ScreenHandle {
       body.quaternion.slerpQuaternions(r.q, held?.q ?? r.q, e);
       body.scale.setScalar(lerp(r.s, held?.s ?? r.s, e) * (1 + this.hover * 0.02));
     }
+    if (this.o.away) this.near = this.o.away() ? 0 : NEAR[this.o.id];
     const at = this.o.rides?.();
     if (at) {
       this.anchor.set(at.x, this.anchor.y, at.z);
@@ -610,15 +613,18 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     const uv = c.cloth.attributes.uv, p = c.cloth.attributes.position;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 1.55 + 0.5, (p.getY(i) + p.getZ(i)) * 1.55);
     add(c.metal, graphite, g); add(c.black, black, g); add(c.cloth, silk, g);
+    let faced = chair.yaw;
     scene.add(g);
     thing({
-      id: "chair", anchor: V(chair.x, 1.2, chair.z), hits: [{ s: [0.62, 1.1, 0.62], at: V(chair.x, 0.58, chair.z) }], tap: () => (chair.spin = 8), near: 0.8, rides: () => chair,
+      id: "chair", anchor: V(chair.x, 1.2, chair.z), hits: [{ s: [0.62, 1.1, 0.62], at: V(chair.x, 0.58, chair.z) }], tap: () => stroll.sit(chair), near: 0.8, rides: () => chair, away: () => stroll.seat !== null,
       update: () => {
         g.position.set(chair.x, 0, chair.z);
         g.rotation.y = chair.yaw;
         light.uChair.value.set(chair.x, chair.z);
         if (chair.bump) { cue("roll", { gain: Math.min(1, chair.bump / 1.3) }); chair.bump = 0; }
-        if (Math.hypot(chair.vx, chair.vz) + Math.abs(chair.spin) > 0.01 && light.uDay.value > 0.1) sun.shadow.needsUpdate = true;
+        const turned = Math.abs(chair.yaw - faced) > 0.002;
+        faced = chair.yaw;
+        if ((turned || Math.hypot(chair.vx, chair.vz) + Math.abs(chair.spin) > 0.01) && light.uDay.value > 0.1) sun.shadow.needsUpdate = true;
       },
     });
   }
@@ -665,8 +671,9 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     const k = smooth(0.5, 1, t), way = smooth(0, 1, t);
     const yaw = Math.atan2(Math.sin(stroll.yaw), Math.cos(stroll.yaw)) * k, pitch = lerp(START.pitch * way, stroll.pitch, k);
     const x = lerp(START.x * way, stroll.x, k), z = lerp(START.z * way, stroll.z, k);
-    out.pos.set(x, EYE, z);
-    out.look.set(x - Math.sin(yaw) * Math.cos(pitch) * 5, EYE + Math.sin(pitch) * 5, z - Math.cos(yaw) * Math.cos(pitch) * 5);
+    const eye = EYE - stroll.low * k;
+    out.pos.set(x, eye, z);
+    out.look.set(x - Math.sin(yaw) * Math.cos(pitch) * 5, eye + Math.sin(pitch) * 5, z - Math.cos(yaw) * Math.cos(pitch) * 5);
   };
 
   // ---------- the way out ----------

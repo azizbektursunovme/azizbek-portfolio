@@ -112,6 +112,9 @@
 .steer:active { transform: translateY(0.26rem); box-shadow: 0 0.06rem 0 #a67820; }
 .steer:focus-visible { outline: 3px solid #35d0c0; outline-offset: 4px; }
 @keyframes steer { from { opacity: 0; transform: translateY(1.5rem); } }
+.rise { composes: steer; bottom: 1.75rem; padding: 0.7rem 1.2rem 0.8rem; }
+.rise b { font-size: 1.0625rem; }
+.rise span { font-size: 0.8125rem; }
 .guide { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; white-space: nowrap; animation: guide 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.5s both; }
 @keyframes guide { from { opacity: 0; transform: translate(-50%, 1rem); } }
 .guide li { padding: 0.5rem 0.9rem; border-radius: 0.5rem; background: rgb(20 17 14 / 0.82); box-shadow: 0 0 0 1px rgb(251 243 226 / 0.14); transition: opacity 0.5s ease, transform 0.5s ease, visibility 0s 0.5s; }
@@ -209,7 +212,9 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   .placeLine { max-width: 17rem; font-size: 0.9375rem; }
   .scroll { left: 1.25rem; bottom: 3.6rem; transform: none; }
   .guide { top: 5.25rem; bottom: auto; left: 0; right: 0; transform: none; animation: none; flex-direction: column; align-items: center; gap: 0.4rem; }
-  .skip { right: auto; left: 1.25rem; bottom: 0.75rem; }
+  /* What has been tried makes room, so that the rest stays under the header, off the labels. */
+  .guide li[data-done] { position: absolute; }
+  .rise { bottom: 11.4rem; min-width: 13rem; margin-left: -6.5rem; }
   .tag b { font-size: 0.875rem; }
   .steer { bottom: 21.5rem; }
   .track[data-fly="there"] .keys { display: none; }

@@ -46,6 +46,8 @@ export interface EngineEvents {
   onProgress(world: number, t: number): void;
   /** The visitor can (or can no longer) walk about freely. */
   onRoam(on: boolean): void;
+  /** In the chair, or up from it. */
+  onSeat(on: boolean): void;
   /** On the way out by aeroplane: to the gate, on board, arrived; or back on the ground. */
   onFly(stage: Flown): void;
   /** The visitor is waiting at a world that is still being built. */
@@ -123,6 +125,7 @@ export class Engine {
   private pointer = new THREE.Vector2();
   /** Set while the visitor steers. */
   private roaming: Stroll | null = null;
+  private seated = false;
   /** Set from the moment the flight is asked for. `on`: on foot, through the gate; otherwise it waits for the sky and goes there at once. */
   private flight: { up: boolean; on: boolean; s: number; from: Pose; said: Flown; home: boolean } | null = null;
   /** How many worlds lie on the scroll track, and which one is the sky (-1: none). */
@@ -613,6 +616,8 @@ export class Engine {
   /** Wheel in CSS pixels. True when it was a step in the room, so the page must not scroll. */
   wheel(dy: number) { return !!this.roaming && !this.focused && this.roaming.wheel(clamp(dy, -240, 240) * 0.0045); }
   walkKey(code: string, down: boolean) { return !!this.roaming && !this.focused && this.roaming.key(code, down); }
+  /** Out of the chair. */
+  rise() { this.roaming?.rise(); }
   stick(x: number, y: number) { if (!this.focused) this.roaming?.stick(x, y); }
   letGo() { this.roaming?.letGo(); this.endDrag(); }
 
@@ -695,6 +700,8 @@ export class Engine {
       this.ev.onRoam(!!roam);
     }
     roam?.update(dt);
+    const seated = !!roam?.seated;
+    if (seated !== this.seated) { this.seated = seated; this.ev.onSeat(seated); }
     // ---- feet ----
     const beat = roam ? Math.floor(roam.stride * 2) : Math.floor((this.walk * 2.2) / (Math.PI * 2));
     if (beat !== this.beat) {

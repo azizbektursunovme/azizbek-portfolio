@@ -10,7 +10,6 @@ for (const path of pages) {
     const res = await page.goto(path);
     expect(res?.status()).toBe(200);
 
-    await expect(page.locator('a[href*="8iz.uz"]')).toHaveCount(0);
     for (const url of hidden) await expect(page.locator(`a[href^="${url}"]`)).toHaveCount(0);
 
     const blank = page.locator("a[target=_blank]");
@@ -21,20 +20,17 @@ for (const path of pages) {
   });
 }
 
-test("the 8iz case page says it is launching soon and links nowhere outside", async ({ page }) => {
-  await page.goto("/en/work/8iz");
-  await expect(page.getByTestId("case-meta")).toContainText(/launching soon/i);
-});
-
 test("a live project's case page links to its site in a new tab", async ({ page }) => {
-  await page.goto("/en/work/hirara");
-  const live = page.getByTestId("case-meta").locator('a[href="https://hirara.uz"]');
-  await expect(live).toHaveCount(1);
-  await expect(live).toHaveAttribute("target", "_blank");
+  for (const [slug, url] of [["hirara", "https://hirara.uz"], ["8iz", "https://8iz-yangi.vercel.app"]]) {
+    await page.goto(`/en/work/${slug}`);
+    const live = page.getByTestId("case-meta").locator(`a[href="${url}"]`);
+    await expect(live).toHaveCount(1);
+    await expect(live).toHaveAttribute("target", "_blank");
+  }
 });
 
 test("brand guide PDFs are download links", async ({ page }) => {
-  await page.goto("/en/work/jjr-transportation");
-  const guide = page.locator('a[href="/work/jjr-transportation/guide.pdf"]').first();
+  await page.goto("/en/work/cleanpro");
+  const guide = page.locator('a[href="/work/cleanpro/guide.pdf"]').first();
   await expect(guide).toHaveAttribute("download", /.*/);
 });

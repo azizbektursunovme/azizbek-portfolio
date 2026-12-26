@@ -401,10 +401,6 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     const end = smooth(-104, -119, z);
     const la = z - 9;
     out.look.set(lerp(xAt(la), out.pos.x, end), lerp(lerp(BASE + 2.1, 12.2, smooth(-36, -50, z) * smooth(-72, -58, z)), y, end) + 2.2 * smooth(-92, -108, z) * (1 - end), la);
-    // On the bridge, a glance down at the stream.
-    const over = smooth(-13, -22, z) * smooth(-35, -28, z);
-    out.look.x -= 6.5 * over;
-    out.look.y -= 3.4 * over;
   };
 
   const world: World & { portal: PortalInfo } = {

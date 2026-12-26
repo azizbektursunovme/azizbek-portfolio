@@ -84,6 +84,9 @@ class Targets {
     this.flat = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w >> q.bloomShift, h >> q.bloomShift), 0.4, 0.62, 1.15);
     this.bloom.setSize(w >> q.bloomShift, h >> q.bloomShift);
+    // One broken or blinding pixel would be spread over the whole picture: those are left out of the glow.
+    const pass = this.bloom.materialHighPassFilter;
+    pass.fragmentShader = pass.fragmentShader.replace("float v = luminance( texel.xyz );", "if(!(texel.r+texel.g+texel.b<600.)) texel=vec4(0.,0.,0.,1.); texel.rgb=min(texel.rgb,vec3(60.));\n\t\t\tfloat v = luminance( texel.xyz );");
     // The grade adds the bloom itself. Blending it into the main target would
     // resolve every multisampled pixel a second time.
     this.bloom.renderToScreen = true;

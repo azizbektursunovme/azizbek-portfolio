@@ -70,6 +70,8 @@ export function roomMaterials(light: RoomLight, photos: RoomPhotos) {
         .replace("#include <clipping_planes_fragment>", (x) => real ? `${x}
           float rs_; { float foot=1.; ${rolls} rs_=foot; }
           vec4 rp_=roomPhoto(); if(rp_.a>.995){ gl_FragColor=vec4(rp_.rgb*rs_,1.); return; }` : x)
+        // Where a face is seen edge-on the bump has no slope to go by and the normal comes out as not-a-number.
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif(!(dot(normal,normal)<2.)) normal=nonPerturbedNormal;")
         .replace("#include <opaque_fragment>", (x) => real ? `${x}\ngl_FragColor.rgb=mix(gl_FragColor.rgb*mix(1.,${through ? ".45" : ".8"},uRpOn),rp_.rgb*rs_,rp_.a);` : x)
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
           { vec3 rn=inverseTransformDirection(geometryNormal,viewMatrix); float occ; float foot=1.; ${feet(under)} ${feet(stand)} ${rolls}

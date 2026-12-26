@@ -7,13 +7,13 @@ const cases = projects.filter((p) => p.caseStudy);
 /** Old /projects/<id> ids from the previous site, and where each one lives now. */
 const LEGACY: Record<string, string> = {
   "cleanpro-branding": "/work/cleanpro",
-  "kofemator-post": "#ads",
-  "organic-product-flyer": "#ads",
-  "iqtidor-academy": "#ads",
-  "school-banner": "#ads",
-  "social-media-design": "#ads",
-  "advertising-banners": "#ads",
-  "personal-projects": "#ads",
+  "kofemator-post": "",
+  "organic-product-flyer": "",
+  "iqtidor-academy": "",
+  "school-banner": "",
+  "social-media-design": "",
+  "advertising-banners": "",
+  "personal-projects": "",
 };
 
 test.describe("case pages render", () => {
@@ -50,6 +50,12 @@ test.describe("case pages render", () => {
       `/en/work/${cases[cases.length - 1].slug}`,
     );
   });
+});
+
+test("a project that is no longer shown leads home", async ({ request }) => {
+  const res = await request.get("/en/work/jjr-transportation", { maxRedirects: 0 });
+  expect(res.status()).toBe(307);
+  expect(new URL(res.headers()["location"], "http://x").pathname).toBe("/en");
 });
 
 test("unknown slug 404", async ({ page }) => {

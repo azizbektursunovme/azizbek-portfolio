@@ -61,7 +61,6 @@ export interface Project {
   stack: string[];
   links: { live?: string; liveStatus: LiveStatus; github?: string };
   cover: Media;
-  featured?: 1 | 2 | 3 | 4 | 5 | 6;
   caseStudy?: CaseStudy;
 }
 

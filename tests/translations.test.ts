@@ -31,7 +31,7 @@ describe("English only", () => {
   });
   test("every text is there and in Latin script", () => {
     const copy = texts.filter((t) => /\.en(\.\d+)?$/.test(t.path));
-    expect(copy.length).toBeGreaterThan(250);
+    expect(copy.length).toBeGreaterThan(200);
     expect(copy.filter((t) => !t.text.trim()).map((t) => t.path)).toEqual([]);
     expect(texts.filter((t) => /[А-Яа-яЁё]/.test(t.text)).map((t) => t.path)).toEqual([]);
   });

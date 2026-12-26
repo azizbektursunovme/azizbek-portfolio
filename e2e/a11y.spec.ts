@@ -3,7 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 
 const PAGES = [
   "/en",
-  "/en/work/jjr-transportation",
+  "/en/work/davr-group",
+  "/en/work/cleanpro",
   "/en/work/fragrise",
   "/cv",
 ];

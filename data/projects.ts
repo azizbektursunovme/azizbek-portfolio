@@ -48,62 +48,34 @@ const GIC_A1_9x16 = L("Good Idea Cargo ad A1, 9:16");
 
 export const projects: Project[] = [
   {
-    slug: "jjr-transportation",
-    title: "JJR Transportation",
-    client: "JJR Transportation",
+    slug: "t-logistics",
+    title: "T-Logistics",
+    client: "T-LOGISTICS Inc",
     context: GFS_CONTEXT,
     year: "2026",
-    disciplines: ["web", "brand"],
+    disciplines: ["web"],
     summary: L(
-      "Website and brand kit for a US dry-van carrier, built from zero.",
+      "Animated website for a US dry-van carrier: a truck drives through the page as you scroll.",
     ),
-    role: L("Website + brand identity"),
-    stack: ["Next.js 16", "Tailwind CSS 4", "Web3Forms"],
-    links: { live: "https://jjr-transportation-website.vercel.app", liveStatus: "live" },
-    cover: img("/work/jjr-transportation/brand-preview.png", 1375, 943, kitPreview("JJR Transportation")),
-    featured: 1,
-    caseStudy: {
-      brief: L(
-        "JJR Transportation is a US dry-van carrier. The work was done through GFS Group and started from nothing: no site and no brand kit.",
-      ),
-      whatIDid: {
-        en: [
-          "Designed and built the website in Next.js 16 with Tailwind CSS 4.",
-          "Built three forms, sent through Web3Forms.",
-          "Created the brand kit: logo variants, palette, typography, brand guide and fleet mockups.",
-        ],
-      },
-      result: L(
-        "A live website and a complete brand kit delivered to the company.",
-      ),
-      web: {
-        desktop: [img("/work/jjr-transportation/desktop-1.webp", 1440, 900, siteDesktop("JJR Transportation"))],
-        mobile: [img("/work/jjr-transportation/mobile-1.webp", 390, 844, siteMobile("JJR Transportation"))],
-      },
-      brand: {
-        logos: [
-          img("/work/jjr-transportation/logo-primary.svg", 1382, 110, primaryLogo("JJR Transportation")),
-          img("/work/jjr-transportation/logo-symbol.svg", 1590, 536, symbol("JJR Transportation")),
-        ],
-        palette: [
-          { name: "Graphite", hex: "#25282c" },
-          { name: "Orange", hex: "#f46328" },
-          { name: "Warm white", hex: "#faf9f5" },
-          { name: "Steel", hex: "#a7aaad" },
-          { name: "Muted", hex: "#5e636a" },
-        ],
-        type: [
-          { name: "Barlow Condensed", role: DISPLAY },
-          { name: "Barlow", role: BODY },
-        ],
-        applications: [
-          img("/work/jjr-transportation/trailer-mockup.png", 1520, 395, trailerMockup("JJR Transportation")),
-          img("/work/jjr-transportation/brand-preview.png", 1375, 943, kitPreview("JJR Transportation")),
-        ],
-        guidePdf: "/work/jjr-transportation/guide.pdf",
-        monoSrc: "/work/jjr-transportation/mark-mono.svg",
-      },
-    },
+    role: L("Website"),
+    stack: ["JavaScript", "GSAP", "Lenis"],
+    links: { live: "https://t-logisticsinc.com", liveStatus: "live" },
+    cover: img("/work/t-logistics/desktop-1.webp", 1440, 900, siteDesktop("T-Logistics")),
+  },
+  {
+    slug: "gfs-group",
+    title: "GFS Group",
+    client: "GFS Group LLC",
+    context: GFS_CONTEXT,
+    year: "2026",
+    disciplines: ["web"],
+    summary: L(
+      "Website for a US trucking group, made to bring in drivers: routes, partners, reviews and a way to apply.",
+    ),
+    role: L("Website"),
+    stack: ["Next.js", "React", "Tailwind CSS"],
+    links: { live: "https://gfs-group.llc", liveStatus: "live" },
+    cover: img("/work/gfs-group/desktop-1.webp", 1440, 900, siteDesktop("GFS Group")),
   },
   {
     slug: "davr-group",
@@ -119,7 +91,6 @@ export const projects: Project[] = [
     stack: ["Next.js", "three.js"],
     links: { live: "https://davr-group-llc.vercel.app", liveStatus: "live" },
     cover: img("/work/davr-group/brand-preview.png", 1375, 970, kitPreview("DAVR GROUP")),
-    featured: 2,
     caseStudy: {
       brief: L(
         "DAVR GROUP LLC is a US trucking company. The work was done through GFS Group: a website and a brand kit, both from zero.",
@@ -177,7 +148,6 @@ export const projects: Project[] = [
     stack: [],
     links: { live: "https://hirara.uz", liveStatus: "live" },
     cover: img("/work/hirara/desktop-1.webp", 1440, 900, L("Hirara, desktop")),
-    featured: 3,
     caseStudy: {
       brief: L(
         "Hirara is an Uzbek SaaS for building a Telegram shop, a bio page and landing pages. It is a two-person startup, built in collaboration.",
@@ -225,7 +195,6 @@ export const projects: Project[] = [
     stack: [],
     links: { live: "https://fragrise.uz", liveStatus: "live" },
     cover: img("/work/fragrise/desktop-1.webp", 1440, 900, siteDesktop("FRAGRISE")),
-    featured: 4,
     caseStudy: {
       brief: L(
         "FRAGRISE is a CS2 tournament platform in Uzbekistan. My part was the brand identity and the website design, not the development.",
@@ -295,35 +264,33 @@ export const projects: Project[] = [
     year: "2026",
     disciplines: ["web"],
     summary: L(
-      "Redesign of an Uzbek apparel brand's store.",
+      "Online store of an Uzbek streetwear brand, with a catalogue and a studio for one's own prints.",
     ),
     role: L("Co-founder · design and front-end"),
     stack: [],
-    // No link to 8iz.uz until the redesign is confirmed as deployed.
-    links: { liveStatus: "soon" },
-    cover: img("/work/8iz/desktop-1.webp", 1440, 900, L("8iz redesign, desktop")),
-    featured: 5,
+    links: { live: "https://8iz-yangi.vercel.app", liveStatus: "live" },
+    cover: img("/work/8iz/desktop-1.webp", 1440, 900, L("8iz store, desktop")),
     caseStudy: {
       brief: L(
-        "8iz is an Uzbek apparel brand and store. The redesign is a two-person startup effort, built in collaboration.",
+        "8iz is an Uzbek apparel brand and store. The store is a two-person startup effort, built in collaboration.",
       ),
       whatIDid: {
         en: [
-          "Designed the new 8iz.uz look (steel gear-unit style).",
-          "Built the redesign together with my co-founder.",
+          "Designed the look of the store: steel blue, technical labels and one loud green.",
+          "Built the store together with my co-founder.",
           "Features: outfit builder, print studio, 15-model catalog.",
         ],
       },
-      result: L("Launching soon."),
+      result: L("The store is online."),
       web: {
         desktop: [
-          img("/work/8iz/desktop-1.webp", 1440, 900, L("8iz redesign, home")),
-          img("/work/8iz/desktop-2.webp", 1440, 900, L("8iz redesign, desktop view 2")),
-          img("/work/8iz/desktop-3.webp", 1440, 900, L("8iz redesign, desktop view 3")),
+          img("/work/8iz/desktop-1.webp", 1440, 900, L("8iz store, home")),
+          img("/work/8iz/desktop-2.webp", 1440, 900, L("8iz store, desktop view 2")),
+          img("/work/8iz/desktop-3.webp", 1440, 900, L("8iz store, desktop view 3")),
         ],
         mobile: [
-          img("/work/8iz/mobile-1.webp", 390, 844, L("8iz redesign, mobile")),
-          img("/work/8iz/mobile-2.webp", 390, 844, L("8iz redesign, mobile view 2")),
+          img("/work/8iz/mobile-1.webp", 390, 844, L("8iz store, mobile")),
+          img("/work/8iz/mobile-2.webp", 390, 844, L("8iz store, mobile, further down")),
         ],
       },
     },
@@ -337,7 +304,7 @@ export const projects: Project[] = [
     client: "Good Idea Cargo",
     context: MADE_AT_GFS,
     year: "2026",
-    disciplines: ["ads", "brand"],
+    disciplines: ["ads"],
     summary: L(
       "Facebook and Instagram lead-form campaign recruiting owner-operators in the US.",
     ),
@@ -345,7 +312,6 @@ export const projects: Project[] = [
     stack: ["Meta Ads Manager", "Higgsfield", "Seedance"],
     links: { liveStatus: "none" },
     cover: img("/work/good-idea-cargo-ads/ad-a1-9x16.jpg", 720, 1280, GIC_A1_9x16),
-    featured: 6,
     caseStudy: {
       brief: L(
         "Recruit owner-operator drivers for Good Idea Cargo with a Facebook and Instagram lead-form campaign in the US, run in the Employment ad category (November 2026).",
@@ -362,39 +328,6 @@ export const projects: Project[] = [
       result: L(
         "Campaign launched with three ad videos; the opening hook held 39.9% of viewers.",
       ),
-      brand: {
-        logos: [
-          img("/work/good-idea-cargo-ads/logo.svg", 800, 800, L("Good Idea Cargo logo")),
-          img(
-            "/work/good-idea-cargo-ads/logo-square.png",
-            1080,
-            1080,
-            L("Good Idea Cargo logo, square"),
-          ),
-        ],
-        palette: [
-          { name: "Navy", hex: "#032553" },
-          { name: "Gold", hex: "#CC8E02" },
-          { name: "White", hex: "#FFFFFF" },
-        ],
-        type: [],
-        applications: [
-          img("/work/good-idea-cargo-ads/ad-a1-9x16.jpg", 720, 1280, GIC_A1_9x16),
-          img(
-            "/work/good-idea-cargo-ads/ad-a2-9x16.jpg",
-            720,
-            1280,
-            L("Good Idea Cargo ad A2, 9:16"),
-          ),
-          img(
-            "/work/good-idea-cargo-ads/o1-slide1.webp",
-            1080,
-            1350,
-            L("Good Idea Cargo carousel, slide 1"),
-          ),
-        ],
-        monoSrc: "/work/good-idea-cargo-ads/mark-mono.svg",
-      },
       ads: {
         objective: L(
           "Owner-operator recruiting through Facebook and Instagram lead forms, US.",
@@ -460,6 +393,63 @@ export const projects: Project[] = [
     cover: img("/work/convertboost-ai/desktop-1.webp", 1440, 900, siteDesktop("ConvertBoost AI")),
   },
   {
+    slug: "resepio",
+    title: "Resepio",
+    client: "Own product",
+    year: "2026",
+    disciplines: ["web"],
+    summary: L(
+      "An AI receptionist for clinics and service businesses: it answers in Telegram day and night, understands voice messages and books the visit.",
+    ),
+    role: L("Own product: design and development"),
+    stack: ["React", "TypeScript", "three.js", "Node.js", "Redis"],
+    links: { live: "https://resepio-zeta.vercel.app", liveStatus: "live" },
+    cover: img("/work/resepio/desktop-1.webp", 1440, 900, siteDesktop("Resepio")),
+  },
+  {
+    slug: "xarajat",
+    title: "Xarajat",
+    client: "Own product",
+    year: "2026",
+    disciplines: ["web"],
+    summary: L(
+      "A pocket book for spending, debts and loans that opens inside Telegram. The figures on the screens are sample data.",
+    ),
+    role: L("Own product: design and development"),
+    stack: ["JavaScript", "Telegram Mini App", "Cloudflare Workers"],
+    links: { live: "https://azizbektursunovme.github.io/xarajat/", liveStatus: "live" },
+    cover: img("/work/xarajat/desktop-1.webp", 1440, 900, L("Xarajat, three screens of the app")),
+  },
+  {
+    slug: "ai-agent-laboratory",
+    title: "AI Agent Laboratory",
+    client: "Own product",
+    year: "2026",
+    disciplines: ["web"],
+    summary: L(
+      "A company of AI agents in an isometric office: departments, rooms and teams that hand work on to each other.",
+    ),
+    role: L("Own product: design and development"),
+    stack: ["JavaScript", "Vercel Functions"],
+    links: { live: "https://ai-agent-laboratory.vercel.app", liveStatus: "live" },
+    cover: img("/work/ai-agent-laboratory/desktop-1.webp", 1440, 900, siteDesktop("AI Agent Laboratory")),
+  },
+  {
+    slug: "my-ai-studio",
+    title: "My AI Studio",
+    client: "Own product",
+    year: "2026",
+    disciplines: ["web"],
+    summary: L(
+      "A private workspace for many AI models: chat with a live preview, agents, skills, slides and PDF. It opens with a password, so here is a filmed tour.",
+    ),
+    role: L("Own product: design and development"),
+    stack: ["Next.js", "TypeScript", "PostgreSQL"],
+    // Behind a login: shown as a film, not linked.
+    links: { liveStatus: "none" },
+    cover: img("/work/my-ai-studio/tour.webp", 1280, 800, L("My AI Studio, start screen")),
+  },
+  {
     slug: "workers",
     title: "Workers",
     client: "Workers",
@@ -472,24 +462,6 @@ export const projects: Project[] = [
     stack: ["Next.js"],
     links: { live: "https://wrkrs.uz", liveStatus: "live" },
     cover: img("/work/workers/desktop-1.webp", 1440, 900, siteDesktop("Workers")),
-  },
-  {
-    slug: "motionforge",
-    title: "MotionForge",
-    client: "Own experiment",
-    year: "2026",
-    disciplines: ["web"],
-    summary: L("Studio website concept."),
-    role: L(
-      "Own experiment: design and development",
-    ),
-    stack: ["React", "TypeScript", "Vite"],
-    links: {
-      live: "https://motionforge-dun.vercel.app",
-      liveStatus: "live",
-      github: "https://github.com/azizbektursunovme/MotionForge",
-    },
-    cover: img("/work/motionforge/desktop-1.webp", 1440, 900, siteDesktop("MotionForge")),
   },
   {
     slug: "silk-road",
@@ -513,55 +485,61 @@ export const projects: Project[] = [
     year: "2026",
     disciplines: ["brand"],
     summary: L(
-      "Logo, color system and business cards for a cleaning service.",
+      "Full brand kit for a cleaning service: logo system, colour, type, service signs, cards, uniform, van, supplies and social posts.",
     ),
     role: L("Brand identity"),
     stack: [],
     links: { liveStatus: "none" },
-    cover: img(
-      "/work/cleanpro/business-card/front.png",
-      480,
-      280,
-      L("CleanPro business card, front"),
-    ),
+    cover: img("/work/cleanpro/kit.webp", 1600, 1130, kitPreview("CleanPro")),
     caseStudy: {
       brief: L(
-        "Logo, colour system and business cards.",
+        "A brand for a cleaning service: one logo that reads on a card, a van and a bottle, and the rules that hold the rest together.",
       ),
       whatIDid: {
         en: [
-          "Logo, colour system and business cards.",
+          "Drew the logo: the A is a vacuum cleaner in one line, and a spark is what it leaves behind.",
+          "Made its versions: primary, reversed, one ink dark, one ink white, and the A alone for small places.",
+          "Set the palette and the type, with the contrast of every pair worked out.",
+          "Drew six service signs, the teal stripe and the spark pattern.",
+          "Put the kit to use: business card, uniform, van, bottle labels and social posts.",
+          "Wrote it all down in a 15-page brand guide.",
+        ],
+      },
+      decisions: {
+        en: [
+          "Teal is for lines and shapes on white, not for words: it is too light to read there.",
+          "The teal stripe always runs along the lower edge, like the floor that has just been cleaned.",
         ],
       },
       result: L(
-        "A concise identity package: logo, colors and business cards.",
+        "A complete kit in one PDF, with the logo files in SVG. The pictures of cards, van, uniform and bottles are mock-ups.",
       ),
       brand: {
         logos: [
-          img("/work/cleanpro/CleanPro-logo.svg", 1000, 1000, L("CleanPro logo")),
-          img("/work/cleanpro/logo-colors.svg", 400, 200, L("CleanPro logo colors")),
+          img("/work/cleanpro/logo-primary.svg", 645, 112, primaryLogo("CleanPro")),
+          img("/work/cleanpro/logo-reversed.svg", 645, 112, L("CleanPro logo, reversed")),
+          img("/work/cleanpro/logo-symbol.svg", 260, 260, symbol("CleanPro")),
+          img("/work/cleanpro/app-icon.svg", 260, 260, L("CleanPro app icon")),
         ],
         palette: [
+          { name: "Black", hex: "#000000" },
           { name: "Teal", hex: "#1DC9A5" },
           { name: "Graphite", hex: "#313131" },
-          { name: "Grey", hex: "#828282" },
           { name: "White", hex: "#FFFFFF" },
+          { name: "Grey", hex: "#828282" },
         ],
-        type: [],
+        type: [
+          { name: "Syne", role: DISPLAY },
+          { name: "Montserrat", role: BODY },
+        ],
         applications: [
-          img(
-            "/work/cleanpro/business-card/front.png",
-            480,
-            280,
-            L("CleanPro business card, front"),
-          ),
-          img(
-            "/work/cleanpro/business-card/back.png",
-            480,
-            280,
-            L("CleanPro business card, back"),
-          ),
+          img("/work/cleanpro/cards.webp", 1600, 1000, L("CleanPro business cards, mock-up")),
+          img("/work/cleanpro/supplies.webp", 1600, 1000, L("CleanPro bottles and cloths, mock-up")),
+          img("/work/cleanpro/van.webp", 1600, 900, L("CleanPro van livery")),
+          img("/work/cleanpro/uniform.webp", 1600, 900, L("CleanPro uniform")),
+          img("/work/cleanpro/posts.webp", 1600, 900, L("CleanPro social posts")),
         ],
+        guidePdf: "/work/cleanpro/guide.pdf",
       },
     },
   },
@@ -594,12 +572,9 @@ export const projects: Project[] = [
 
 /** GFS Group redesign concepts. Not deployed on real domains: links only, no case page, no tile. */
 export const redesignLinks: { name: string; url: string }[] = [
-  { name: "GFS Group v1", url: "https://azizbektursunovme.github.io/gfs-group-redesign/" },
-  { name: "GFS Group v2", url: "https://azizbektursunovme.github.io/gfs-group-redesign-v2/" },
   { name: "GFS Express", url: "https://azizbektursunovme.github.io/gfs-xpress-redesign/" },
   { name: "Good Idea Cargo", url: "https://azizbektursunovme.github.io/goodideacargo-redesign/" },
   { name: "Lion King", url: "https://azizbektursunovme.github.io/lionking-redesign/" },
-  { name: "T-Logistics", url: "https://azizbektursunovme.github.io/t-logistics-redesign/" },
 ];
 
 const a = (
@@ -654,10 +629,4 @@ export function getProject(slug: string): Project | undefined {
 
 export function byDiscipline(d: Discipline): Project[] {
   return projects.filter((p) => p.disciplines.includes(d));
-}
-
-export function featuredProjects(): Project[] {
-  return projects
-    .filter((p) => p.featured !== undefined)
-    .sort((x, y) => (x.featured as number) - (y.featured as number));
 }

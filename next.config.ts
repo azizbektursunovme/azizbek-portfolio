@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 /**
  * Old /{lang}/projects/<id> URLs from the previous site. CleanPro has a case
- * page now; everything else was graphic design that lives in the
- * "Earlier work" archive inside Ads & Content.
+ * page now; everything else was graphic design that hangs in the
+ * workshop at the end of the walk.
  */
 const LEGACY_CASES: Record<string, string> = {
   "cleanpro-branding": "/work/cleanpro",
@@ -38,9 +38,11 @@ const nextConfig: NextConfig = {
       })),
       ...LEGACY_ARCHIVE.map((id) => ({
         source: `/${LANG}/projects/${id}`,
-        destination: "/en#ads",
+        destination: "/en",
         permanent: true,
       })),
+      // A project that is no longer shown.
+      { source: `/${LANG}/work/jjr-transportation`, destination: "/en", permanent: false },
       { source: "/:lang(ru|uz)/:rest*", destination: "/en/:rest*", permanent: true },
       // A language code we never had (/de, /de/anything, /fr-CA) goes to the home page.
       // /cv is the CV page (app/cv), not a language.

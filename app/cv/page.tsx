@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   openGraph: { type: "profile", url: `${SITE_URL}/cv`, title: TITLE, description: DESCRIPTION, siteName: profile.name },
 };
 
-const SELECTED = ["jjr-transportation", "davr-group", "hirara", "8iz", "fragrise", "convertboost-ai"];
+const SELECTED = ["t-logistics", "gfs-group", "davr-group", "hirara", "8iz", "resepio"];
 const SITE_HOST = new URL(SITE_URL).host;
 
 /** "https://www.example.com/a/" -> "example.com/a" */

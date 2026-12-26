@@ -1,0 +1,11 @@
+node_modules/
+out/
+tex/
+site/
+*.html
+!tex.html
+*.pdf
+*.png
+package*.json
+__pycache__/
+board.head

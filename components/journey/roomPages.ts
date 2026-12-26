@@ -96,23 +96,38 @@ export function sketchPage(t: RoomText, f: Fonts) {
 }
 
 export function toolBoard(t: RoomText, f: Fonts) {
-  const W = 1500, H = 1050;
-  const { c, g } = canvas(W, H);
+  const W = 1500, H = 1050, S = 1.5, L = 90, R = W - 80, TOP = 232, END = H - 62;
+  const { c, g } = canvas(W * S, H * S);
+  g.scale(S, S);
   g.fillStyle = "#123c40"; g.fillRect(0, 0, W, H);
   g.strokeStyle = "rgb(143 226 214 / 0.13)"; g.lineWidth = 4;
   for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) star(g, i * 188, j * 188, 62);
-  g.fillStyle = "#fbf3e2"; fit(g, t.tools.heading, 900, 132, (p) => `400 ${p}px ${f.serif}`); g.fillText(t.tools.heading, 90, 180);
-  t.tools.groups.forEach((x, i) => {
-    let left = 90, y = 330 + i * 250;
-    g.fillStyle = "#f2c14e"; g.font = `600 40px ${f.sans}`; g.fillText(x.name, left, y - 44);
-    g.font = `600 44px ${f.sans}`;
-    for (const it of x.items) {
-      const w = g.measureText(it).width + 60;
-      if (left + w > W - 80) { left = 90; y += 98; }
-      g.fillStyle = "#f3ecdc"; g.beginPath(); g.roundRect(left, y - 14, w, 80, 16); g.fill();
-      g.fillStyle = "#16262e"; g.fillText(it, left + 30, y + 41);
-      left += w + 22;
-    }
-  });
+  g.fillStyle = "#fbf3e2"; fit(g, t.tools.heading, 900, 118, (p) => `400 ${p}px ${f.serif}`); g.fillText(t.tools.heading, L, 160);
+  /** Lays the plates out at one size of type; returns where the last row ends. */
+  const lay = (px: number, draw: boolean) => {
+    const high = px * 1.72, gap = px * 0.42, name = px * 0.92;
+    let y = TOP;
+    t.tools.groups.forEach((x, i) => {
+      if (i) y += high + px * 0.85;
+      if (draw) { g.fillStyle = "#f2c14e"; g.font = `600 ${name}px ${f.sans}`; g.fillText(x.name, L, y + name * 0.8); }
+      y += name * 1.35;
+      g.font = `600 ${px}px ${f.sans}`;
+      let left = L;
+      for (const it of x.items) {
+        const w = g.measureText(it).width + px * 1.2;
+        if (left + w > R) { left = L; y += high + gap; }
+        if (draw) {
+          g.fillStyle = "#f3ecdc"; g.beginPath(); g.roundRect(left, y, w, high, px * 0.36); g.fill();
+          g.fillStyle = "#16262e"; g.fillText(it, left + px * 0.6, y + high * 0.5 + px * 0.35);
+        }
+        left += w + gap;
+      }
+    });
+    return y + high;
+  };
+  // As large as the board allows, however many tools there are.
+  let px = 46;
+  while (px > 20 && lay(px, false) > END) px -= 1;
+  lay(px, true);
   return c;
 }

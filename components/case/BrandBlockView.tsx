@@ -19,8 +19,7 @@ import { cn } from "@/lib/cn";
  * brand's lightest colour. Keyed by file so a new logo defaults to light.
  */
 const DARK_GROUND = new Set([
-  "/work/jjr-transportation/logo-primary.svg",
-  "/work/jjr-transportation/logo-symbol.svg",
+  "/work/cleanpro/logo-reversed.svg",
   "/work/fragrise/lockup-dark.svg",
   "/work/fragrise/mark.svg",
 ]);

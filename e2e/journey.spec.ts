@@ -9,8 +9,6 @@ test.use({ viewport: { width: 640, height: 400 } });
 test.describe.configure({ timeout: 90_000 });
 
 const stage = (page: Page) => page.getByTestId("journey");
-/** The notice for slow devices carries the same link; this is the one that is always there. */
-const skip = (page: Page) => page.getByRole("link", { name: "Skip the walk" }).first();
 /** Lengths of the four worlds together (LENGTHS in Journey.tsx). */
 const END = 3.75;
 /** Says yes at the entrance and waits until the walk is there. */
@@ -54,12 +52,8 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
   await expect(hirara).toBeFocused();
-  // Skipping swaps the walk for the light version in place.
-  await skip(page).dispatchEvent("click");
-  await expect(stage(page)).toHaveCount(0);
-  await expect(name).toBeVisible();
-  await expect(page.locator("#hero-title")).toBeInViewport();
-  await expect(page.locator("#site-footer")).toBeVisible();
+  // There is no way out into another page: the walk is the site.
+  await expect(page.getByRole("link", { name: /skip the walk/i })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -67,8 +61,7 @@ test("nothing follows the walk, and its far end gives the name", async ({ page }
   // A link into one of the old sections opens the walk as well.
   await page.goto("/en?3d=1#work");
   await enter(page);
-  await expect(page.locator("#hero-title")).toBeHidden();
-  await expect(page.locator("#contact")).toBeHidden();
+  await expect(page.getByTestId("still")).toBeHidden();
   await expect(page.locator("#site-footer")).toBeHidden();
   const below = await stage(page).evaluate((el) => document.documentElement.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY));
   expect(Math.abs(below)).toBeLessThanOrEqual(1);
@@ -81,20 +74,14 @@ test("nothing follows the walk, and its far end gives the name", async ({ page }
   await expect(page.locator('[data-testid=journey] a[href="?3d=0"]:not([role=status] a)')).toHaveCount(0);
 });
 
-test("the light version stays when a visitor who skipped comes back from a case", async ({ page }) => {
-  await page.goto("/en?3d=1");
-  await expect(stage(page)).toHaveAttribute("data-phase", /loading|ready/);
-  await skip(page).click();
-  await page.locator('#work a[href="/en/work/hirara"]').first().click();
-  await expect(page).toHaveURL(/\/en\/work\/hirara/);
-  await page.goBack();
-  await expect(page.locator("#work")).toBeVisible();
+test("one still screen stands in where the walk cannot run", async ({ page }) => {
+  await page.goto("/en?3d=0");
   await expect(stage(page)).toHaveCount(0);
-  await page.reload();
-  await expect(stage(page)).toHaveCount(1);
+  await expect(page.getByTestId("still").getByRole("heading", { level: 1 })).toBeInViewport();
+  await expect(page.locator("header [data-wordmark]")).toBeVisible();
 });
 
-test("8iz is shown as launching soon, without a live link", async ({ page }) => {
+test("8iz opens with a link to its live store", async ({ page }) => {
   await page.goto("/en?3d=1");
   await enter(page);
   const iz = page.locator("[data-testid=journey] button[data-show]").nth(4);
@@ -102,8 +89,7 @@ test("8iz is shown as launching soon, without a live link", async ({ page }) => 
   await expect(iz).toHaveAttribute("data-show", "true", { timeout: 40_000 });
   for (let i = 0; i < 4; i++) await iz.dispatchEvent("click");
   const card = page.getByRole("dialog", { name: "8iz" });
-  await expect(card).toContainText("Launching soon");
-  await expect(card.getByRole("link", { name: "Open the live site" })).toHaveCount(0);
+  await expect(card.getByRole("link", { name: "Open the live site" })).toHaveAttribute("href", "https://8iz-yangi.vercel.app");
 });
 
 test("the world keys hop to the television world, where a dial tunes a project in", async ({ page }) => {
@@ -116,7 +102,7 @@ test("the world keys hop to the television world, where a dial tunes a project i
   await expect(set).toHaveAttribute("data-show", "true", { timeout: 40_000 });
   await expect(set).toHaveAccessibleName("Turn the dial: 3 taps left");
   for (let i = 0; i < 4; i++) await set.dispatchEvent("click");
-  await expect(page.getByRole("dialog", { name: "Workers" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Resepio" })).toBeVisible();
 });
 
 test("things in the workshop open, turn through the work they hold and close again", async ({ page }) => {
@@ -137,16 +123,15 @@ test("things in the workshop open, turn through the work they hold and close aga
   const card = page.getByRole("dialog");
   await expect(card).toHaveAccessibleName("Azizbek Tursunov", { timeout: 40_000 });
   await expect(card).toBeFocused();
-  await expect(card).toContainText("1 / 6");
+  await expect(card).toContainText("1 / 7");
   await card.getByRole("button", { name: "Next" }).click();
-  await expect(card).toHaveAccessibleName("JJR Transportation");
-  await expect(card.getByRole("link", { name: "Read the case" })).toHaveAttribute("href", "/en/work/jjr-transportation");
-  // Two back is the last one: not launched yet, so there is no link to it.
+  await expect(card).toHaveAccessibleName("T-Logistics");
+  await expect(card.getByRole("link", { name: "Visit site" })).toHaveAttribute("href", "https://t-logisticsinc.com");
+  // Two back is the last one.
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await expect(card).toHaveAccessibleName("8iz");
-  await expect(card).toContainText("Launching soon");
-  await expect(card.getByRole("link", { name: "Visit site" })).toHaveCount(0);
+  await expect(card.getByRole("link", { name: "Visit site" })).toHaveAttribute("href", "https://8iz-yangi.vercel.app");
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
   await expect(monitor).toBeFocused();
@@ -291,6 +276,28 @@ test("the workshop is walked with the mouse: turn, step, open what is pointed at
   expect(errors).toEqual([]);
 });
 
+test("one can sit down in the chair, turn round in it and stand up again", async ({ page }) => {
+  await page.goto("/en?3d=low");
+  await enter(page);
+  await page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" }).click();
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 60_000 });
+  const chair = page.locator("[data-thing=chair]"), up = page.getByRole("button", { name: /^Stand up/ });
+  await expect(chair).toHaveAccessibleName("Chair: Sit down");
+  await expect(up).toHaveCount(0);
+  await chair.dispatchEvent("click");
+  await expect(up).toBeVisible({ timeout: 60_000 });
+  // From the chair the chair itself has no label; things around still open.
+  await expect(chair).toHaveAttribute("data-show", "false");
+  await page.mouse.move(420, 120);
+  await page.mouse.down();
+  await page.mouse.move(120, 120, { steps: 6 });
+  await page.mouse.up();
+  await expect(up).toBeVisible();
+  await up.click();
+  await expect(up).toHaveCount(0, { timeout: 30_000 });
+  await expect(stage(page)).toHaveAttribute("data-roam", "true");
+});
+
 test("the entrance asks one question, and Y answers it", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -313,11 +320,11 @@ test("the entrance asks one question, and Y answers it", async ({ page }) => {
   const keys = page.locator('nav[aria-label="Worlds"] button');
   expect(await keys.first().evaluate((b: HTMLButtonElement) => { b.focus(); return document.activeElement === b; })).toBe(false);
   const reached: string[] = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     await page.keyboard.press("Tab");
     reached.push(await page.evaluate(() => document.activeElement?.textContent ?? ""));
   }
-  expect(reached).toEqual(["Skip to content", "sound on", "YYes, let me in", "Skip the walk"]);
+  expect(reached).toEqual(["Skip to content", "sound on", "YYes, let me in"]);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await expect(stage(page)).toHaveAttribute("data-gate", "shut");
@@ -398,24 +405,11 @@ test.describe("reduced motion", () => {
   });
 });
 
-test("a machine that draws WebGL on its processor goes straight to the hero", async ({ page }) => {
+test("a machine that draws WebGL on its processor gets the still page", async ({ page }) => {
   await page.goto("/en");
-  await expect(page.locator("#hero-title")).toBeInViewport();
+  await expect(page.locator("#still-name")).toBeInViewport();
   await expect(stage(page)).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveAttribute("data-journey");
-});
-
-test("the walk can be skipped while it is still loading", async ({ page }) => {
-  // Hold the 3D code back, as a slow connection would.
-  await page.route("**/_next/static/chunks/**", async (route) => {
-    const late = await page.evaluate(() => document.documentElement.classList.contains("js") && !!document.querySelector('[data-phase="loading"]')).catch(() => false);
-    if (late) await new Promise((r) => setTimeout(r, 4000));
-    await route.continue().catch(() => {});
-  });
-  await page.goto("/en?3d=1");
-  await expect(stage(page)).toHaveAttribute("data-phase", "loading");
-  await skip(page).click();
-  await expect(page.locator("#hero-title")).toBeInViewport({ timeout: 1500 });
 });
 
 test("3D code that never arrives leaves the page usable", async ({ page }) => {
@@ -425,10 +419,10 @@ test("3D code that never arrives leaves the page usable", async ({ page }) => {
   });
   await page.goto("/en?3d=1");
   await expect(stage(page)).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.locator("#hero-title")).toBeInViewport();
+  await expect(page.locator("#still-name")).toBeInViewport();
 });
 
-test("a lost graphics context is rebuilt once, then the page falls back to the hero", async ({ page }) => {
+test("a lost graphics context is rebuilt once, then the page falls back to the still page", async ({ page }) => {
   await page.goto("/en?3d=1");
   await enter(page);
   const lose = () => page.evaluate(() => document.querySelector<HTMLCanvasElement>("[data-testid=journey] canvas")!.getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext());
@@ -437,7 +431,7 @@ test("a lost graphics context is rebuilt once, then the page falls back to the h
   await expect(stage(page)).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await lose();
   await expect(stage(page)).toHaveCount(0);
-  await expect(page.locator("#hero-title")).toBeInViewport();
+  await expect(page.locator("#still-name")).toBeInViewport();
 });
 
 test.describe("coming back from a case", () => {
@@ -475,7 +469,7 @@ test("a visitor who outruns the loading waits at a closed gate, then walks throu
   await walkTo(page, 1.15);
   await expect(keys.nth(1)).toHaveAttribute("aria-busy", "true", { timeout: 20_000 });
   // The page itself is alive meanwhile.
-  await expect(skip(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn sound off" })).toBeVisible();
   release();
   await expect(keys.nth(1)).not.toHaveAttribute("aria-busy", { timeout: 40_000 });
   await expect(page.getByText("The Green Avenue", { exact: true }).last()).toBeVisible();

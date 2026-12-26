@@ -4,6 +4,7 @@
  *   npm run cv:export               build, start on a free port, print, stop
  *   npm run cv:export -- --no-build reuse the existing .next build
  *
+ * CHROMIUM names a browser to use instead of Playwright's own.
  * PORT (default 3166) picks the port; 3100 is left to the e2e server.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -74,7 +75,7 @@ async function main() {
     const url = `http://localhost:${PORT}/cv`;
     await waitFor(url);
 
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
     try {
       const page = await browser.newPage();
       await page.emulateMedia({ media: "print" });

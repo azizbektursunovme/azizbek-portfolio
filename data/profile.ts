@@ -19,7 +19,7 @@ export const profile: {
   cvPath: "/Azizbek_Tursunov_CV.pdf";
   languages: { name: string; level: string }[];
   education: { school: string; detail: string; years: string; roles?: { title: string; years: string }[] }[];
-  tools: { group: "Dev" | "Design" | "Growth & AI"; items: string[] }[];
+  tools: { group: "Dev" | "Backend & cloud" | "Design & motion" | "AI & growth"; items: string[] }[];
   /** Monochrome marks for the hero strip. `width`/`height` are the file's intrinsic size; no `src` renders a text wordmark. */
   clientMarks: { name: string; src?: string; width?: number; height?: number }[];
 } = {
@@ -37,8 +37,8 @@ export const profile: {
   openTo: { en: "Open to freelance" },
   bio: {
     en: [
-      "I build client websites from zero and design the brand identities that go with them. At GFS Group LLC, a US logistics company, I work in the IT department: websites and brand kits for JJR Transportation and DAVR GROUP, redesign concepts for group companies, and ad creatives for Meta lead campaigns.",
-      "Outside GFS I take freelance and startup work: brand and site design for Fragrise, a brand for CleanPro, my own product ConvertBoost AI, and two startups, Hirara and 8iz, built in collaboration.",
+      "I build client websites from zero and design the brand identities that go with them. At GFS Group LLC, a US logistics company, I work in the IT department: websites for T-Logistics, GFS Group and DAVR GROUP, a brand kit for DAVR GROUP, redesign concepts for group companies, and ad creatives for Meta lead campaigns.",
+      "Outside GFS I take freelance and startup work: brand and site design for Fragrise, a brand for CleanPro, and two startups, Hirara and 8iz, built in collaboration. My own products are Resepio, Xarajat, My AI Studio, AI Agent Laboratory and ConvertBoost AI.",
     ],
   },
   email: "azizbektursunov.me@gmail.com",
@@ -61,20 +61,17 @@ export const profile: {
     },
   ],
   tools: [
-    { group: "Dev", items: ["Next.js", "React", "TypeScript", "Tailwind CSS", "three.js"] },
-    { group: "Design", items: ["Figma", "Adobe"] },
-    {
-      group: "Growth & AI",
-      items: ["Meta Ads Manager", "Higgsfield", "Google Flow", "Seedance", "Remotion"],
-    },
+    { group: "Dev", items: ["Next.js", "React", "TypeScript", "JavaScript", "Tailwind CSS", "three.js", "GSAP", "Motion", "Vite", "MUI", "Playwright"] },
+    { group: "Backend & cloud", items: ["Node.js", "PostgreSQL", "SQLite", "Redis", "Cloudflare Workers", "Vercel", "Railway", "Fly.io", "Docker", "GitHub", "Telegram Bot API"] },
+    { group: "Design & motion", items: ["Figma", "Adobe", "Remotion", "Higgsfield", "Google Flow", "Seedance"] },
+    { group: "AI & growth", items: ["Claude API", "Claude Code", "Gemini API", "OpenRouter", "Meta Ads Manager"] },
   ],
   clientMarks: [
-    { name: "JJR Transportation", src: "/work/jjr-transportation/mark-mono.svg", width: 1382, height: 110 },
     { name: "DAVR GROUP", src: "/work/davr-group/mark-mono.svg", width: 555, height: 192 },
-    { name: "Good Idea Cargo", src: "/work/good-idea-cargo-ads/mark-mono.svg", width: 800, height: 800 },
     { name: "Fragrise", src: "/work/fragrise/mark-mono.svg", width: 1442, height: 359 },
     // No 8iz logo exists on disk: the UI renders the name as text.
     { name: "8iz" },
+    { name: "CleanPro", src: "/work/cleanpro/logo-graphite.svg", width: 645, height: 112 },
     { name: "GFS Group", src: "/work/gfs-group/mark-mono.png", width: 480, height: 183 },
   ],
 };

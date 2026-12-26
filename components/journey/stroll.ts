@@ -5,7 +5,8 @@ import { ROOM_EYE, clamp, damp, lerp } from "./util";
  * head moves follow what people do: about two steps a second at an easy pace,
  * longer and quicker ones the faster they go, half a second to get going and a
  * little less to stop. Furniture is walked around; a chair on castors gives
- * way when it is bumped into. Plain numbers in metres, seconds and radians, so
+ * way when it is bumped into, and can be sat in: then it turns with the visitor
+ * until they walk off. Plain numbers in metres, seconds and radians, so
  * it is unit-tested without a scene. Yaw 0 looks along -z, toward the window;
  * positive turns left.
  */
@@ -24,6 +25,8 @@ const wrap = (a: number) => a - TURN * Math.round(a / TURN);
 const CELL = 0.14;
 /** This close to the place the feet turn toward what is to be looked at. */
 const LAST = 0.75;
+/** How much lower the eyes are of somebody sitting, and how long sitting down takes. */
+const LOW = 0.45, SIT = 1.25, RISE = 0.85;
 
 export class Stroll {
   x: number;
@@ -56,6 +59,15 @@ export class Stroll {
   private held = new Set<string>();
   private sx = 0;
   private sy = 0;
+  /** The chair they sit in, or are getting into or out of. */
+  seat: Roller | null = null;
+  /** 0 on their feet, 1 seated. */
+  private sat = 0;
+  private rising = false;
+  /** Where the move into or out of the chair began, and where it leads. */
+  private was = { x: 0, z: 0, yaw: 0, pitch: 0 };
+  private to = { x: 0, z: 0, yaw: 0, pitch: 0 };
+  private next?: () => void;
 
   constructor(private start: { x: number; z: number; pitch: number }, private room: { x: number; near: number; far: number }, private things: Obstacle[], readonly rollers: Roller[] = [], private calm = false) {
     this.x = start.x;
@@ -73,7 +85,76 @@ export class Stroll {
     this.head = { y: 0, x: 0, roll: 0, nod: 0 };
     this.halt();
     this.spot = null;
+    this.seat = null;
+    this.sat = 0;
+    this.rising = false;
+    this.next = undefined;
     this.letGo();
+  }
+
+  /** How far the eyes are below those of somebody standing. */
+  get low() { const k = this.sat; return LOW * k * k * (3 - 2 * k); }
+  /** Settled in the chair, not on the way into or out of it. */
+  get seated() { return this.seat !== null && !this.rising && this.sat >= 1; }
+  /** Turns round in front of the chair and sits down in it. Its back is at its own -z. */
+  sit(r: Roller) {
+    if (this.seat) return;
+    this.halt();
+    this.letGo();
+    this.vx = this.vz = this.roll = this.spin = this.speed = 0;
+    r.vx = r.vz = r.spin = 0;
+    this.seat = r;
+    this.was = { x: this.x, z: this.z, yaw: this.yaw, pitch: this.pitch };
+    this.to = { x: r.x, z: r.z, yaw: this.yaw + wrap(r.yaw + Math.PI - this.yaw), pitch: -0.06 };
+    if (this.calm) { this.sat = 1; this.x = r.x; this.z = r.z; this.yaw = this.toYaw = this.to.yaw; this.pitch = this.toPitch = this.to.pitch; this.was = { ...this.to }; }
+  }
+  /** Up again and a step forward; `then` runs once they stand. */
+  rise(then?: () => void) {
+    if (!this.seat || this.rising) return;
+    this.next = then;
+    this.rising = true;
+    this.spin = 0;
+    // The side they face, or whichever one has room to stand.
+    let best = { x: this.x, z: this.z }, off = Infinity;
+    for (let i = 0; i < 12; i++) {
+      const a = this.yaw + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 6, d = this.seat.r + BODY + 0.03;
+      const x = this.seat.x - Math.sin(a) * d, z = this.seat.z - Math.cos(a) * d, f = this.free(x, z), miss = Math.hypot(f.x - x, f.z - z) + i * 0.01;
+      if (miss < off) { off = miss; best = f; }
+    }
+    this.was = { x: this.x, z: this.z, yaw: this.yaw, pitch: this.pitch };
+    this.to = { ...best, yaw: this.yaw, pitch: this.pitch };
+    if (this.calm) this.sat = 0;
+  }
+  /** In the chair: it turns with them, and rolls nowhere. */
+  private rest(dt: number, turn: number, up: boolean) {
+    const r = this.seat!, was = this.sat;
+    this.sat = clamp(this.sat + (this.rising ? -dt / RISE : dt / SIT));
+    const k = this.rising ? 1 - this.sat : this.sat, e = k * k * (3 - 2 * k);
+    // The feet get there first, then comes the turn; looking about is free from the start.
+    this.x = lerp(this.was.x, this.to.x, e);
+    this.z = lerp(this.was.z, this.to.z, e);
+    if (!this.rising && was < 1) {
+      const t = clamp(k / 0.85), a = t * t * (3 - 2 * t);
+      this.yaw = this.toYaw = lerp(this.was.yaw, this.to.yaw, a);
+      this.pitch = this.toPitch = lerp(this.was.pitch, this.to.pitch, a);
+    } else {
+      this.toYaw += (this.spin + turn * 1.9) * dt;
+      // A chair on a good bearing goes on turning for a while.
+      this.spin = damp(this.spin, 0, 1.5, dt);
+      this.yaw = damp(this.yaw, this.toYaw, 11, dt);
+      this.pitch = damp(this.pitch, this.toPitch, 14, dt);
+      if (!this.rising) r.yaw = this.yaw - Math.PI;
+    }
+    this.speed = 0;
+    this.walk(dt);
+    if (up && this.seated) this.rise();
+    if (this.rising && this.sat <= 0) {
+      const then = this.next;
+      this.seat = null;
+      this.rising = false;
+      this.next = undefined;
+      then?.();
+    }
   }
   private halt() {
     this.goal = null;
@@ -94,6 +175,7 @@ export class Stroll {
 
   /** Wheel, in metres; positive walks the way the visitor looks. False when there is nowhere further back: the page may scroll on. */
   wheel(m: number): boolean {
+    if (this.seat) { this.rise(); return true; }
     if (m < 0 && this.z > this.start.z - 0.12 && Math.cos(this.yaw) > 0.5) return false;
     this.halt();
     this.roll = clamp(this.roll + m, -1.6, 1.6);
@@ -104,6 +186,7 @@ export class Stroll {
    * visitor also ends up looking that way. `then` runs on arrival.
    */
   go(to: Spot, then?: () => void) {
+    if (this.seat) return this.rise(() => this.go(to, then));
     this.halt();
     const end = this.free(to.x, to.z);
     this.goal = { ...to, ...end };
@@ -115,6 +198,9 @@ export class Stroll {
   /** There at once, for visitors who asked for less motion. */
   place(to: Spot) {
     this.halt();
+    this.seat = null;
+    this.sat = 0;
+    this.rising = false;
     Object.assign(this, this.free(to.x, to.z));
     this.yaw = this.toYaw = to.yaw ?? this.yaw;
     this.pitch = this.toPitch = to.pitch ?? this.pitch;
@@ -131,6 +217,7 @@ export class Stroll {
   letGo() { this.held.clear(); this.stick(0, 0); }
 
   get moving() {
+    if (this.seat && (this.rising || this.sat < 1)) return true;
     return this.goal !== null || this.held.size > 0 || Math.hypot(this.sx, this.sy) > 0.1 || this.speed > 0.02 || Math.abs(this.roll) > 0.02 || Math.abs(this.toYaw - this.yaw) + Math.abs(this.toPitch - this.pitch) > 0.002 || Math.abs(this.spin) > 0.02
       || this.rollers.some((r) => Math.hypot(r.vx, r.vz) + Math.abs(r.spin) > 0.03);
   }
@@ -211,6 +298,7 @@ export class Stroll {
   update(dt: number) {
     const on = (...k: string[]) => (k.some((c) => this.held.has(c)) ? 1 : 0);
     const forth = on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown"), side = on("KeyD") - on("KeyA"), turn = on("ArrowLeft", "KeyQ") - on("ArrowRight", "KeyE");
+    if (this.seat) return this.rest(dt, clamp(turn - side - (Math.abs(this.sx) > 0.15 ? this.sx : 0), -1, 1), !!forth || (Math.abs(this.sy) > 0.55 && Math.abs(this.sy) > Math.abs(this.sx)));
     if (turn) this.lead = false;
     this.toYaw += (this.spin + turn * 1.7) * dt;
     this.spin = damp(this.spin, 0, 4.5, dt);

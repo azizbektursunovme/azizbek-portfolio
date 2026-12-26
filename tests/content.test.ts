@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { archive, byDiscipline, featuredProjects, getProject, projects, redesignLinks } from "../data/projects";
+import { archive, byDiscipline, getProject, projects, redesignLinks } from "../data/projects";
 import { profile } from "../data/profile";
 import { experience } from "../data/experience";
 import { tr } from "../lib/localize";
@@ -24,19 +24,15 @@ describe("content model", () => {
     expect(new Set(slugs).size).toBe(slugs.length);
   });
 
-  test("featured ranks 1..6 used exactly once", () => {
-    const ranks = Object.fromEntries(
-      projects.filter((p) => p.featured).map((p) => [p.slug, p.featured]),
-    );
-    expect(ranks).toEqual({
-      "jjr-transportation": 1,
-      "davr-group": 2,
-      hirara: 3,
-      fragrise: 4,
-      "8iz": 5,
-      "good-idea-cargo-ads": 6,
-    });
-    expect(featuredProjects().map((p) => p.featured)).toEqual([1, 2, 3, 4, 5, 6]);
+  test("what was taken out stays out, what was asked for is in", () => {
+    const slugs = projects.map((p) => p.slug);
+    for (const s of ["jjr-transportation", "motionforge"]) expect(slugs).not.toContain(s);
+    for (const s of ["t-logistics", "gfs-group", "8iz", "cleanpro", "resepio", "xarajat", "my-ai-studio", "ai-agent-laboratory"]) expect(slugs).toContain(s);
+    expect(getProject("good-idea-cargo-ads")?.caseStudy?.brand).toBeUndefined();
+  });
+
+  test("the studio behind a password is not linked", () => {
+    expect(getProject("my-ai-studio")?.links.live).toBeUndefined();
   });
 
   test("every Media.src exists in public/", () => {
@@ -67,17 +63,16 @@ describe("content model", () => {
     }
   });
 
-  test("8iz is soon", () => {
-    expect(getProject("8iz")?.links.liveStatus).toBe("soon");
+  test("8iz is live at its own address", () => {
+    expect(getProject("8iz")?.links).toEqual({ live: "https://8iz-yangi.vercel.app", liveStatus: "live" });
   });
 
   test("hirara live url is https://hirara.uz", () => {
     expect(getProject("hirara")?.links.live).toBe("https://hirara.uz");
   });
 
-  test("jjr and davr context is Delivered at GFS Group", () => {
-    expect(getProject("jjr-transportation")?.context?.en).toBe("Delivered at GFS Group");
-    expect(getProject("davr-group")?.context?.en).toBe("Delivered at GFS Group");
+  test("sites of the group's companies say where they were delivered", () => {
+    for (const s of ["t-logistics", "gfs-group", "davr-group"]) expect(getProject(s)?.context?.en).toBe("Delivered at GFS Group");
   });
 
   test("hirara and 8iz context is the two-person startup line", () => {
@@ -90,20 +85,17 @@ describe("content model", () => {
     expect(getProject("fragrise")?.role.en).toBe("Brand identity + website design");
   });
 
-  test("redesignLinks has 6 entries", () => {
+  test("redesign concepts are of companies whose own site is not shown", () => {
     expect(redesignLinks.map((l) => l.name)).toEqual([
-      "GFS Group v1",
-      "GFS Group v2",
       "GFS Express",
       "Good Idea Cargo",
       "Lion King",
-      "T-Logistics",
     ]);
     for (const l of redesignLinks) expect(l.url).toMatch(/^https:\/\/azizbektursunovme\.github\.io\//);
   });
 
   test("projects needing case pages have caseStudy", () => {
-    for (const s of ["jjr-transportation", "davr-group", "hirara", "fragrise", "8iz", "good-idea-cargo-ads", "cleanpro"]) {
+    for (const s of ["davr-group", "hirara", "fragrise", "8iz", "good-idea-cargo-ads", "cleanpro"]) {
       expect(getProject(s)?.caseStudy, s).toBeDefined();
     }
   });

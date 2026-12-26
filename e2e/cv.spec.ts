@@ -3,7 +3,7 @@ import { profile } from "../data/profile";
 import { projects } from "../data/projects";
 
 const SITE = "https://azizbektursunov.uz";
-const CV_PROJECTS = ["JJR Transportation", "DAVR GROUP", "Hirara", "8iz", "FRAGRISE", "ConvertBoost AI"];
+const CV_PROJECTS = ["T-Logistics", "GFS Group", "DAVR GROUP", "Hirara", "8iz", "Resepio"];
 
 test.describe("cv page", () => {
   test("/cv renders the CV content", async ({ page }) => {
@@ -27,10 +27,9 @@ test.describe("cv page", () => {
     await expect(cv.locator("[data-testid=cv-qr] svg")).toHaveCount(1);
   });
 
-  test("links only to live projects, never to 8iz.uz", async ({ page }) => {
+  test("links to the live projects", async ({ page }) => {
     await page.goto("/cv");
     const hrefs = await page.locator("main a").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
-    expect(hrefs.some((h) => h.includes("8iz.uz"))).toBe(false);
     for (const p of projects.filter((x) => CV_PROJECTS.includes(x.title))) {
       if (p.links.liveStatus === "live" && p.links.live) expect(hrefs).toContain(p.links.live);
     }

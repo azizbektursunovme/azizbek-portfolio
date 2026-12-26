@@ -179,20 +179,6 @@
   }
 }
 
-/*
- * Reveal: SSR markup is always visible. Content is pre-hidden only when
- * JavaScript is running (html.js, set by an inline script in the layout)
- * and the visitor has not asked for reduced motion. motion/react then
- * animates it in and leaves inline styles that win over this rule.
- */
-@media (prefers-reduced-motion: no-preference) {
-  html.js [data-reveal="pending"] {
-    opacity: 0;
-    transform: translateY(14px);
-    filter: blur(6px);
-  }
-}
-
 /* Over the 3D walk the site header turns into cream type on the scene. */
 /* The name is introduced after the walk, so the wordmark waits for it. */
 header [data-wordmark] {

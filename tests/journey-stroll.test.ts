@@ -144,4 +144,66 @@ describe("walking like a person", () => {
     expect([s.x, s.z, s.yaw]).toEqual([0, -1.35, 0]);
     expect(s.moving).toBe(false);
   });
+
+  describe("the chair can be sat in", () => {
+    const seat = (calm = false) => {
+      const c = chair(), s = new Stroll({ x: 0, z: -1.35, pitch: 0 }, { x: 3.7, near: 1, far: -6.2 }, [], [c], calm);
+      s.place({ x: -1.1, z: -3.7, yaw: 0.4 });
+      return { c, s };
+    };
+    const go = (s: Stroll, secs: number) => { for (let i = 0; i < secs * 60; i++) s.update(1 / 60); };
+
+    it("turns round, sits down lower and looks the way the chair does", () => {
+      const { c, s } = seat();
+      c.yaw = 2.5;
+      s.sit(c);
+      expect(s.moving).toBe(true);
+      go(s, 1.6);
+      expect(s.seated).toBe(true);
+      expect(Math.hypot(s.x - c.x, s.z - c.z)).toBeLessThan(1e-6);
+      expect(s.low).toBeCloseTo(0.45);
+      expect(Math.cos(s.yaw - Math.PI - 2.5)).toBeCloseTo(1, 3);
+    });
+
+    it("turns with the visitor all the way round and goes on for a while when let go", () => {
+      const { c, s } = seat();
+      s.sit(c);
+      go(s, 1.6);
+      const x = c.x, from = s.yaw;
+      s.drag(Math.PI * 2, 0);
+      go(s, 1);
+      expect(s.yaw - from).toBeCloseTo(Math.PI * 2, 1);
+      expect(c.yaw).toBeCloseTo(s.yaw - Math.PI, 5);
+      s.release(4);
+      go(s, 1);
+      expect(s.yaw - from).toBeGreaterThan(Math.PI * 2 + 1);
+      expect(c.x).toBe(x);
+    });
+
+    it("stands up on a step forward, on a wheel turn or on the way to something, clear of the chair", () => {
+      for (const up of [(s: Stroll) => s.key("KeyW", true), (s: Stroll) => s.wheel(0.4), (s: Stroll) => s.go({ x: 1.5, z: -2 }), (s: Stroll) => s.rise(), (s: Stroll) => s.stick(0, 1)]) {
+        const { c, s } = seat();
+        s.sit(c);
+        go(s, 1.6);
+        up(s);
+        go(s, 0.5);
+        s.letGo();
+        go(s, 6);
+        expect(s.seat).toBeNull();
+        expect(s.low).toBe(0);
+        expect(Math.hypot(s.x - c.x, s.z - c.z)).toBeGreaterThan(c.r + 0.2);
+      }
+    });
+
+    it("asks for no movement of those who want none", () => {
+      const { c, s } = seat(true);
+      s.sit(c);
+      expect(s.low).toBeCloseTo(0.45);
+      s.update(1 / 60);
+      expect(s.seated).toBe(true);
+      s.rise();
+      s.update(1 / 60);
+      expect(s.seat).toBeNull();
+    });
+  });
 });

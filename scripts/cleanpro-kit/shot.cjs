@@ -1,0 +1,2 @@
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const {chromium}=require('playwright');(async()=>{const [f,out,...ids]=process.argv.slice(2);const b=await chromium.launch();const p=await b.newPage({viewport:{width:2900,height:1200},deviceScaleFactor:1});await p.goto('file://'+__dirname+'/'+f);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(500);for(const i of ids)await p.locator('#'+i).screenshot({path:`${__dirname}/${out}/${i}.png`});await b.close()})()
