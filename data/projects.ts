@@ -74,7 +74,7 @@ export const projects: Project[] = [
     ),
     role: L("Website"),
     stack: ["Next.js", "React", "Tailwind CSS"],
-    links: { live: "https://gfs-group.llc", liveStatus: "live" },
+    links: { live: "https://gfs-groupllc.com", liveStatus: "live" },
     cover: img("/work/gfs-group/desktop-1.webp", 1440, 900, siteDesktop("GFS Group")),
   },
   {
