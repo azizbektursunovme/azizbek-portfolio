@@ -69,7 +69,7 @@ test("nothing follows the walk, and its far end gives the name", async ({ page }
   const name = page.locator("header [data-wordmark]");
   await expect(name).toBeHidden();
   await page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" }).click();
-  await expect(page.getByText("The Workshop", { exact: true }).last()).toBeVisible({ timeout: 40_000 });
+  await expect(stage(page).getByText("The Workshop", { exact: true }).last()).toBeVisible({ timeout: 40_000 });
   await walkTo(page, END);
   await expect(name).toBeVisible({ timeout: 40_000 });
   await expect(page.locator('[data-testid=journey] a[href="?3d=0"]:not([role=status] a)')).toHaveCount(0);
@@ -485,5 +485,5 @@ test("a visitor who outruns the loading waits at a closed gate, then walks throu
   await expect(page.getByRole("button", { name: "Turn sound off" })).toBeVisible();
   release();
   await expect(keys.nth(1)).not.toHaveAttribute("aria-busy", { timeout: 40_000 });
-  await expect(page.getByText("The Green Avenue", { exact: true }).last()).toBeVisible();
+  await expect(stage(page).getByText("The Green Avenue", { exact: true }).last()).toBeVisible();
 });

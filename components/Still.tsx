@@ -12,7 +12,8 @@ import { projectTitle, tr } from "@/lib/localize";
  * The walk in pictures, for devices that cannot draw it: no WebGL, no graphics
  * chip, one far too slow, no JavaScript, a search engine. The same five worlds
  * one below the other, each with the work that is found there. Plain HTML that
- * any browser opens; the pictures further down load when they are needed.
+ * any browser opens. Every picture is lazy, the first one too: with the walk
+ * running this page is hidden, and nothing of it is fetched.
  */
 const link = "underline decoration-[#fbf3e2]/40 underline-offset-[0.3em] transition-colors hover:decoration-current";
 const out = { target: "_blank", rel: "noopener noreferrer" } as const;
@@ -22,7 +23,7 @@ function World({ id, first, children }: { id: string; first?: boolean; children:
     <section data-world={id} className="relative isolate flex min-h-[100svh] flex-col justify-end overflow-hidden bg-[#0c1116]">
       {/* The picture is as tall as the screen; where the work goes on below it, it fades into the dark. */}
       <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-[100svh]">
-        <Image src={`/journey/still/${id}.webp`} alt="" fill priority={first} sizes="(max-aspect-ratio: 1/1) 160svh, 100vw" className="object-cover" />
+        <Image src={`/journey/still/${id}.webp`} alt="" fill loading="lazy" fetchPriority={first ? "high" : undefined} sizes="(max-aspect-ratio: 1/1) 160svh, 100vw" className="object-cover" />
         <div className="absolute inset-0 bg-[linear-gradient(to_top,#0c1116,rgb(12_17_22/0.82)_34%,rgb(12_17_22/0.45)_58%,rgb(12_17_22/0)_84%)]" />
       </div>
       <Container className="pb-12 pt-[38svh] md:pb-16">{children}</Container>
