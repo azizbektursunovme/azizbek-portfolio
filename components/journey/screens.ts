@@ -139,7 +139,8 @@ export class LiveScreen {
     blank.needsUpdate = true;
     const mat = new THREE.ShaderMaterial({
       vertexShader: vert,
-      fragmentShader: frag,
+      // With few pixels to draw on, sharpening turns small letters into crumbs.
+      fragmentShader: screenOptions.tiny ? frag.replace(",-.6)", ")") : frag,
       uniforms: {
         uMap: { value: blank },
         uTime: { value: 0 },
