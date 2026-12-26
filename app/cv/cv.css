@@ -138,7 +138,7 @@
   display: grid;
   grid-template-columns: var(--cv-rail) 1fr;
   gap: 0 5mm;
-  padding: 2.7mm 0 2.9mm;
+  padding: 2.3mm 0 2.5mm;
   border-bottom: 0.6pt solid var(--cv-rule);
 }
 

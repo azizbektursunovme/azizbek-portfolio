@@ -31,7 +31,7 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, 
     projects: [
       { slug: "t-logistics", image: shot("t-logistics"), small: small("t-logistics"), glow: "#ff6a3d" },
       { slug: "hirara", image: strip("hirara"), small: small("hirara"), glow: "#35d0c0" },
-      { slug: "davr-group", image: shot("davr-group"), small: small("davr-group"), glow: "#f2c14e" },
+      { slug: "zandn", image: shot("zandn"), small: small("zandn"), glow: "#f2c14e" },
     ],
   },
   {

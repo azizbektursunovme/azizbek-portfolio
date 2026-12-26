@@ -117,7 +117,7 @@ export function roomFor(locale: Locale): RoomData {
   const samples: Record<RoomThing, RoomSample[]> = {
     monitor: [
       { title: profile.name, role: t(profile.jobTitle), text: profile.bio[locale], links: [cv], show: { fit: "whole" } },
-      site("t-logistics"), site("gfs-group"), site("davr-group"), site("fragrise"), site("hirara", "/journey/hirara.webp"), site("8iz"),
+      site("t-logistics"), site("gfs-group"), site("davr-group"), site("fragrise"), site("hirara", "/journey/hirara.webp"), site("zandn"), site("8iz"),
     ],
     laptop: [
       // It opens with a password: a film of it stands in for the site.
@@ -136,7 +136,7 @@ export function roomFor(locale: Locale): RoomData {
     ],
     phone: [
       { title: t(contactCopy.title), text: [t(contactCopy.intro)], links: contacts.map(({ label, href, kind }) => ({ label, href, kind })), show: { fit: "whole" } },
-      ...["t-logistics", "gfs-group", "davr-group", "fragrise", "hirara", "8iz", "resepio", "xarajat", "ai-agent-laboratory", "convertboost-ai", "workers"].map(mobile),
+      ...["t-logistics", "gfs-group", "davr-group", "fragrise", "hirara", "zandn", "8iz", "resepio", "xarajat", "ai-agent-laboratory", "convertboost-ai", "workers"].map(mobile),
     ],
     film: [film("good-idea-cargo-ads", "ad-a1-9x16", adText("ad-a1-9x16")), film("good-idea-cargo-ads", "ad-a2-9x16", adText("ad-a2-9x16")), film("gfs-ads", "ad-gfs-9x16")],
     cards: [work("cleanpro", { image: "/work/cleanpro/card-front.webp" }, { role: t(own.front) }), work("cleanpro", { image: "/work/cleanpro/card-back.webp" }, { role: t(own.back) })],

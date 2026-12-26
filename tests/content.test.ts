@@ -27,7 +27,7 @@ describe("content model", () => {
   test("what was taken out stays out, what was asked for is in", () => {
     const slugs = projects.map((p) => p.slug);
     for (const s of ["jjr-transportation", "motionforge"]) expect(slugs).not.toContain(s);
-    for (const s of ["t-logistics", "gfs-group", "8iz", "cleanpro", "resepio", "xarajat", "my-ai-studio", "ai-agent-laboratory"]) expect(slugs).toContain(s);
+    for (const s of ["t-logistics", "gfs-group", "zandn", "8iz", "cleanpro", "resepio", "xarajat", "my-ai-studio", "ai-agent-laboratory"]) expect(slugs).toContain(s);
     expect(getProject("good-idea-cargo-ads")?.caseStudy?.brand).toBeUndefined();
   });
 

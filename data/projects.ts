@@ -296,6 +296,20 @@ export const projects: Project[] = [
     },
   },
   {
+    slug: "zandn",
+    title: "Z&N",
+    client: "Z&N",
+    year: "2026",
+    disciplines: ["web"],
+    summary: L(
+      "Online store of made-to-order menswear, laid out like a shop: clothes stand on lit shelves, and a whole outfit is put together shelf by shelf.",
+    ),
+    role: L("Website"),
+    stack: ["Next.js"],
+    links: { live: "https://zandn-main.vercel.app", liveStatus: "live" },
+    cover: img("/work/zandn/desktop-1.webp", 1440, 900, siteDesktop("Z&N")),
+  },
+  {
     slug: "good-idea-cargo-ads",
     title: "Good Idea Cargo: Owner-Operator Recruiting",
     localTitle: L(

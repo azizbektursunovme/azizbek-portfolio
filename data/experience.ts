@@ -15,9 +15,9 @@ export const experience: {
     years: "2026 – Present",
     points: {
       en: [
-        "Websites and brand kits built from zero for JJR Transportation and DAVR GROUP.",
+        "Websites built from zero for T-Logistics, GFS Group and DAVR GROUP, and a brand kit for DAVR GROUP.",
         "Website redesign concepts for group companies.",
-        "Ad creatives and Meta lead campaigns for Good Idea Cargo.",
+        "Ad creatives and Meta lead campaigns.",
         "AI video content.",
       ],
     },

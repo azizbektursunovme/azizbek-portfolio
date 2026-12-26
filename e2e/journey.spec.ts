@@ -123,7 +123,7 @@ test("things in the workshop open, turn through the work they hold and close aga
   const card = page.getByRole("dialog");
   await expect(card).toHaveAccessibleName("Azizbek Tursunov", { timeout: 40_000 });
   await expect(card).toBeFocused();
-  await expect(card).toContainText("1 / 7");
+  await expect(card).toContainText("1 / 8");
   await card.getByRole("button", { name: "Next" }).click();
   await expect(card).toHaveAccessibleName("T-Logistics");
   await expect(card.getByRole("link", { name: "Visit site" })).toHaveAttribute("href", "https://t-logisticsinc.com");
