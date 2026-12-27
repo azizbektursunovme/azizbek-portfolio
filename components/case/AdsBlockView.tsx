@@ -39,7 +39,7 @@ export default function AdsBlockView({ ads, locale }: { ads: AdsBlock; locale: L
 
           {ads.tools.length > 0 ? (
             <div className="mt-8">
-              <h3 className="font-mono text-label text-muted">{tr(copy.tools, locale)}</h3>
+              <h3 className="font-medium text-label text-muted">{tr(copy.tools, locale)}</h3>
               <ul role="list" className="mt-3 flex flex-wrap gap-1.5">
                 {ads.tools.map((t) => (
                   <li key={t}>

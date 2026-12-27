@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ArrowDown } from "lucide-react";
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
+import Mark from "@/components/ui/Mark";
 import SoundToggle from "@/components/SoundToggle";
 import ThemeToggle from "@/components/ThemeToggle";
 import { navItems, shellCopy } from "@/data/nav";
@@ -100,14 +101,15 @@ export default function Header({ lang }: { lang: Locale }) {
             <Link
               href={`/${lang}`}
               onClick={() => setOpen(false)}
-              className="min-w-0 truncate font-serif text-[clamp(1.25rem,6.6vw,1.625rem)] leading-[1.15] tracking-[-0.01em] text-ink transition-colors hover:text-accent-ink"
+              className="group/name flex min-w-0 items-center gap-2.5 text-[clamp(0.8rem,8vw-0.8rem,1.25rem)] leading-[1.15] text-ink"
             >
-              {profile.name}
+              <Mark className="h-7 w-auto shrink-0 transition-transform duration-300 ease-out-quint group-hover/name:-translate-x-0.5 group-hover/name:-translate-y-0.5 md:h-[1.9rem]" />
+              <span className="truncate font-heavy !tracking-[-0.03em]">{profile.name}</span>
             </Link>
-            <span className="hidden items-center gap-2 whitespace-nowrap border-l border-rule pl-4 font-mono text-label text-green xl:inline-flex">
+            <span className="hidden items-center gap-2 whitespace-nowrap border-l border-rule pl-4 font-medium text-label text-accent-ink xl:inline-flex">
               <span aria-hidden="true" className="relative flex h-2 w-2">
-                <span className="absolute inset-0 rounded-full bg-green/40 motion-safe:animate-ping" />
-                <span className="relative h-2 w-2 rounded-full bg-green" />
+                <span className="absolute inset-0 bg-accent/40 motion-safe:animate-ping" />
+                <span className="relative h-2 w-2 bg-accent" />
               </span>
               {tr(profile.openTo, lang)}
             </span>
@@ -156,7 +158,7 @@ export default function Header({ lang }: { lang: Locale }) {
               aria-controls={open ? "mobile-menu" : undefined}
               aria-label={menuLabel}
               onClick={() => setOpen((v) => !v)}
-              className="inline-flex h-10 items-center gap-3 rounded-full border border-ink/20 pl-4 pr-3.5 text-sm font-medium text-ink transition-colors hover:border-ink lg:hidden"
+              className="inline-flex h-10 items-center gap-3 border border-ink/30 pl-4 pr-3.5 text-sm font-medium text-ink transition-colors hover:border-ink lg:hidden"
             >
               <span aria-hidden="true">{tr(open ? shellCopy.close : shellCopy.menu, lang)}</span>
               <span aria-hidden="true" className="relative block h-2.5 w-4">
@@ -195,7 +197,7 @@ export default function Header({ lang }: { lang: Locale }) {
                         href={item.href}
                         {...(item.external ? EXTERNAL : {})}
                         onClick={() => setOpen(false)}
-                        className="flex items-baseline justify-between py-4 font-serif text-[2.25rem] leading-none text-ink transition-colors active:text-accent-ink"
+                        className="flex items-baseline justify-between py-4 font-heavy text-[2.25rem] leading-none text-ink transition-colors active:text-accent-ink"
                       >
                         <span>
                           {tr(item.label, lang)}
@@ -209,8 +211,8 @@ export default function Header({ lang }: { lang: Locale }) {
 
               <div className="mt-auto flex flex-col gap-6 pt-10">
                 <SoundToggle lang={lang} wide />
-                <span className="inline-flex items-center gap-2 font-mono text-label text-green">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green" />
+                <span className="inline-flex items-center gap-2 font-medium text-label text-accent-ink">
+                  <span aria-hidden="true" className="h-2 w-2 bg-accent" />
                   {tr(profile.openTo, lang)}
                 </span>
                 <Button

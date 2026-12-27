@@ -475,12 +475,11 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
               length: LENGTHS[3],
               build: function* () {
                 let m!: typeof import("./roomWorld");
-                const style = getComputedStyle(document.body);
-                const fonts = { sans: style.fontFamily, serif: style.getPropertyValue("--font-serif") || "serif" };
+                const fonts = { sans: getComputedStyle(document.body).fontFamily };
                 yield Promise.all([
                   import("./roomWorld").then((x) => (m = x)),
-                  // The monitor, the phone and the sketchbook are set in the site's own typefaces.
-                  ...[`400 40px ${fonts.serif}`, `400 40px ${fonts.sans}`, `600 40px ${fonts.sans}`].map((f) => document.fonts.load(f, room.text.name + room.text.title).catch(() => [])),
+                  // The monitor, the phone and the sketchbook are set in the site's own typeface.
+                  document.fonts.load(`900 40px ${fonts.sans}`, room.text.name + room.text.title).catch(() => []),
                 ]);
                 const samples = Object.fromEntries(room.items.map((i) => [i.id, i.samples.map((s) => s.show)])) as Parameters<typeof m.createRoomWorld>[0]["samples"];
                 return yield* m.createRoomWorld({ samples, text: room.text }, fonts, q, still);
@@ -934,7 +933,6 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
                 data-show="false"
                 tabIndex={-1}
                 data-text={done ? "open" : `${n}`}
-                style={{ "--glow": p.glow } as React.CSSProperties}
                 aria-label={done ? `${p.title}. ${copy.open}` : `${s.action}: ${3 - n} ${copy.hits}`}
                 onClick={() => tap(p.slug)}
               >
@@ -961,7 +959,6 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
               className={css.spot}
               data-show="false"
               tabIndex={-1}
-              style={{ "--glow": i.glow } as React.CSSProperties}
               aria-label={`${i.name}: ${i.says}`}
               onClick={() => engine.current?.hit(`room-${i.id}`)}
             >
@@ -1176,7 +1173,7 @@ function Held({ item, sample, soon, children }: { item: RoomData["items"][number
   return (
     <>
       <div className={css.held} key={sample.title + (sample.role ?? "")}>
-        <p className={css.role} style={{ color: item.glow }}>{item.name}{sample.role ? ` · ${sample.role}` : ""}</p>
+        <p className={css.role}>{item.name}{sample.role ? ` · ${sample.role}` : ""}</p>
         <h2 id="journey-card-title">{sample.title}</h2>
         {sample.text?.map((p) => <p key={p} className={css.summary}>{p}</p>)}
         {sample.facts ? (

@@ -68,7 +68,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // The preview pictures of shared links are drawn on request, with a font that nothing imports: without this line it is
   // not packed with them, and Telegram or LinkedIn would show no picture.
-  outputFileTracingIncludes: { "**/opengraph-image/**": ["./app/fonts/InstrumentSerif-Regular.ttf"] },
+  outputFileTracingIncludes: { "**/opengraph-image/**": ["./public/og/*.png"] },
   images: {
     // Served through next/image so `sizes` picks a right-sized webp (sharp resizes at request time).
     formats: ["image/webp"],

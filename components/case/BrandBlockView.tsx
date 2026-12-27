@@ -130,7 +130,7 @@ export default function BrandBlockView({ brand, locale, skip }: { brand: BrandBl
                   style={{ backgroundColor: c.hex, color: labelColour(c.hex) }}
                 >
                   <span className="text-[0.9375rem] font-medium leading-tight">{c.name}</span>
-                  <span className="font-mono text-label uppercase">{c.hex}</span>
+                  <span className="font-medium text-label uppercase">{c.hex}</span>
                 </li>
               ))}
             </ul>
@@ -145,7 +145,7 @@ export default function BrandBlockView({ brand, locale, skip }: { brand: BrandBl
             <dl className="border-b border-rule lg:col-span-9">
               {brand.type.map((t) => (
                 <div key={t.name} className="flex flex-col gap-1 border-t border-rule py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
-                  <dt className="text-[clamp(1.375rem,1.2rem+0.8vw,1.875rem)] font-medium leading-tight tracking-[-0.01em] text-ink">
+                  <dt className="text-[clamp(1.375rem,1.2rem+0.8vw,1.875rem)] font-medium leading-tight text-ink">
                     {t.name}
                   </dt>
                   <dd className="text-[0.9375rem] text-muted sm:text-right">{tr(t.role, locale)}</dd>

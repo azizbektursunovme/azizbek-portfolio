@@ -1,7 +1,6 @@
-import { renderOg, ogSize, ogContentType } from "@/lib/og";
+import { ogCard, ogSize, ogContentType } from "@/lib/og";
 import { resolveLocale } from "@/i18n/dictionaries";
 import { profile } from "@/data/profile";
-import { seo } from "@/data/seo";
 import { tr } from "@/lib/localize";
 
 /*
@@ -21,14 +20,6 @@ export function generateImageMetadata({ params }: { params: { lang: string } }) 
   ];
 }
 
-export default async function Image(props: { params: { lang: string } | Promise<{ lang: string }> }) {
-  const { lang } = await props.params;
-  const locale = resolveLocale(lang);
-  return renderOg({
-    eyebrow: tr(profile.jobTitle, locale),
-    title: profile.name,
-    titleSize: 132,
-    body: tr(profile.tagline, locale),
-    footer: tr(seo.location, locale),
-  });
+export default function Image() {
+  return ogCard("home");
 }

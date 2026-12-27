@@ -6,7 +6,7 @@ export function MarginLabel({ children, as: Tag = "p", id }: { children: ReactNo
   return (
     <Tag
       id={id}
-      className="flex items-center gap-2 font-mono text-label text-muted before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-accent"
+      className="flex items-center gap-2 font-medium text-label text-muted before:h-1.5 before:w-1.5 before:shrink-0 before:bg-accent"
     >
       {children}
     </Tag>
@@ -65,7 +65,7 @@ export function CaseBlock({
         <div className="lg:col-span-3 lg:pt-3">
           <MarginLabel>{label}</MarginLabel>
         </div>
-        <h2 id={titleId} className="font-serif text-display-sm text-balance lg:col-span-9">
+        <h2 id={titleId} className="font-heavy text-display-sm text-balance lg:col-span-9">
           {title}
         </h2>
       </div>
@@ -77,7 +77,7 @@ export function CaseBlock({
 /** A small heading inside a block (Palette, Type, Mobile ...). */
 export function SubHeading({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <h3 id={id} className="font-serif text-[1.625rem]/[1.1] tracking-[-0.01em] text-ink">
+    <h3 id={id} className="font-heavy text-[1.375rem]/[1.15] text-ink">
       {children}
     </h3>
   );

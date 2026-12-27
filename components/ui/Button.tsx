@@ -19,7 +19,7 @@ interface ButtonProps {
 }
 
 const base =
-  "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[background-color,color,border-color] duration-200 ease-out-quint";
+  "group/button inline-flex shrink-0 items-center justify-center gap-2 font-semibold whitespace-nowrap";
 
 const sizes = {
   md: "h-12 px-6 text-[0.9375rem]",
@@ -27,8 +27,8 @@ const sizes = {
 };
 
 const variants = {
-  primary: "bg-ink text-paper hover:bg-accent-ink",
-  ghost: "border border-ink/20 text-ink hover:border-ink hover:bg-ink hover:text-paper",
+  primary: "cut bg-red text-white hover:bg-ink hover:text-paper",
+  ghost: "border border-ink/30 text-ink transition-colors hover:border-ink hover:bg-ink hover:text-paper",
 };
 
 /** Link styled as a button. Internal routes use next/link; anchors, files and external URLs use <a>. */

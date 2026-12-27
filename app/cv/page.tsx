@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { fontVariables } from "@/app/fonts";
+import Mark from "@/components/ui/Mark";
 import { experience } from "@/data/experience";
 import { profile } from "@/data/profile";
 import { getProject } from "@/data/projects";
@@ -119,7 +120,10 @@ export default async function CvPage() {
         <main className="cv-sheet">
           <header className="cv-head">
             <div className="cv-id">
-              <h1 className="cv-name">{profile.name}</h1>
+              <h1 className="cv-name">
+                <Mark />
+                {profile.name}
+              </h1>
               <p className="cv-title">{profile.title}</p>
               <p className="cv-tagline">{tr(profile.tagline, "en")}</p>
             </div>

@@ -28,7 +28,7 @@ interface LayoutProps {
   params: Promise<{ lang: string }>;
 }
 
-// Dark is the default theme; ThemeToggle updates this meta when a visitor picks light.
+// Light is the default theme; ThemeToggle updates this meta when a visitor picks dark.
 export const viewport: Viewport = {
   themeColor: THEME_COLOR[DEFAULT_THEME],
 };
@@ -86,7 +86,7 @@ export default async function RootLayout(props: LayoutProps) {
       <body className="bg-paper font-sans text-ink">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[60] focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-paper"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[60] focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-paper"
         >
           {tr(shellCopy.skipToContent, locale)}
         </a>

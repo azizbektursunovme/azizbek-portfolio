@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { fontVariables } from "@/app/fonts";
 import Container from "@/components/ui/Container";
+import Mark from "@/components/ui/Mark";
 import NotFoundView from "@/components/NotFoundView";
 import ThemeToggle from "@/components/ThemeToggle";
 import { profile } from "@/data/profile";
@@ -18,7 +19,7 @@ export const viewport: Viewport = { themeColor: THEME_COLOR[DEFAULT_THEME] };
 
 export default function RootNotFound() {
   return (
-    // Same theme treatment as app/[lang]/layout: dark by default, a stored light choice applied before paint.
+    // Same theme treatment as app/[lang]/layout: light by default, a stored dark choice applied before paint.
     <html lang="en" className={fontVariables} data-theme={DEFAULT_THEME} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
@@ -26,7 +27,8 @@ export default function RootNotFound() {
       <body className="bg-paper font-sans text-ink">
         <header className="border-b border-rule">
           <Container className="flex h-16 items-center justify-between gap-4">
-            <Link href="/en" className="font-serif text-[1.375rem] leading-none text-ink">
+            <Link href="/en" className="flex items-center gap-2.5 font-heavy text-[1.25rem] leading-none text-ink">
+              <Mark className="h-7 w-auto" />
               {profile.name}
             </Link>
             <ThemeToggle lang="en" />

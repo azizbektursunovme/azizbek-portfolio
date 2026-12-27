@@ -25,7 +25,7 @@ export default function SoundToggle({ lang, className, wide }: { lang: Locale; c
       aria-label={label}
       title={label}
       onClick={() => sound.set(!on)}
-      className={cn("relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/20 text-ink transition-colors hover:border-ink", className)}
+      className={cn("relative inline-flex h-11 w-11 shrink-0 items-center justify-center border border-ink/30 text-ink transition-colors hover:border-ink", className)}
     >
       <Icon aria-hidden="true" strokeWidth={1.6} className="h-[1.125rem] w-[1.125rem]" />
     </button>

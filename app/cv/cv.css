@@ -1,8 +1,8 @@
 /*
  * CV sheet (app/cv/page.tsx). Ledger tokens on white paper for print:
- * ink text, muted meta, warm rules, and the accent only on the header rule.
+ * ink text, muted meta, grey rules, and the logo's red on the name, the rule below it and the section names.
  * Sizes are in pt/mm because the page is laid out for A4.
- *   ink #151515 on white 18.1:1 · muted #6B6660 on white 5.6:1
+ *   ink #0d0c0b on white 19.5:1 · muted #5c5a57 on white 6.9:1 · red #bb211d on white 6.3:1
  */
 
 @page {
@@ -11,11 +11,12 @@
 }
 
 .cv-root {
-  --cv-ink: #151515;
-  --cv-muted: #6b6660;
-  --cv-rule: #dcd6c8;
-  --cv-accent: #c8442b;
-  --cv-desk: #f4f1ea;
+  --cv-ink: #0d0c0b;
+  --cv-muted: #5c5a57;
+  --cv-rule: #d3d3cf;
+  --cv-accent: #dc2c27;
+  --cv-red: #bb211d;
+  --cv-desk: #ececea;
   --cv-rail: 26mm;
 
   margin: 0;
@@ -75,16 +76,24 @@
   align-items: end;
   padding-bottom: 4.5mm;
   margin-bottom: 0.6mm;
-  border-bottom: 1.5pt solid var(--cv-accent);
+  border-bottom: 2.4pt solid var(--cv-accent);
 }
 
 .cv-name {
   margin: 0;
-  font-family: var(--font-instrument-serif), "Iowan Old Style", Georgia, serif;
-  font-weight: 400;
-  font-size: 34pt;
+  display: flex;
+  align-items: center;
+  gap: 3.2mm;
+  font-weight: 900;
+  font-size: 25pt;
   line-height: 0.95;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.05em;
+}
+
+.cv-name svg {
+  flex: none;
+  width: auto;
+  height: 11mm;
 }
 
 .cv-title {
@@ -148,9 +157,10 @@
 
 .cv-h2 {
   margin: 0;
-  font-family: var(--font-instrument-serif), "Iowan Old Style", Georgia, serif;
-  font-weight: 400;
-  font-size: 13.5pt;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  color: var(--cv-red);
+  font-size: 11pt;
   line-height: 1.1;
   break-after: avoid;
 }
@@ -217,8 +227,8 @@
 
 .cv-years {
   flex: none;
-  font-family: var(--font-jetbrains-mono), ui-monospace, Consolas, monospace;
-  font-size: 7.4pt;
+  font-size: 8pt;
+  font-weight: 500;
   color: var(--cv-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

@@ -38,9 +38,9 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/en?3d=1");
   await enter(page);
-  // The name is held back until the walk is over.
+  // The name goes along from the first step.
   const name = page.locator("header [data-wordmark]");
-  await expect(name).toBeHidden();
+  await expect(name).toBeVisible();
   await walkTo(page, 0.43);
 
   const blocks = page.locator('[data-testid=journey] button[data-show="true"]:not([data-aside])');
@@ -67,7 +67,7 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
-test("nothing follows the walk, and its far end gives the name", async ({ page }) => {
+test("nothing follows the walk, and the name goes along to its far end", async ({ page }) => {
   // A link into one of the old sections opens the walk as well.
   await page.goto("/en?3d=1#work");
   await enter(page);
@@ -76,7 +76,7 @@ test("nothing follows the walk, and its far end gives the name", async ({ page }
   const below = await stage(page).evaluate((el) => document.documentElement.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY));
   expect(Math.abs(below)).toBeLessThanOrEqual(1);
   const name = page.locator("header [data-wordmark]");
-  await expect(name).toBeHidden();
+  await expect(name).toBeVisible();
   const workshop = page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" });
   await workshop.click();
   await expect(workshop).toHaveAttribute("aria-current", "step", { timeout: 100_000 });

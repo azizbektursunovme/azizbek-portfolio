@@ -105,7 +105,7 @@ export default function PhoneVideo({ media, locale = "en", className }: PhoneVid
         onClick={toggle}
         aria-label={`${verb}: ${label}`}
         className={cn(
-          "absolute right-3 bottom-3 flex h-10 w-10 items-center justify-center rounded-full bg-paper text-ink shadow-sm transition-opacity duration-200 ease-out-quint focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
+          "absolute right-3 bottom-3 flex h-10 w-10 items-center justify-center bg-paper text-ink shadow-sm transition-opacity duration-200 ease-out-quint focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
           playing ? "opacity-0" : "opacity-100",
         )}
       >

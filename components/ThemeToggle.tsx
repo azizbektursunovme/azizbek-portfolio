@@ -19,7 +19,7 @@ const subscribe = (cb: () => void) => {
 const getServerTheme = (): Theme => DEFAULT_THEME;
 
 /**
- * Sun/moon button that flips between the dark (default) and light themes.
+ * Sun/moon button that flips between the light (default) and dark themes.
  * Its label names the action ("Switch to light theme"). The icon is chosen by
  * CSS from <html data-theme>, so it is right from the first paint even before
  * React reads the stored choice.
@@ -29,7 +29,7 @@ export default function ThemeToggle({ lang, className }: { lang: Locale; classNa
   const next: Theme = theme === "dark" ? "light" : "dark";
   const label = tr(next === "light" ? shellCopy.themeToLight : shellCopy.themeToDark, lang);
 
-  // A stored light choice was applied by the head script, but coming from /cv or a page that does not exist React writes
+  // A stored dark choice was applied by the head script, but coming from /cv or a page that does not exist React writes
   // <html> anew, and the script does not run. The browser's own colour is written anew on every page.
   useLayoutEffect(() => {
     try {
@@ -50,7 +50,7 @@ export default function ThemeToggle({ lang, className }: { lang: Locale; classNa
       title={label}
       onClick={() => applyTheme(next)}
       className={cn(
-        "relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/20 text-ink transition-colors hover:border-ink",
+        "relative inline-flex h-11 w-11 shrink-0 items-center justify-center border border-ink/30 text-ink transition-colors hover:border-ink",
         className,
       )}
     >

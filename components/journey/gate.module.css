@@ -1,7 +1,7 @@
 /* The entrance. Everything that moves here moves by transform or opacity alone, so it stays smooth while the worlds are being built. */
 .gate {
   --screen: #080304; --phosphor: #ff3341; --soft: #f7d6d6; --dim: #b56a71; --amber: #ffa45c;
-  position: absolute; inset: 0; z-index: 3; overflow: hidden; color: var(--soft); font-family: var(--font-mono); touch-action: none;
+  position: absolute; inset: 0; z-index: 3; overflow: hidden; color: var(--soft); font-family: var(--font-jetbrains-mono), ui-monospace, Consolas, monospace; touch-action: none;
 }
 .half { position: absolute; left: 0; right: 0; height: 50.2%; background: repeating-linear-gradient(transparent 0 3px, rgb(255 51 65 / 0.05) 3px 4px) var(--screen); transition: transform 0.85s cubic-bezier(0.76, 0, 0.18, 1) 0.24s; will-change: transform; }
 .top { top: 0; }
@@ -11,7 +11,7 @@
 .inside { position: absolute; inset: 0; display: grid; align-items: center; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.6, 0, 0.9, 0.4); }
 .body { position: relative; display: grid; justify-items: start; padding: 1.5rem clamp(1.25rem, 7vw, 8rem) 3.75rem; }
 
-.sound { position: absolute; z-index: 1; top: 1.25rem; right: clamp(1rem, 3.4vw, 3.5rem); min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: var(--screen); color: var(--dim); font: 500 0.875rem/1 var(--font-mono); cursor: var(--cur-link, pointer); }
+.sound { position: absolute; z-index: 1; top: 1.25rem; right: clamp(1rem, 3.4vw, 3.5rem); min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: var(--screen); color: var(--dim); font: 500 0.875rem/1 var(--font-jetbrains-mono), ui-monospace, Consolas, monospace; cursor: var(--cur-link, pointer); }
 .sound b { font-weight: 500; color: var(--phosphor); }
 .sound:hover { color: var(--soft); }
 .sound:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -55,7 +55,7 @@
 
 /* --- the one button --- */
 .answer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.5rem; margin-top: clamp(1.25rem, 4.5vh, 2.5rem); animation: print 0.25s ease-out 1.8s both; }
-.yes { position: relative; display: inline-flex; align-items: center; gap: 0.9rem; min-height: 3.5rem; padding: 0 1.5rem 0 0.75rem; border: 0; border-radius: 0.25rem; background: var(--phosphor); color: #140305; font: 700 1.0625rem/1 var(--font-mono); cursor: var(--cur-link, pointer); transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.yes { position: relative; display: inline-flex; align-items: center; gap: 0.9rem; min-height: 3.5rem; padding: 0 1.5rem 0 0.75rem; border: 0; border-radius: 0.25rem; background: var(--phosphor); color: #140305; font: 700 1.0625rem/1 var(--font-jetbrains-mono), ui-monospace, Consolas, monospace; cursor: var(--cur-link, pointer); transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .yes::after { content: ""; position: absolute; inset: -0.4rem; border: 2px solid var(--phosphor); border-radius: 0.5rem; pointer-events: none; animation: call 2.2s cubic-bezier(0.16, 1, 0.3, 1) 2.4s infinite both; }
 @keyframes call { 0% { opacity: 0; transform: scale(0.97, 0.88); } 25% { opacity: 0.9; } 100% { opacity: 0; transform: scale(1.05, 1.24); } }
 .yes kbd { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 0.2rem; background: #140305; color: var(--phosphor); font: inherit; }

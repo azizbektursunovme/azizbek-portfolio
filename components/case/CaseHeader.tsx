@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowUpRight } from "lucide-react";
+import MarkDrawing from "@/components/ui/MarkDrawing";
 import Tag from "@/components/ui/Tag";
 import Whole from "@/components/ui/Whole";
 import DevicePair from "@/components/case/DevicePair";
@@ -30,7 +31,7 @@ export const textLink =
 function MetaItem({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
     <div className={cn("min-w-0 border-t border-rule py-4 lg:border-l lg:border-t-0 lg:py-5 lg:pl-5 lg:first:border-l-0 lg:first:pl-0", wide && "col-span-2 md:col-span-1")}>
-      <dt className="font-mono text-label text-muted">{label}</dt>
+      <dt className="font-medium text-label text-muted">{label}</dt>
       <dd className="mt-1.5 text-pretty text-[0.9375rem] leading-snug text-ink">{children}</dd>
     </div>
   );
@@ -80,7 +81,7 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
   }
   if (liveStatus === "soon") {
     links.push(
-      <span key="soon" className="inline-flex min-h-10 items-center gap-2 font-mono text-label text-muted before:h-1.5 before:w-1.5 before:rounded-full before:bg-accent">
+      <span key="soon" className="inline-flex min-h-10 items-center gap-2 font-medium text-label text-muted before:h-1.5 before:w-1.5 before:bg-accent">
         {tr(copy.launchingSoon, locale)}
       </span>,
     );
@@ -104,10 +105,11 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
   }
 
   return (
-    <header className="pt-6 md:pt-10">
+    <header className="relative pt-6 md:pt-10">
+      <MarkDrawing className="absolute -right-9 -top-3 w-44 sm:right-0 sm:w-56 lg:top-2 lg:w-[min(30vw,24.5rem)]" />
       <Link
         href={`/${locale}`}
-        className="group/back inline-flex min-h-10 items-center gap-2 text-[0.9375rem] font-medium text-muted transition-colors hover:text-ink"
+        className="group/back relative inline-flex min-h-10 items-center gap-2 text-[0.9375rem] font-medium text-muted transition-colors hover:text-ink"
       >
         <ArrowLeft
           aria-hidden="true"
@@ -117,7 +119,7 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
         {tr(copy.allWork, locale)}
       </Link>
 
-      <ul role="list" className="mt-8 flex flex-wrap gap-1.5 md:mt-12">
+      <ul role="list" className="relative mt-16 flex flex-wrap gap-1.5 sm:mt-20 lg:mt-12">
         {project.disciplines.map((d) => (
           <li key={d}>
             <Tag>{tr(disciplineLabel[d], locale)}</Tag>
@@ -125,10 +127,10 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
         ))}
       </ul>
 
-      <h1 id="case-title" className="-mb-[0.12em] mt-5 overflow-hidden pb-[0.2em]">
+      <h1 id="case-title" className="relative -mb-[0.4em] mt-5 overflow-hidden pb-[0.5em]">
         <span
           className={cn(
-            "block max-w-[16ch] text-balance font-serif text-ink motion-safe:animate-hero-rise",
+            "block max-w-[16ch] text-balance font-heavy text-ink motion-safe:animate-hero-rise",
             long ? "text-display" : "text-display-xl",
           )}
           style={delay(60)}
@@ -138,7 +140,7 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
       </h1>
 
       <p
-        className="mt-5 max-w-[46ch] text-pretty text-lead text-muted motion-safe:animate-hero-fade md:mt-7"
+        className="relative mt-5 max-w-[46ch] text-pretty text-lead text-muted motion-safe:animate-hero-fade md:mt-7"
         style={delay(260)}
       >
         {tr(project.summary, locale)}

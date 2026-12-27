@@ -12,15 +12,15 @@ const PAGES = [
 /** A computer and a phone: some rows are swiped sideways there. */
 const WIDTHS = [1280, 390];
 
-// Dark is the default; the light pass stores the visitor's choice before load. /cv is always light.
+// Light is the default; the dark pass stores the visitor's choice before load. /cv is always light.
 const THEMES = ["dark", "light"] as const;
 
 for (const theme of THEMES) for (const width of WIDTHS) {
   for (const path of PAGES) {
     test(`axe (${theme}, ${width}px): no serious or critical violations on ${path}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
-      if (theme === "light") {
-        await page.addInitScript(() => localStorage.setItem("theme", "light"));
+      if (theme === "dark") {
+        await page.addInitScript(() => localStorage.setItem("theme", "dark"));
       }
       await page.goto(path);
       if (path !== "/cv") await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

@@ -48,11 +48,11 @@ function Card({ project: p, locale }: { project: Project; locale: Locale }) {
   const live = p.links.liveStatus === "live" ? p.links.live : undefined, name = projectTitle(p, locale);
   const body = (
     <>
-      <span className="relative block aspect-[16/10] overflow-hidden rounded-lg bg-[#1b1f24]">
+      <span className="relative block aspect-[16/10] overflow-hidden bg-[#1b1f24]">
         <Image src={p.cover.src} alt="" fill sizes="(min-width: 1024px) 24rem, (min-width: 640px) 45vw, 78vw" className="object-cover object-top transition-transform duration-500 ease-out-quint group-hover:scale-[1.03]" />
       </span>
-      <span className="mt-3 block font-serif text-[1.5rem] leading-tight">{name}</span>
-      <span className="mt-0.5 block text-[0.9375rem] text-[#e2d8c4]">{tr(p.role, locale)}</span>
+      <span className="mt-3 block font-heavy text-[1.25rem] leading-tight">{name}</span>
+      <span className="mt-0.5 block text-[0.9375rem] text-[#e6e6e3]">{tr(p.role, locale)}</span>
     </>
   );
   const away = <span className="sr-only">{tr(shellCopy.newTab, locale)}</span>, more = `mt-1 inline-flex min-h-10 items-center text-[0.9375rem] ${link}`;
@@ -77,28 +77,28 @@ export default function Still({ locale }: { locale: Locale }) {
     </p>
   );
   return (
-    <div id="intro" data-testid="still" tabIndex={-1} className="text-[#fbf3e2] outline-none">
+    <div id="intro" data-testid="still" tabIndex={-1} className="text-white outline-none">
       {journeyStops.map((s, i) => {
         const here = s.id === "room" ? rest : s.projects.map((x) => projects.find((p) => p.slug === x.slug)!);
         return (
           <World key={s.id} id={s.id} first={i === 0}>
             {i === 0 ? (
               <div className="mb-16">
-                <h1 id="still-name" className="font-serif text-[clamp(3.25rem,2rem+5.6vw,6.5rem)] leading-[0.92] tracking-[-0.02em] [overflow-wrap:anywhere]">{profile.name}</h1>
+                <h1 id="still-name" className="font-heavy text-[clamp(2.6rem,1.6rem+4.4vw,5.5rem)] leading-[0.92] [overflow-wrap:anywhere]">{profile.name}</h1>
                 <p className="mt-5 text-lead font-medium">{tr(profile.jobTitle, locale)}</p>
-                <p className="mb-6 mt-2 max-w-[34ch] text-[#e2d8c4]">{tr(profile.tagline, locale)}</p>
+                <p className="mb-6 mt-2 max-w-[34ch] text-[#e6e6e3]">{tr(profile.tagline, locale)}</p>
                 {ways}
               </div>
             ) : null}
             {s.id === "sky" ? (
               <>
-                <h2 className="font-serif text-[clamp(2.5rem,1.8rem+3vw,4.25rem)] leading-none">{tr(journeyCopy.openTo, locale)}</h2>
-                <p className="mb-7 mt-4 max-w-[44ch] text-lead text-[#e2d8c4]">{tr(journeyCopy.openLine, locale)}</p>
+                <h2 className="font-heavy text-[clamp(2rem,1.5rem+2.3vw,3.5rem)] leading-none">{tr(journeyCopy.openTo, locale)}</h2>
+                <p className="mb-7 mt-4 max-w-[44ch] text-lead text-[#e6e6e3]">{tr(journeyCopy.openLine, locale)}</p>
                 {ways}
               </>
             ) : (
               <>
-                <h2 className="mb-6 font-serif text-[clamp(2rem,1.6rem+1.6vw,3rem)] leading-none">{tr(s.name, locale)}</h2>
+                <h2 className="mb-6 font-heavy text-[clamp(1.625rem,1.3rem+1.3vw,2.5rem)] leading-none">{tr(s.name, locale)}</h2>
                 <ul role="list" className={`-mx-6 flex snap-x snap-mandatory scroll-px-6 gap-x-4 overflow-x-auto px-6 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-x-6 sm:gap-y-9 sm:overflow-visible sm:p-0 ${here.length > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
                   {here.map((p) => <li key={p.slug} className="w-[78%] shrink-0 snap-start sm:w-auto"><Card project={p} locale={locale} /></li>)}
                 </ul>
