@@ -77,8 +77,10 @@ test("nothing follows the walk, and its far end gives the name", async ({ page }
   expect(Math.abs(below)).toBeLessThanOrEqual(1);
   const name = page.locator("header [data-wordmark]");
   await expect(name).toBeHidden();
-  await page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" }).click();
-  await expect(stage(page).getByText("The Workshop", { exact: true }).last()).toBeVisible({ timeout: 100_000 });
+  const workshop = page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" });
+  await workshop.click();
+  await expect(workshop).toHaveAttribute("aria-current", "step", { timeout: 100_000 });
+  await expect(workshop).not.toHaveAttribute("aria-busy", { timeout: 100_000 });
   await walkTo(page, END);
   await expect(name).toBeVisible({ timeout: 100_000 });
   await expect(page.locator('[data-testid=journey] a[href="?3d=0"]:not([role=status] a)')).toHaveCount(0);
