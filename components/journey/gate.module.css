@@ -11,7 +11,7 @@
 .inside { position: absolute; inset: 0; display: grid; align-items: center; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.6, 0, 0.9, 0.4); }
 .body { position: relative; display: grid; justify-items: start; padding: 1.5rem clamp(1.25rem, 7vw, 8rem) 3.75rem; }
 
-.sound { position: absolute; z-index: 1; top: 1.25rem; right: clamp(1rem, 3.4vw, 3.5rem); min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: var(--screen); color: var(--dim); font: 500 0.875rem/1 var(--font-mono); cursor: pointer; }
+.sound { position: absolute; z-index: 1; top: 1.25rem; right: clamp(1rem, 3.4vw, 3.5rem); min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: var(--screen); color: var(--dim); font: 500 0.875rem/1 var(--font-mono); cursor: var(--cur-link, pointer); }
 .sound b { font-weight: 500; color: var(--phosphor); }
 .sound:hover { color: var(--soft); }
 .sound:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -55,14 +55,14 @@
 
 /* --- the one button --- */
 .answer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.5rem; margin-top: clamp(1.25rem, 4.5vh, 2.5rem); animation: print 0.25s ease-out 1.8s both; }
-.yes { position: relative; display: inline-flex; align-items: center; gap: 0.9rem; min-height: 3.5rem; padding: 0 1.5rem 0 0.75rem; border: 0; border-radius: 0.25rem; background: var(--phosphor); color: #140305; font: 700 1.0625rem/1 var(--font-mono); cursor: pointer; transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.yes { position: relative; display: inline-flex; align-items: center; gap: 0.9rem; min-height: 3.5rem; padding: 0 1.5rem 0 0.75rem; border: 0; border-radius: 0.25rem; background: var(--phosphor); color: #140305; font: 700 1.0625rem/1 var(--font-mono); cursor: var(--cur-link, pointer); transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .yes::after { content: ""; position: absolute; inset: -0.4rem; border: 2px solid var(--phosphor); border-radius: 0.5rem; pointer-events: none; animation: call 2.2s cubic-bezier(0.16, 1, 0.3, 1) 2.4s infinite both; }
 @keyframes call { 0% { opacity: 0; transform: scale(0.97, 0.88); } 25% { opacity: 0.9; } 100% { opacity: 0; transform: scale(1.05, 1.24); } }
 .yes kbd { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 0.2rem; background: #140305; color: var(--phosphor); font: inherit; }
 .yes:hover { transform: translateY(-0.15rem); }
 .yes:active { transform: translateY(0.1rem) scale(0.98); }
 .yes:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
-.yes[aria-disabled="true"] { cursor: progress; }
+.yes[aria-disabled="true"] { cursor: var(--cur-wait, progress); }
 .yes[aria-disabled="true"]::after { animation: none; opacity: 0; }
 .gate[data-state="asked"] .yes span { animation: blink 0.8s ease-in-out infinite alternate; }
 .hint { margin: 0; min-height: 1.5em; font-size: 0.875rem; color: var(--dim); }

@@ -1,3 +1,4 @@
+import { BRAND, MARK } from "@/lib/mark";
 import { canvas, rounded } from "./util";
 
 /* The pages the workshop writes itself: the monitor's home screen, the phone's contacts, the sketchbook, the tool board. */
@@ -60,9 +61,10 @@ export function contactScreen(t: RoomText, f: Fonts) {
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.strokeStyle = "rgb(143 226 214 / 0.2)"; g.lineWidth = 3;
   star(g, W / 2, 262, 150); star(g, W / 2, 262, 104);
-  g.fillStyle = "#f2c14e"; g.beginPath(); g.arc(W / 2, 262, 82, 0, 7); g.fill();
-  g.textAlign = "center"; g.fillStyle = "#14232c"; g.font = `400 92px ${f.serif}`;
-  g.fillText(t.name.split(" ").map((w) => w[0]).join(""), W / 2, 294);
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(W / 2, 262, 82, 0, 7); g.fill();
+  g.save(); g.translate(W / 2 + 5, 262); g.scale(0.34, 0.34); g.translate(-MARK.width / 2, -MARK.height / 2);
+  g.fillStyle = BRAND.ink; g.fill(new Path2D(MARK.a)); g.fillStyle = BRAND.red; g.fill(new Path2D(MARK.t)); g.restore();
+  g.textAlign = "center";
   g.fillStyle = "#fbf3e2"; fit(g, t.name, W - 90, 66, (p) => `400 ${p}px ${f.serif}`); g.fillText(t.name, W / 2, 528);
   g.fillStyle = "#8fe2b8"; fit(g, t.open, W - 120, 30, (p) => `500 ${p}px ${f.sans}`); g.fillText(t.open, W / 2, 580);
   g.textAlign = "left";

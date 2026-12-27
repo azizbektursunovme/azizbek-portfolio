@@ -289,6 +289,38 @@ html[data-journey="end"] header {
 }
 
 /*
+ * The logo is a mouse pointer, so the site's own pointer is the logo (scripts/logo.ts draws them): black at rest, red
+ * over what can be pressed, between two arrows where one drags. Fingers have none, and fetch none.
+ */
+@media (any-hover: hover) and (any-pointer: fine) {
+  :root {
+    --cur-arrow: url("/cursor/arrow.png") 2 2, auto;
+    --cur-link: url("/cursor/link.png") 2 2, pointer;
+    --cur-grab: url("/cursor/grab.png") 9 5, grab;
+    --cur-hold: url("/cursor/hold.png") 9 5, grabbing;
+    --cur-wait: url("/cursor/wait.png") 2 2, progress;
+  }
+  @supports (cursor: image-set(url("/cursor/arrow.png") 1x) 2 2, auto) {
+    :root {
+      --cur-arrow: image-set(url("/cursor/arrow.png") 1x, url("/cursor/arrow@2x.png") 2x) 2 2, auto;
+      --cur-link: image-set(url("/cursor/link.png") 1x, url("/cursor/link@2x.png") 2x) 2 2, pointer;
+      --cur-grab: image-set(url("/cursor/grab.png") 1x, url("/cursor/grab@2x.png") 2x) 9 5, grab;
+      --cur-hold: image-set(url("/cursor/hold.png") 1x, url("/cursor/hold@2x.png") 2x) 9 5, grabbing;
+      --cur-wait: image-set(url("/cursor/wait.png") 1x, url("/cursor/wait@2x.png") 2x) 2 2, progress;
+    }
+  }
+  html {
+    cursor: var(--cur-arrow);
+  }
+  :where(a[href], button, summary, select, label[for], [role="button"], video[controls]) {
+    cursor: var(--cur-link);
+  }
+  :where(button:disabled, [aria-disabled="true"]) {
+    cursor: var(--cur-arrow);
+  }
+}
+
+/*
  * Browsers without color-mix() (Safari before 16.2, Chrome before 111) take the
  * half-transparent colours from the light palette whatever the theme is: cream
  * letters on a cream bar. These are the same ones, worked out for the dark page;

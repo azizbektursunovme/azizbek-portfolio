@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { MARK } from "@/lib/mark";
 import { merge } from "./cityParts";
 import { canvas, chunked, handOver, rng, type Building } from "./util";
 
@@ -49,14 +50,15 @@ export function legends() {
   const { c, g } = canvas(C * 4, C * 4);
   g.strokeStyle = g.fillStyle = "#fff";
   g.lineJoin = g.lineCap = "round";
+  const mark = (d: string) => { g.save(); g.scale(0.42, 0.42); g.translate(-MARK.width / 2 + 8, -MARK.height / 2); g.fill(new Path2D(d)); g.restore(); };
   const draw: (() => void)[] = [
     () => { g.lineWidth = 11; for (const a of [0, Math.PI / 4]) { g.save(); g.rotate(a); g.strokeRect(-46, -46, 92, 92); g.restore(); } g.beginPath(); g.arc(0, 0, 13, 0, 7); g.fill(); },
     () => { g.lineWidth = 15; g.beginPath(); g.moveTo(-22, -48); g.lineTo(-66, 0); g.lineTo(-22, 48); g.moveTo(22, -48); g.lineTo(66, 0); g.lineTo(22, 48); g.stroke(); },
     () => { g.lineWidth = 14; for (const x of [-46, 0, 46]) { g.beginPath(); g.moveTo(x - 18, -34); g.lineTo(x + 16, 0); g.lineTo(x - 18, 34); g.stroke(); } },
-    () => { g.beginPath(); g.moveTo(-34, -58); g.lineTo(44, 14); g.lineTo(6, 18); g.lineTo(24, 58); g.lineTo(4, 66); g.lineTo(-13, 26); g.lineTo(-34, 48); g.fill(); },
+    () => { mark(MARK.whole); },
     () => { g.lineWidth = 12; g.beginPath(); g.ellipse(0, 0, 68, 40, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, 21, 0, 7); g.fill(); },
     () => { g.lineWidth = 12; g.beginPath(); g.moveTo(-58, 58); g.bezierCurveTo(-58, -40, 58, 40, 58, -58); g.stroke(); for (const [x, y] of [[-58, 58], [58, -58]]) g.fillRect(x - 14, y - 14, 28, 28); },
-    () => { g.font = "800 96px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("AT", 0, 6); },
+    () => { mark(MARK.a); mark(MARK.t); },
     () => { for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) if ((i + j) % 2 === 0) g.fillRect(-60 + i * 24, -60 + j * 24, 22, 22); },
     () => { g.beginPath(); g.moveTo(-34, -52); g.lineTo(56, 0); g.lineTo(-34, 52); g.fill(); },
     () => { g.lineWidth = 12; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * 24 - 18, 46); g.lineTo(i * 24 + 18, -46); g.stroke(); } },

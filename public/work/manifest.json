@@ -91,12 +91,6 @@
       "kind": "image"
     },
     {
-      "file": "work/fragrise/palette.svg",
-      "width": 1600,
-      "height": 900,
-      "kind": "image"
-    },
-    {
       "file": "work/fragrise/mark.svg",
       "width": 442,
       "height": 474,
@@ -156,37 +150,13 @@
       "poster": "work/good-idea-cargo-ads/ad-a2-9x16.jpg"
     },
     {
-      "file": "work/good-idea-cargo-ads/logo-square.png",
-      "width": 1080,
-      "height": 1080,
-      "kind": "image"
-    },
-    {
       "file": "work/good-idea-cargo-ads/logo.svg",
       "width": 1067,
       "height": 1067,
       "kind": "image"
     },
     {
-      "file": "work/good-idea-cargo-ads/o1-preview.webp",
-      "width": 1398,
-      "height": 338,
-      "kind": "image"
-    },
-    {
       "file": "work/good-idea-cargo-ads/o1-slide1.webp",
-      "width": 1080,
-      "height": 1350,
-      "kind": "image"
-    },
-    {
-      "file": "work/good-idea-cargo-ads/o1-slide2.webp",
-      "width": 1080,
-      "height": 1350,
-      "kind": "image"
-    },
-    {
-      "file": "work/good-idea-cargo-ads/o1-slide3.webp",
       "width": 1080,
       "height": 1350,
       "kind": "image"
@@ -350,24 +320,6 @@
       "file": "work/8iz/mobile-2.webp",
       "width": 390,
       "height": 844,
-      "kind": "image"
-    },
-    {
-      "file": "work/8iz/look-1.webp",
-      "width": 510,
-      "height": 1332,
-      "kind": "image"
-    },
-    {
-      "file": "work/8iz/look-2.webp",
-      "width": 510,
-      "height": 1332,
-      "kind": "image"
-    },
-    {
-      "file": "work/8iz/look-3.webp",
-      "width": 510,
-      "height": 1332,
       "kind": "image"
     }
   ]

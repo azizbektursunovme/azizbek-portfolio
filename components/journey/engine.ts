@@ -973,7 +973,8 @@ export class Engine {
     // Hover is only looked up for a mouse, a few times a second.
     const slug = this.dragging ? null : this.canHover && this.time - this.picked > 0.09 ? ((this.picked = this.time), this.pick()) : this.canHover ? this.hoverSlug : null;
     this.hoverSlug = slug;
-    const cursor = this.dragging ? "grabbing" : slug ? "pointer" : roam ? "grab" : "";
+    // The site's own pointers, app/globals.css; where there are none, the browser's.
+    const cursor = this.dragging ? "var(--cur-hold, grabbing)" : slug ? "var(--cur-link, pointer)" : roam ? "var(--cur-grab, grab)" : "";
     if (this.el.style.cursor !== cursor) this.el.style.cursor = cursor;
     if (roam) {
       const g = this.canHover && !this.dragging && !slug && !this.focused ? this.ground() : null;
