@@ -18,7 +18,7 @@ import { projectTitle, tr } from "@/lib/localize";
  * running this page is hidden, and nothing of it is fetched.
  * Heights are given twice: browsers from before 2022 do not know `svh`.
  */
-const link = "underline decoration-[#fbf3e2]/40 underline-offset-[0.3em] transition-colors hover:decoration-current";
+const link = "underline decoration-white/40 underline-offset-[0.3em] transition-colors hover:decoration-current";
 /** As high as a thumb needs. */
 const way = `inline-flex min-h-11 items-center ${link}`;
 const out = { target: "_blank", rel: "noopener noreferrer" } as const;
