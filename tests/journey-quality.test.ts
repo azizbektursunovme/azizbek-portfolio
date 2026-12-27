@@ -89,6 +89,19 @@ describe("frame-time governor", () => {
     play(g, () => 33.3, 12);
     expect([g.scale, g.level]).toEqual([1, 0]);
   });
+  it("does not take a chip that needs 31 and then 21 ms for such a screen, though a 60 Hz one shows 33 both times", () => {
+    const g = new Governor(0.1), shown = (ms: number) => Math.ceil(ms / 16.67 - 0.01) * 16.67;
+    play(g, (x) => shown(5 + 26 * x.scale - 2 * Math.min(2, x.level)), 12);
+    expect(shown(5 + 26 * g.scale - 2 * Math.min(2, g.level))).toBeLessThan(17);
+  });
+  it("wants a smooth picture again once the battery saver is off", () => {
+    const g = new Governor(0.1);
+    play(g, () => 33.3, 6);
+    play(g, () => 16.7, 6);
+    g.newScene();
+    play(g, (x) => 5 + 34 * x.scale, 12);
+    expect(5 + 34 * g.scale).toBeLessThan(23);
+  });
   it("says so when nothing helps", () => {
     expect(play(new Governor(0.1), () => 90, 15)).toContain("slow");
     expect(play(new Governor(0.1), () => 600, 8)).toContain("stuck");

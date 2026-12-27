@@ -32,7 +32,7 @@ for (const mode of modes) {
 
     test("hero title is visible", async ({ page }) => {
       await page.goto("/en");
-      await expectShown(page.locator("h1").first());
+      await expectShown(page.getByRole("heading", { level: 1 }));
     });
 
     test("header, nav and footer are visible", async ({ page }) => {
@@ -63,7 +63,7 @@ test.describe("script failsafe", () => {
     const html = page.locator("html");
     await expect(html).toHaveClass(/(^|\s)js(\s|$)/);
     await expect(html).not.toHaveClass(/(^|\s)js(\s|$)/, { timeout: 6000 });
-    await expectShown(page.locator("h1").first());
+    await expectShown(page.getByRole("heading", { level: 1 }));
   });
 
   test("without IntersectionObserver, html.js is never set", async ({ page }) => {
@@ -75,7 +75,7 @@ test.describe("script failsafe", () => {
     await page.route("**/_next/static/chunks/**", (route) => route.abort());
     await page.goto("/en");
     await expect(page.locator("html")).not.toHaveClass(/(^|\s)js(\s|$)/);
-    await expectShown(page.locator("h1").first());
+    await expectShown(page.getByRole("heading", { level: 1 }));
   });
 
   test("hydrated pages keep html.js", async ({ page }) => {

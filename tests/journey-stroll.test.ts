@@ -101,6 +101,27 @@ describe("walking like a person", () => {
     run(s, 6, () => clear(s));
     expect(Math.hypot(s.x - 0.95, s.z + 4.3)).toBeLessThan(0.1);
   });
+  it("gives up on a spot it cannot reach instead of pushing on for ever", () => {
+    // The chair stands in the only gap, against the desk.
+    const c: Roller = { x: -2.3, z: -5.3, r: 0.33, yaw: 0, vx: 0, vz: 0, spin: 0 }, s = make([c]);
+    let there = false;
+    s.go({ x: -2.6, z: -6 }, () => (there = true));
+    run(s, 15);
+    expect(there).toBe(true);
+    expect(s.goal).toBeNull();
+    clear(s);
+  });
+  it("drops everything when told to stop: way, keys and what was to happen there", () => {
+    const s = make();
+    let there = false;
+    s.go({ x: 2.5, z: -1 }, () => (there = true));
+    s.key("KeyW", true);
+    s.stop();
+    const { x, z } = s;
+    run(s, 4);
+    expect(there).toBe(false);
+    expect(Math.hypot(s.x - x, s.z - z)).toBeLessThan(0.1);
+  });
   it("never ends up inside furniture or a wall, wherever it is sent", () => {
     const s = make([chair()]);
     for (let i = 0; i < 80; i++) {
@@ -195,6 +216,36 @@ describe("walking like a person", () => {
       }
     });
 
+    it("goes where it was last sent, also when that was said while getting up", () => {
+      const c = chair(), s = make([c]), done: string[] = [];
+      s.sit(c);
+      run(s, 3);
+      s.go({ x: 2.5, z: -1 }, () => done.push("first"));
+      run(s, 0.2);
+      s.go({ x: -2.5, z: -0.5 }, () => done.push("second"));
+      run(s, 8);
+      expect(done).toEqual(["second"]);
+      expect(Math.hypot(s.x + 2.5, s.z + 0.5)).toBeLessThan(0.3);
+    });
+    it("gets up from half-way down without a jump", () => {
+      const c = chair(), s = make([c]);
+      s.sit(c);
+      run(s, 0.4);
+      let last = { x: s.x, z: s.z, low: s.low }, most = 0;
+      s.rise();
+      run(s, 2, () => { most = Math.max(most, Math.hypot(s.x - last.x, s.z - last.z), Math.abs(s.low - last.low)); last = { x: s.x, z: s.z, low: s.low }; });
+      expect(most).toBeLessThan(0.06);
+      expect(s.seat).toBeNull();
+      expect(s.low).toBe(0);
+    });
+    it("does not get up over a swipe to the side", () => {
+      const c = chair(), s = make([c]);
+      s.sit(c);
+      run(s, 3);
+      s.wheel(0.02);
+      run(s, 1);
+      expect(s.seated).toBe(true);
+    });
     it("asks for no movement of those who want none", () => {
       const { c, s } = seat(true);
       s.sit(c);

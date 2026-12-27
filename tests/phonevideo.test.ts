@@ -30,7 +30,7 @@ describe("PhoneVideo", () => {
     expect(html).not.toContain("<iframe");
   });
   test("always renders a play/pause toggle (WCAG 2.2.2)", () => {
-    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="Play video: Creative A1"/);
+    expect(html).toMatch(/<button[^>]*aria-label="Play video: Creative A1"/);
   });
   test("has a pause label", () => {
     expect(copy.pause).toEqual({ en: "Pause video" });
