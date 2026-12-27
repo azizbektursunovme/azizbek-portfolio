@@ -101,6 +101,11 @@ export const journeyCopy = {
   skip: { en: "See it in pictures" },
   hits: { en: "taps left" },
   open: { en: "Look closer" },
+  /** Looking aside in the first three worlds. */
+  sweepMouse: { en: "Drag left or right to look around" },
+  sweepTouch: { en: "Swipe left or right to look around" },
+  left: { en: "Turn left to the next site" },
+  right: { en: "Turn right to the next site" },
   worlds: { en: "Worlds" },
   close: { en: "Keep walking" },
   caseStudy: { en: "Read the case" },
@@ -114,7 +119,10 @@ export const journeyCopy = {
   back: { en: "Back to the room" },
   /** Under an opened site. */
   readMouse: { en: "Scroll to look through the site" },
-  readTouch: { en: "Swipe the screen to look through the site" },
+  readTouch: { en: "Swipe up to look through the site" },
+  /** The same, where there is another site beside it. */
+  asideMouse: { en: "Scroll to look through the site, drag sideways for the next one" },
+  asideTouch: { en: "Swipe up to look through the site, sideways for the next one" },
   /** The button that ends the scrolling in the workshop. */
   steer: { en: "Take control" },
   steerMouse: { en: "Walk with W A S D or the mouse" },

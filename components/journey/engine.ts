@@ -26,6 +26,8 @@ export interface Stop {
 export type JourneyWorld = World & { portal?: PortalInfo; shake?: () => number; setHover?: (slug: string | null) => void; /** A world to walk about in once the scroll has brought the visitor inside. */ stroll?: Stroll };
 
 export interface LabelState {
+  /** Out of the picture to the left (-1) or right (1), though near enough to open. */
+  aside: number;
   slug: string;
   x: number;
   y: number;
@@ -95,6 +97,10 @@ function* freeing(root: THREE.Object3D): Building<void> {
 }
 function drain(steps: Building<void>) { while (!steps.next().done); }
 
+const UP = new THREE.Vector3(0, 1, 0);
+/** How far one may look aside from the way, radians. */
+const ASIDE = 1.15;
+
 export class Engine {
   private r: THREE.WebGLRenderer;
   private post: Post;
@@ -137,6 +143,14 @@ export class Engine {
   private hoverSlug: string | null = null;
   private focused: ScreenHandle | null = null;
   private focusK = 0;
+  /** On the way from one opened screen to the next: where it began, and how far along it is. */
+  private from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: undefined as number | undefined };
+  private swap = 1;
+  /** Looking aside while walking, in radians to the left: as it is, and as the finger wants it. */
+  private pan = 0;
+  /** Where the walk itself has them stand and look, whatever they are looking at. */
+  private way = { pos: new THREE.Vector3(), look: new THREE.Vector3(0, 0, -1) };
+  private panTo = 0;
   private focusPose = mkPose();
   private raf = 0;
   private last = 0;
@@ -545,16 +559,31 @@ export class Engine {
     const s = this.handle(slug);
     if (!s) return;
     if (!s.found) { s.reveal(); this.found(slug); }
+    if (this.focused && this.focused !== s) {
+      this.focused.engage?.(false);
+      this.from = { pos: this.focusPose.pos.clone(), look: this.focusPose.look.clone(), fov: this.focusPose.fov };
+      this.swap = this.o.still ? 1 : 0;
+    } else this.swap = 1;
     this.focused = s;
     cue(s.sound ?? "open");
     s.engage?.(true);
     s.show?.(sample);
     this.ev.onOpen(slug, sample);
   }
+  /** Where on the walk one stands before this screen, as a share of it; null when that is where they are. */
+  stand(slug: string): number | null {
+    const i = this.slots.findIndex((s) => s.world?.screens.some((x) => x.slug === slug)), s = this.handle(slug);
+    if (i < 0 || !s) return null;
+    const [a, b] = s.window, t = this.local(i);
+    if (i === this.world && t > a + 0.01 && t < b - 0.04) return null;
+    return (this.starts[i] + lerp(a, b, 0.5) * this.stops[i].length) / this.total;
+  }
   /** Turn the open thing to its i-th sample. */
   show(i: number) { this.focused?.show?.(i); cue(this.focused?.sound === "paper" ? "paper" : "type"); }
   close() {
     if (this.focused) cue("close");
+    // Back on the way, still turned to what they were looking at.
+    if (this.focused && !this.roaming && !this.slots[this.world]?.world?.stroll) this.pan = this.panTo = clamp(this.bearing(this.focused), -ASIDE, ASIDE);
     this.focused?.engage?.(false);
     this.focused = null;
   }
@@ -614,6 +643,29 @@ export class Engine {
     const t = performance.now(), last = this.trail.filter((p) => p.t > t - 90);
     this.trail = [];
     if (last.length > 1) this.roaming?.release(last.reduce((a, p) => a + p.x, 0) / Math.max(0.03, (t - last[0].t) / 1000));
+  }
+  /** Looks aside while walking; the picture follows the finger. */
+  sweep(dx: number) {
+    if (this.roaming || this.focused || this.flight) return;
+    this.dragging = true;
+    const wide = 2 * Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect);
+    // As far as the outermost site that can be opened from here, and a little beyond; where there is none, a glance.
+    let left = 0, right = 0;
+    const w = this.slots[this.world]?.world, t = this.local(this.world);
+    for (const s of w?.screens ?? []) if (t > s.window[0] && t < s.window[1]) { const a = this.bearing(s); left = Math.max(left, a + 0.08); right = Math.min(right, a - 0.08); }
+    if (!left && !right) { left = 0.4; right = -0.4; }
+    this.panTo = clamp(this.panTo + (dx / Math.max(1, this.css.w)) * wide * 1.5, Math.max(-ASIDE, right), Math.min(ASIDE, left));
+  }
+  /** Turns to a screen that is out of the picture. */
+  face(slug: string) {
+    const s = this.handle(slug);
+    if (!s || this.roaming || this.focused) return;
+    this.panTo = clamp(this.bearing(s), -ASIDE, ASIDE);
+  }
+  /** How far aside of the way ahead a screen stands, radians to the left. */
+  private bearing(s: ScreenHandle) {
+    const { pos, look } = this.way, off = Math.atan2(pos.x - s.anchor.x, pos.z - s.anchor.z) - Math.atan2(pos.x - look.x, pos.z - look.z);
+    return Math.atan2(Math.sin(off), Math.cos(off));
   }
   /** Wheel in CSS pixels. True when it was a step in the room, so the page must not scroll. */
   wheel(dy: number) { return !!this.roaming && !this.focused && this.roaming.wheel(clamp(dy, -240, 240) * 0.0045); }
@@ -696,6 +748,7 @@ export class Engine {
     const i = air?.up ? this.sky : this.indexAt(this.at);
     if (i !== this.world) {
       this.world = i;
+      this.pan = this.panTo = 0;
       this.rest = this.q.over;
       this.gov.newScene();
       this.ev.onWorld(i);
@@ -731,13 +784,27 @@ export class Engine {
     const pose = mkPose();
     if (air?.on && !air.up && w.depart) w.depart(air.s, air.from, pose);
     else w.pose(t, pose);
+    this.way.pos.copy(pose.pos);
+    this.way.look.copy(pose.look);
     const ease = 1 - Math.pow(1 - this.entered, 3);
     if (i === 0 && !this.o.still) { pose.pos.z += (1 - ease) * 7; pose.pos.y += (1 - ease) * 3.2; }
     this.focusK = damp(this.focusK, this.focused ? 1 : 0, 3.4, dt);
     if (this.focused) {
       this.focusPose.fov = undefined;
       this.focused.focus(this.focusPose, this.cam.aspect);
+      if (this.swap < 1) {
+        // From one screen to the next: the farther, the longer, but never a wait.
+        const { pos, look, fov } = this.focusPose, d = this.from.pos.distanceTo(pos);
+        this.swap = Math.min(1, this.swap + dt / clamp(d / 24, 0.7, 1.7));
+        const e = smooth(0, 1, this.swap);
+        pos.lerpVectors(this.from.pos, pos.clone(), e);
+        look.lerpVectors(this.from.look, look.clone(), e);
+        if (fov !== undefined && this.from.fov !== undefined) this.focusPose.fov = lerp(this.from.fov, fov, e);
+      }
     }
+    // Walking on turns the eyes back to the way.
+    this.panTo *= Math.exp(-Math.abs(this.at - before) * 7);
+    this.pan = damp(this.pan, this.panTo, 10, dt);
     const k = this.focusK < 0.002 ? 0 : smooth(0, 1, this.focusK);
     const free = 1 - k;
     // Near a threshold the head goes still, so both sides of the portal line up.
@@ -761,6 +828,7 @@ export class Engine {
     }
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(pose.look);
+    if (!w.stroll && !air) this.cam.rotateOnWorldAxis(UP, this.pan * calm);
     const portrait = this.cam.aspect < 0.9 ? 1.12 : 1;
     const usual = 60 * portrait, fov = lerp(usual, this.focusPose.fov ?? usual, k);
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
@@ -783,7 +851,7 @@ export class Engine {
     }
     w.setHover?.(slug);
     // Any movement goes back to the quick picture at once; rest brings the fine one a moment later.
-    if (Math.abs(goal - this.at) > 0.0006 || Math.abs(this.focusK - (this.focused ? 1 : 0)) > 0.012 || this.entered < 1 || this.post.flash > 0.03 || roam?.moving || (air && !(air.up && t >= 1))) this.busy = this.time;
+    if (Math.abs(goal - this.at) > 0.0006 || Math.abs(this.focusK - (this.focused ? 1 : 0)) > 0.012 || this.swap < 1 || Math.abs(this.pan - this.panTo) > 0.002 || this.entered < 1 || this.post.flash > 0.03 || roam?.moving || (air && !(air.up && t >= 1))) this.busy = this.time;
     const still = !fixed && this.time - this.busy > 0.3;
     if (still !== this.still) {
       this.still = still;
@@ -872,7 +940,9 @@ export class Engine {
         const [from, to] = s.window, hover = s.slug === this.hoverSlug;
         const close = s.near === undefined || hover || s.anchor.distanceTo(this.cam.position) < s.near;
         const show = !this.focused && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1 && t > from && t < to && close;
-        return { slug: s.slug, x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, show, found: s.found, hover };
+        // In reach, but out of the picture: which way to turn.
+        const aside = !this.focused && !show && v.z < 1 && t > from && t < to && Math.abs(v.x) >= 1.05 && Math.abs(v.x) < 9 ? Math.sign(v.x) : 0;
+        return { aside, slug: s.slug, x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, show, found: s.found, hover };
       }),
     );
   }

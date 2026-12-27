@@ -34,7 +34,7 @@ test("three taps break a block, then it opens its project", async ({ page }) => 
   await expect(name).toBeHidden();
   await walkTo(page, 0.43);
 
-  const blocks = page.locator('[data-testid=journey] button[data-show="true"]');
+  const blocks = page.locator('[data-testid=journey] button[data-show="true"]:not([data-aside])');
   await expect(blocks).toHaveCount(3, { timeout: 30_000 });
   const hirara = page.locator("[data-testid=journey] button[data-show]").nth(1);
   for (const left of [2, 1]) {
@@ -275,6 +275,51 @@ test("the workshop is walked with the mouse: turn, step, open what is pointed at
   await expect(worlds.getByRole("button", { name: "Behind the Glass" })).toHaveAttribute("aria-current", "step", { timeout: 60_000 });
   await expect(stage(page)).not.toHaveAttribute("data-roam");
   expect(errors).toEqual([]);
+});
+
+test("in the first worlds one looks aside by dragging, and goes from site to site", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/en?3d=low");
+  await enter(page);
+  await walkTo(page, 0.43);
+  const tags = page.locator("[data-testid=journey] button[data-show]:not([data-aside]):not([data-thing])");
+  const shown = () => tags.evaluateAll((l) => l.slice(0, 3).map((b) => (b as HTMLElement).dataset.show === "true"));
+  await expect.poll(async () => (await shown()).some(Boolean), { timeout: 40_000 }).toBe(true);
+  // A narrow window does not hold all three: turning to either side brings the outer ones in.
+  const sweep = async (dx: number) => {
+    const x = dx > 0 ? 60 : 330;
+    await page.mouse.move(x, 520);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, 520, { steps: 5 });
+    await page.mouse.up();
+  };
+  const at = await page.evaluate(() => window.scrollY);
+  await sweep(270);
+  await expect.poll(async () => (await shown())[0], { timeout: 30_000 }).toBe(true);
+  await sweep(-270);
+  await sweep(-270);
+  await expect.poll(async () => (await shown())[2], { timeout: 30_000 }).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+
+  for (let i = 0; i < 4; i++) await tags.nth(0).dispatchEvent("click");
+  const card = page.getByRole("dialog");
+  await expect(card).toHaveAccessibleName("T-Logistics", { timeout: 30_000 });
+  await expect(card).toContainText("1 / 3");
+  await card.getByRole("button", { name: "Next" }).click();
+  await expect(card).toHaveAccessibleName("Hirara");
+  // Sideways over the picture leads on as well, and up and down does not.
+  await page.mouse.move(300, 200);
+  await page.mouse.down();
+  await page.mouse.move(120, 205, { steps: 5 });
+  await page.mouse.up();
+  await expect(card).toHaveAccessibleName("Z&N");
+  await page.keyboard.press("ArrowRight");
+  await expect(card).toHaveAccessibleName("T-Logistics");
+  await page.mouse.move(200, 260);
+  await page.mouse.down();
+  await page.mouse.move(204, 130, { steps: 5 });
+  await page.mouse.up();
+  await expect(card).toHaveAccessibleName("T-Logistics");
 });
 
 test("one can sit down in the chair, turn round in it and stand up again", async ({ page }) => {

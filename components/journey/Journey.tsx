@@ -114,7 +114,11 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const [seated, setSeated] = useState(false);
   /** What of it they have tried already: the hints for these are gone. */
   const [tried, setTried] = useState({ turn: false, walk: false, open: false });
-  const press = useRef<{ id: number; x: number; y: number; far: number; label: boolean } | null>(null);
+  const press = useRef<{ id: number; x: number; y: number; far: number; label: boolean; axis: "" | "x" | "y"; across: number } | null>(null);
+  /** The sites just out of the picture, and the buttons that turn to them. */
+  const beyond = useRef<{ [side: string]: string | undefined }>({});
+  const arrows = useRef<{ [side: string]: HTMLButtonElement | null }>({});
+  const [swept, setSwept] = useState(false);
   /** World the visitor asked for while it is still being built. */
   const [waiting, setWaiting] = useState<number | null>(null);
   const [slow, setSlow] = useState<"no" | "yes" | "ignored">("no");
@@ -256,6 +260,13 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           const x = Math.min(Math.max(l.x, half), window.innerWidth - half);
           const y = Math.max(l.y, 76 + size.h);
           b.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
+        }
+        // The nearest site on either side that a turn of the head would bring into view.
+        for (const side of [-1, 1]) {
+          const near = list.filter((l) => l.aside === side && !inRoom(l.slug)).sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0];
+          beyond.current[side] = near?.slug;
+          const b = arrows.current[side], show = String(!!near);
+          if (b && b.dataset.show !== show) { b.dataset.show = show; b.tabIndex = near ? 0 : -1; }
         }
         spots.length = 0;
         const W = window.innerWidth;
@@ -471,6 +482,11 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       // In the workshop the first step on the keys takes over by itself.
       if (at.current === SKY) return;
       if (at.current === ROOM && /^Key[WASD]$/.test(ev.code)) return steer();
+      if (at.current < ROOM && (ev.code === "ArrowLeft" || ev.code === "ArrowRight") && !root.current?.querySelector("[role=dialog]")) {
+        e.sweep(ev.code === "ArrowLeft" ? 90 : -90);
+        e.endDrag();
+        return setSwept(true);
+      }
       if (ev.code === "KeyW" || ev.code === "KeyS") window.scrollBy({ top: ev.code === "KeyW" ? 170 : -170, behavior: "smooth" });
     };
     size();
@@ -589,6 +605,19 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
 
   const item = open && inRoom(open) ? room.items.find((i) => `room-${i.id}` === open) : undefined;
   const count = item?.samples.length ?? 0;
+  /** From the open site to the one beside it in the same world, round and round. */
+  const beside = useCallback((by: number) => {
+    const e = engine.current, el = root.current, here = stops.find((s) => s.projects.some((p) => p.slug === open))?.projects;
+    if (!e || !el || !here || here.length < 2) return;
+    const to = here[(here.findIndex((p) => p.slug === open) + by + here.length) % here.length].slug, p = e.stand(to);
+    // The page goes along, so that closing it leaves the visitor in front of what they were looking at.
+    if (p !== null) {
+      window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
+      e.setProgress(p);
+      e.jump();
+    }
+    e.open(to);
+  }, [stops, open]);
   /** Turns the open device to its next or previous sample. */
   const leaf = useCallback((by: number) => {
     setSample((s) => {
@@ -606,7 +635,10 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     html.style.overflow = "hidden";
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
-      if (count > 1 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) leaf(e.key === "ArrowRight" ? 1 : -1);
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const by = e.key === "ArrowRight" ? 1 : -1;
+      if (count > 1) leaf(by);
+      else if (!count) beside(by);
     };
     // The page itself holds still, so the wheel scrolls the site on the screen. Over the card it scrolls the card.
     const wheel = (e: WheelEvent) => {
@@ -620,7 +652,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       window.removeEventListener("keydown", key);
       window.removeEventListener("wheel", wheel);
     };
-  }, [open, close, count, leaf]);
+  }, [open, close, count, leaf, beside]);
   useEffect(() => {
     if (open) card.current?.focus({ preventScroll: true });
   }, [open]);
@@ -629,6 +661,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
 
   const current = stops[world];
   const project = open ? stops.flatMap((s) => s.projects).find((p) => p.slug === open) : undefined;
+  const neighbours = project ? stops.find((s) => s.projects.includes(project))!.projects : [];
   const live = phase === "ready" && !outside;
   const fps = live && /[?&]fps\b/.test(window.location.search);
 
@@ -639,8 +672,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         data-reading={open ? "" : undefined}
         onPointerDown={(ev) => {
           const on = ev.target as HTMLElement;
-          if ((!roam && !open) || press.current || ev.button || on.closest("nav, a, [role=dialog], [role=status], [data-stick]")) return;
-          press.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, far: 0, label: !!on.closest("[data-thing]") };
+          if (!live || flight !== "no" || (!roam && !open && world >= ROOM) || press.current || ev.button || on.closest("nav, a, [role=dialog], [role=status], [data-stick], [data-aside]")) return;
+          press.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, far: 0, label: !!on.closest("[data-thing]"), axis: "", across: 0 };
         }}
         onPointerMove={(ev) => {
           const p = press.current;
@@ -649,20 +682,31 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           p.far += Math.hypot(dx, dy);
           // A hand is never quite still: a few pixels are still a tap.
           if (p.far < 6) return;
+          // One way or the other: the first pixels decide, and it stays at that.
+          if (!p.axis) p.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+          // Walking, up and down belongs to the page.
+          if (!open && !roam && p.axis === "y") return;
           // From here on it is a drag, also when it began on a label: that must not open.
           if (!ev.currentTarget.hasPointerCapture(ev.pointerId)) ev.currentTarget.setPointerCapture(ev.pointerId);
-          // An opened site is scrolled like a page: the finger takes it along.
-          if (open) engine.current?.browse(-dy / (window.innerHeight * (window.innerWidth > window.innerHeight ? 0.6 : 0.27)));
-          else engine.current?.drag(dx, dy);
+          // An opened site is scrolled like a page: the finger takes it along. Sideways leads to the next one.
+          if (open) {
+            if (p.axis === "x") p.across += dx;
+            else engine.current?.browse(-dy / (window.innerHeight * (window.innerWidth > window.innerHeight ? 0.6 : 0.27)));
+          } else if (roam) engine.current?.drag(dx, dy);
+          else {
+            engine.current?.sweep(dx);
+            if (p.far > 40 && !swept) setSwept(true);
+          }
           p.x = ev.clientX;
           p.y = ev.clientY;
-          if (!open && p.far > 90 && !tried.turn) setTried((t) => ({ ...t, turn: true }));
+          if (roam && !open && p.far > 90 && !tried.turn) setTried((t) => ({ ...t, turn: true }));
         }}
         onPointerUp={(ev) => {
           const p = press.current;
           if (!p || p.id !== ev.pointerId) return;
           press.current = null;
           engine.current?.endDrag();
+          if (open && Math.abs(p.across) > 45) { if (count > 1) leaf(p.across < 0 ? 1 : -1); else if (!count) beside(p.across < 0 ? 1 : -1); }
           if (p.far < 6 && !p.label && !open && roam) poke(ev.clientX, ev.clientY);
         }}
         onPointerCancel={() => { press.current = null; engine.current?.endDrag(); }}
@@ -701,10 +745,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
               >
                 <span className={css.tagBody} key={done ? "open" : `hit${n}`}>
                   {done ? (
-                    <>
-                      <b>{p.title}</b>
-                      <em>{copy.open}</em>
-                    </>
+                    <b>{copy.open}</b>
                   ) : (
                     <>
                       <b>{s.action}</b>
@@ -733,6 +774,25 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
               <i aria-hidden="true" />
             </button>
           ))}
+
+          {([[-1, copy.left, "‹"], [1, copy.right, "›"]] as const).map(([side, says, sign]) => (
+            <button
+              key={side}
+              type="button"
+              ref={(b) => { arrows.current[side] = b; }}
+              className={css.aside}
+              data-aside={side}
+              data-show="false"
+              tabIndex={-1}
+              aria-label={says}
+              onClick={() => { const slug = beyond.current[side]; if (slug) { engine.current?.face(slug); setSwept(true); } }}
+            >
+              <span aria-hidden="true">{sign}</span>
+            </button>
+          ))}
+          {world < ROOM && walked && !swept && !open ? (
+            <ul className={css.guide}><li><span className={css.byMouse}>{copy.sweepMouse}</span><span className={css.byTouch}>{copy.sweepTouch}</span></li></ul>
+          ) : null}
 
           <nav aria-label={copy.worlds} className={css.keys}>
             {stops.map((s, i) => (
@@ -830,13 +890,18 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             <p className={css.role}>{project.role}</p>
             <h2 id="journey-card-title">{project.title}</h2>
             <p className={css.summary}>{project.summary}</p>
-            <p className={css.read}><span className={css.byMouse}>{copy.readMouse}</span><span className={css.byTouch}>{copy.readTouch}</span></p>
+            <p className={css.read}><span className={css.byMouse}>{copy.asideMouse}</span><span className={css.byTouch}>{copy.asideTouch}</span></p>
             {project.soon ? <p className={css.soon}>{copy.soon}</p> : null}
             <div className={css.actions}>
               {project.caseHref ? <Link href={project.caseHref} className={css.solid}>{copy.caseStudy}</Link> : null}
               {project.liveHref ? (
                 <a href={project.liveHref} target="_blank" rel="noopener noreferrer" className={project.caseHref ? css.line : css.solid}>{copy.live}</a>
               ) : null}
+            </div>
+            <div className={css.pager}>
+              <button type="button" className={css.turn} aria-label={copy.prev} onClick={() => beside(-1)}>←</button>
+              <span aria-live="polite">{neighbours.findIndex((p) => p.slug === project.slug) + 1} / {neighbours.length}</span>
+              <button type="button" className={css.turn} aria-label={copy.next} onClick={() => beside(1)}>→</button>
               <button type="button" className={css.line} onClick={close}>{copy.close}</button>
             </div>
           </div>
