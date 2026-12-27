@@ -3,8 +3,7 @@ import { mast } from "./cityParts";
 import type { Horizon } from "./nature";
 import { ungrade } from "./photo";
 import { forget, grab } from "./screens";
-import { ahead } from "./traffic";
-import { damp, type Grade } from "./util";
+import type { Grade } from "./util";
 
 /** What one sees out of the window and back through the star: pictures, with the drawn views standing in until they are there. */
 export class Views {
@@ -16,30 +15,26 @@ export class Views {
     uStar: { value: this.none as THREE.Texture }, uCityDay: { value: this.none as THREE.Texture }, uCityDusk: { value: this.none as THREE.Texture },
     /** 1 once the pictures are up: star, city. */
     uHave: { value: new THREE.Vector2() },
-    /** Daylight outside. It stays until the evening's picture is there. */
-    uOut: { value: 1 },
+    /** How much of the evening's own picture has faded in; before it comes, the day's in blue light stands in for it. */
+    uEve: { value: 0 },
   };
   readonly glsl: string;
   constructor(g: Grade, private small: boolean) {
-    this.glsl = `${ungrade(g)} uniform sampler2D uStar,uCityDay,uCityDusk; uniform vec2 uHave; uniform float uOut; vec3 shown(vec3 c){ return ungrade(pow(c,vec3(1./2.2))); }`;
+    this.glsl = `${ungrade(g)} uniform sampler2D uStar,uCityDay,uCityDusk; uniform vec2 uHave; uniform float uEve; vec3 shown(vec3 c){ return ungrade(pow(c,vec3(1./2.2))); }`;
   }
-  /** `day` 0..1: the evening's picture is only unpacked once the lamp has been lit. */
+  /** `day` 0..1: the evening's picture is only fetched once the lamp has been lit. */
   load(day: number, dt: number) {
-    const { uCityDay, uCityDusk, uOut } = this.uniforms;
-    uOut.value = damp(uOut.value, uCityDusk.value === this.none || uCityDusk.value === uCityDay.value ? 1 : day, 3, dt);
+    const u = this.uniforms;
+    if (u.uCityDusk.value !== this.none) u.uEve.value = Math.min(1, u.uEve.value + dt / 1.2);
     if (this.asked && (this.night || day >= 0.99)) return;
-    const u = this.uniforms, get = (name: string, put: (t: THREE.Texture) => void) => grab(this, `/journey/room/${name}${this.small ? "-s" : ""}.webp`, this.gone.signal, (t) => { t.generateMipmaps = true; put(t); });
+    const get = (name: string, put: (t: THREE.Texture) => void) => grab(this, `/journey/room/${name}${this.small ? "-s" : ""}.webp`, this.gone.signal, (t) => { t.generateMipmaps = true; put(t); });
     if (!this.asked) {
       this.asked = true;
       get("star", (t) => { u.uStar.value = t; u.uHave.value.x = 1; });
       get("city-day", (t) => {
         t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
         u.uCityDay.value = t;
-        // Until the evening's own is there.
-        if (u.uCityDusk.value === this.none) u.uCityDusk.value = t;
         u.uHave.value.y = 1;
-        // Behind everything else, so that it is at hand when the lamp is lit.
-        void ahead([`/journey/room/city-dusk${this.small ? "-s" : ""}.webp`], this.gone.signal);
       });
     }
     if (this.night || day >= 0.99) return;
@@ -79,7 +74,7 @@ export function outlook(h: Horizon, uDay: { value: number }, views: Views) {
           vec3 d=normalize(vP-cameraPosition); float a=atan(d.x,-d.z), y=d.y;
           // The picture is wrapped around the window; past its edges it goes on mirrored. Far as the city is, it moves a little with a step to the side.
           if(uHave.y>.5){ vec2 q=vec2(.5+(a+cameraPosition.x*.02)/1.3,.555+(y/max(length(d.xz),.05)-(cameraPosition.y-1.64)*.02)*1.367); q.y=min(q.y,.995); vec2 k=vec2(q.x,1.-q.y);
-            vec3 day=pow(texture2D(uCityDay,k).rgb,vec3(1.28)), dusk=texture2D(uCityDusk,k).rgb; gl_FragColor=vec4(shown(mix(dusk,day,uOut)),1.); return; }
+            vec3 lit=texture2D(uCityDay,k).rgb, day=pow(lit,vec3(1.28)), dusk=mix(lit*vec3(.08,.2,.45),texture2D(uCityDusk,k).rgb,smoothstep(0.,1.,uEve)); gl_FragColor=vec4(shown(mix(dusk,day,uDay)),1.); return; }
           vec3 day=mix(vec3(1.2,.9,.58),vec3(.42,.62,.9),smoothstep(-.02,.4,y)); day+=vec3(.9,.5,.16)*exp(-length(vec2(a+.5,y-.4))*3.4);
           float cl=n1(a*7.+3.)*.5+n1(a*17.+y*30.)*.3+n1(y*70.+a*5.)*.2; day=mix(day,vec3(1.3,1.02,.76),smoothstep(.5,.75,cl)*smoothstep(.06,.2,y)*.55);
           vec3 dusk=mix(vec3(.95,.34,.15),vec3(.05,.085,.2),smoothstep(-.02,.26,y)); dusk=mix(dusk,vec3(.018,.03,.085),smoothstep(.2,.6,y));
