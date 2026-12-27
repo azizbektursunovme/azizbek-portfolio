@@ -44,6 +44,8 @@ const NEAR: Partial<Record<RoomThing | RoomToy, number>> = { laptop: 3.4, tablet
  * thing itself does not decide that.
  */
 function gaze(v: View, aspect: number, free: (x: number, z: number) => { x: number; z: number }, foot?: { x: number; z: number }) {
+  // Wider than this there is room to spare beside the card; turned further aside from so close, the rounds below would run away.
+  aspect = Math.min(aspect, 2.6);
   const n = V(0, 0, 1).applyQuaternion(v.q), flat = Math.hypot(n.x, n.z) || 1, wide = aspect > 1;
   // Half the height of the picture at one metre that shows all of it beside the card.
   const need = Math.max(v.h / (wide ? 0.78 : 0.42), v.w / (wide ? 0.58 : 0.92) / aspect) / 2;

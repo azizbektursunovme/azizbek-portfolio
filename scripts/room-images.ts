@@ -17,9 +17,11 @@ const tmp = mkdtempSync(path.join(tmpdir(), "room-"));
 const page = async (pdf: string, n: number, name: string, width: number) => {
   const base = path.join(tmp, name);
   execFileSync("pdftoppm", ["-r", "170", "-f", `${n}`, "-l", `${n}`, "-singlefile", "-png", path.join(pub, pdf), base]);
-  // The book's pages are a little taller than a slide: its first and last rows go on to the edge.
+  // The book's pages are a little taller than a slide: its first and last rows go on to the edge. The paper is a hair
+  // taller than its page too: that one bare row is not to be copied on.
   const { width: w = 0, height: h = 0 } = await sharp(`${base}.png`).metadata(), more = pdf.includes("cleanpro") ? Math.max(0, Math.round((w / 1.6 - h) / 2)) : 0;
-  await sharp(await sharp(`${base}.png`).extend({ top: more, bottom: more, extendWith: "copy" }).png().toBuffer()).resize({ width }).webp({ quality: 82 }).toFile(path.join(out, `${name}.webp`));
+  const bare = more ? 1 : 0;
+  await sharp(await sharp(`${base}.png`).extract({ left: 0, top: 0, width: w, height: h - bare }).extend({ top: more, bottom: more + bare, extendWith: "copy" }).png().toBuffer()).resize({ width }).webp({ quality: 82 }).toFile(path.join(out, `${name}.webp`));
 };
 
 /** For phones: as wide as these are ever drawn there. They are what every visitor loads on coming in. */
