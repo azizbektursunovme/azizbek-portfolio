@@ -97,6 +97,7 @@ export const journeyCopy = {
   region: { en: "3D walk through selected projects" },
   loading: { en: "Building the world" },
   scroll: { en: "Scroll to walk" },
+  swipe: { en: "Swipe up to walk" },
   /** Only offered where the walk runs too slowly. */
   skip: { en: "See it in pictures" },
   hits: { en: "taps left" },
@@ -117,6 +118,8 @@ export const journeyCopy = {
   next: { en: "Next" },
   prev: { en: "Previous" },
   back: { en: "Back to the room" },
+  /** The same on a card with little room. */
+  backShort: { en: "Back" },
   /** Under an opened site. */
   readMouse: { en: "Scroll to look through the site" },
   readTouch: { en: "Swipe up to look through the site" },

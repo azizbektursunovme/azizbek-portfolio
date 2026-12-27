@@ -345,8 +345,17 @@
   .cv-id {
     grid-column: 1 / -1;
   }
+  /* Large enough to read and to hit; the code to scan would lead to the phone it is seen on. */
+  .cv-contact {
+    grid-column: 1 / -1;
+    font-size: 11pt;
+    line-height: 2.2;
+  }
   .cv-contact dd {
     overflow-wrap: anywhere;
+  }
+  .cv-qr {
+    display: none;
   }
   .cv-section,
   .cv-project {

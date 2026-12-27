@@ -223,7 +223,7 @@ export function teaSet() {
     new THREE.TorusGeometry(0.042, 0.0075, 10, 24, Math.PI * 1.15).rotateZ(Math.PI * 0.43).translate(-0.082, 0.08, 0),
   ]);
   const bowl = () => turned([[0, 0.004], [0.022, 0.004], [0.024, 0], [0.026, 0.006], [0.046, 0.026], [0.056, 0.052], [0.053, 0.052], [0.043, 0.028], [0, 0.012]], 32);
-  return { pot, bowls: merge([bowl().translate(0.16, 0.014, 0.09), bowl().translate(0.03, 0.014, 0.16)]), tea: merge([disc(0.047, 0.001, [0.16, 0.052, 0.09]), disc(0.047, 0.001, [0.03, 0.052, 0.16])]), tray: turned([[0, 0.012], [0.2, 0.012], [0.215, 0.026], [0.222, 0.026], [0.21, 0], [0, 0]], 48).translate(0.03, 0, 0.04) };
+  return { pot, bowls: merge([bowl().translate(0.16, 0.014, 0.09), bowl().translate(0.03, 0.014, 0.16)]), tea: merge([disc(0.047, 0.001, [0.16, 0.052, 0.09]), disc(0.047, 0.001, [0.03, 0.052, 0.16])]), tray: turned([[0, 0], [0.21, 0], [0.222, 0.026], [0.215, 0.026], [0.2, 0.012], [0, 0.012]], 48).translate(0.03, 0, 0.04) };
 }
 
 /** Lagan, the big round dish, standing on its edge. */

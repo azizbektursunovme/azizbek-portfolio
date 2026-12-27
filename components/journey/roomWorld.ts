@@ -46,14 +46,14 @@ const NEAR: Partial<Record<RoomThing | RoomToy, number>> = { laptop: 3.4, tablet
 function gaze(v: View, aspect: number, free: (x: number, z: number) => { x: number; z: number }, foot?: { x: number; z: number }) {
   const n = V(0, 0, 1).applyQuaternion(v.q), flat = Math.hypot(n.x, n.z) || 1, wide = aspect > 1;
   // Half the height of the picture at one metre that shows all of it beside the card.
-  const need = Math.max(v.h / (wide ? 0.78 : 0.5), v.w / (wide ? 0.58 : 0.92) / aspect) / 2;
+  const need = Math.max(v.h / (wide ? 0.78 : 0.42), v.w / (wide ? 0.58 : 0.92) / aspect) / 2;
   const off = clamp(need / 0.44, 0.46, 2.4);
   const f = foot ?? free(v.p.x + (n.x / flat) * off, v.p.z + (n.z / flat) * off);
   const dx = v.p.x - f.x, dz = v.p.z - f.z, d = Math.hypot(dx, dz) || 1, bend = clamp(d - off, 0, 0.36);
   const eye = V(f.x + (dx / d) * bend, clamp(lerp(EYES, v.p.y, 0.6), 1.08, EYES), f.z + (dz / d) * bend);
-  const far = eye.distanceTo(v.p), half = clamp(need / far, 0.15, 0.62);
+  const far = eye.distanceTo(v.p), half = clamp(need / far, 0.15, wide ? 0.62 : 0.76);
   const look = v.p.clone();
-  if (wide) look.add(V(-dz / d, 0, dx / d).multiplyScalar(0.34 * half * aspect * far)); else look.y -= 0.4 * half * far;
+  if (wide) look.add(V(-dz / d, 0, dx / d).multiplyScalar(0.34 * half * aspect * far)); else look.y -= 0.38 * half * far;
   const spot: Spot = { ...f, yaw: Math.atan2(-dx, -dz), pitch: clamp(Math.atan2(v.p.y - EYES, d) * 0.8, -0.8, 0.5) };
   return { eye, look, fov: (Math.atan(half) * 360) / Math.PI, spot };
 }
@@ -647,7 +647,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     g.add(crown);
     scene.add(g);
     let shake = 0;
-    thing({ id: "plant", anchor: V(-3.05, 1.98, -5.7), hits: [{ s: [0.7, 1.9, 0.7], at: V(-3.1, 0.95, -5.75) }], tap: () => (shake = 1), update: (f) => { if (stroll.speed > 0.35 && Math.hypot(stroll.x + 3.1, stroll.z + 5.75) < 0.85) shake = Math.max(shake, 0.3); shake = damp(shake, 0, 1.4, f.dt); crown.rotation.set(Math.sin(f.time * 9) * 0.05 * shake + Math.sin(f.time * 0.7) * 0.006, 0, Math.cos(f.time * 7.3) * 0.06 * shake); } });
+    thing({ id: "plant", anchor: V(-3.05, 1.55, -5.7), hits: [{ s: [0.7, 1.9, 0.7], at: V(-3.1, 0.95, -5.75) }], tap: () => (shake = 1), update: (f) => { if (stroll.speed > 0.35 && Math.hypot(stroll.x + 3.1, stroll.z + 5.75) < 0.85) shake = Math.max(shake, 0.3); shake = damp(shake, 0, 1.4, f.dt); crown.rotation.set(Math.sin(f.time * 9) * 0.05 * shake + Math.sin(f.time * 0.7) * 0.006, 0, Math.cos(f.time * 7.3) * 0.06 * shake); } });
   }
   for (const [m, g] of pile) { add(merge(g), m); yield; }
 

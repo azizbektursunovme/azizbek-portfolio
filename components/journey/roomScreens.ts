@@ -56,7 +56,8 @@ export class Display {
         uniform sampler2D uA,uB; uniform vec4 uFa,uFb; uniform vec2 uFlip,uFilm; uniform vec3 uBa,uBb; uniform float uSlide,uOn,uGain; varying vec2 vUv; varying vec3 vN,vV;
         // A film arrives as it was encoded, a picture as light.
         vec3 tap(sampler2D m, vec4 f, float flip, float film, vec3 back, vec2 uv){ vec2 s=uv*f.xy+f.zw; vec2 e=step(vec2(0.),s)*step(s,vec2(1.)); s=clamp(s,.001,.999); vec3 c=texture2D(m,vec2(s.x,mix(s.y,1.-s.y,flip))).rgb; if(film>.5) c=sRGBTransferEOTF(vec4(c,1.)).rgb; return mix(back,c,e.x*e.y); }
-        void main(){ float x=vUv.x+uSlide; vec3 c=x<1.?tap(uA,uFa,uFlip.x,uFilm.x,uBa,vec2(x,vUv.y)):tap(uB,uFb,uFlip.y,uFilm.y,uBb,vec2(x-1.,vUv.y));
+        // The very edge of the glass would look past the picture, at what lies behind it.
+        void main(){ vec2 q=clamp(vUv,.0008,.9992); float x=q.x+uSlide; vec3 c=x<1.?tap(uA,uFa,uFlip.x,uFilm.x,uBa,vec2(x,q.y)):tap(uB,uFb,uFlip.y,uFilm.y,uBb,vec2(x-1.,q.y));
           c*=1.-.35*(1.-smoothstep(0.,.02,abs(x-1.)))*step(.001,1.-uSlide);
           float open=smoothstep(0.,.6,uOn), y=abs(vUv.y-.5)*2.; c*=1.-smoothstep(open,open+.03,y);
           float fr=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),4.); gl_FragColor=vec4(c*uGain+fr*.1,1.); }`,

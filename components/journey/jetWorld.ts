@@ -243,7 +243,8 @@ function* aeroplane(quality: Quality, narrow: boolean, still: boolean, later: La
   /** The last picture: it flies past from behind on the right and on towards the sun. */
   const path = new THREE.CatmullRomCurve3((narrow ? [[7, 3, 9], [4.2, 2.6, -9], [2.4, 2.4, -24], [1.6, 3.4, -44], [2.4, 6.2, -74], [6, 10.5, -118], [13, 16, -178]] : [[12, 3.4, 7], [8.6, 2.6, -8], [6.8, 2.2, -21], [6.4, 3, -38], [9, 5.6, -64], [16, 9.8, -104], [28, 15, -160]]).map((p) => new THREE.Vector3(...(p as [number, number, number]))), false, "centripetal");
   const p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), O = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  let clock = 0, shown = -1;
+  /** Width to height of the window, as last drawn. */
+  let clock = 0, shown = -1, shape = 0.46;
   return {
     scene, grade, screens: [],
     pose(t, out: Pose) {
@@ -270,10 +271,12 @@ function* aeroplane(quality: Quality, narrow: boolean, still: boolean, later: La
       }
       const e = s - OUTSIDE, on = 1 - Math.exp(-e * 0.5);
       out.pos.set(0, 0, 0);
-      out.look.set(lerp(narrow ? 1.2 : 2.6, 0.4, on), lerp(0.2, narrow ? 0.25 : 0.45, on), -10);
+      // On short upright phones the contacts reach up to where the aeroplane flies: they look down a little, and it flies above them.
+      out.look.set(lerp(narrow ? 1.2 : 2.6, 0.4, on), lerp(0.2, narrow ? lerp(0.25, -0.85, smooth(0.48, 0.55, shape)) : 0.45, on), -10);
       out.roll = still ? 0 : -0.05 * Math.exp(-e * 0.8);
     },
     update(f: Frame) {
+      shape = (f.camera as THREE.PerspectiveCamera).aspect;
       // Past the end the clock runs on: the aeroplane shrinks into the light, the clouds drift.
       clock = f.t < 1 ? f.t * FLIGHT : still ? FLIGHT : Math.max(clock, FLIGHT) + f.dt;
       const s = clock, where = s < BOARD ? 0 : s < OUTSIDE ? 1 : 2, over = s >= CLOUD[1];

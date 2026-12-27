@@ -19,6 +19,8 @@ import { projectTitle, tr } from "@/lib/localize";
  * Heights are given twice: browsers from before 2022 do not know `svh`.
  */
 const link = "underline decoration-[#fbf3e2]/40 underline-offset-[0.3em] transition-colors hover:decoration-current";
+/** As high as a thumb needs. */
+const way = `inline-flex min-h-11 items-center ${link}`;
 const out = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 /** Windows as narrow as an upright phone. */
@@ -69,9 +71,9 @@ export default function Still({ locale }: { locale: Locale }) {
   const shown = new Set(journeyStops.flatMap((s) => s.projects.map((p) => p.slug)));
   const rest = projects.filter((p) => !shown.has(p.slug) && (p.caseStudy || p.links.liveStatus === "live" || p.slug === "my-ai-studio"));
   const ways = (
-    <p className="flex flex-wrap gap-x-6 gap-y-3">
-      {navItems.map((n) => <a key={n.id} href={n.href} {...(n.external ? out : {})} className={link}>{tr(n.label, locale)}{n.external ? <span className="sr-only">{tr(shellCopy.newTab, locale)}</span> : null}</a>)}
-      <a href={profile.cvPath} download className={link}>{tr(shellCopy.downloadCv, locale)}</a>
+    <p className="flex flex-wrap gap-x-6 gap-y-1">
+      {navItems.map((n) => <a key={n.id} href={n.href} {...(n.external ? out : {})} className={way}>{tr(n.label, locale)}{n.external ? <span className="sr-only">{tr(shellCopy.newTab, locale)}</span> : null}</a>)}
+      <a href={profile.cvPath} download className={way}>{tr(shellCopy.downloadCv, locale)}</a>
     </p>
   );
   return (

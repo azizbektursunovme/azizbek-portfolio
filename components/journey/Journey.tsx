@@ -323,6 +323,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           const here = new Set(list.map((l) => l.slug));
           for (const [slug, b] of tags.current) if (!here.has(slug)) { b.dataset.show = "false"; b.tabIndex = -1; }
         }
+        spots.length = 0;
         for (const l of list) {
           const b = tags.current.get(l.slug);
           if (!b) continue;
@@ -340,7 +341,10 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           // Keep the whole label on screen, below the site header.
           const half = size.w / 2 + 8;
           const x = Math.min(Math.max(l.x, half), window.innerWidth - half);
-          const y = Math.max(l.y, 76 + size.h);
+          let y = Math.max(l.y, 76 + size.h);
+          // Where they would lie on one another the later one stands above: a tap has to hit what it is meant for.
+          for (const o of spots) if (x - half < o[2] && x + half > o[0] && y - size.h < o[3] && y > o[1]) y = Math.max(o[1] - 4, 76 + size.h);
+          spots.push([x - half, y - size.h, x + half, y]);
           b.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
         }
         // The nearest site on either side that a turn of the head would bring into view.
@@ -988,8 +992,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           ) : null}
           {roam && !open ? <Stick label={copy.stick} onPush={(x, y) => { engine.current?.stick(x, y); if (x || y) setTried((t) => (t.walk ? t : { ...t, walk: true })); }} /> : null}
           <p className={cn(css.scroll, walked && css.scrollGone)} aria-hidden={walked}>
-            <span aria-hidden="true" />
-            {copy.scroll}
+            <i aria-hidden="true" />
+            <span className={css.byMouse}>{copy.scroll}</span><span className={css.byTouch}>{copy.swipe}</span>
           </p>
           <span ref={bar} className={css.bar} aria-hidden="true" />
         </div>
@@ -1050,9 +1054,9 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             <p className={css.role}>{project.role}</p>
             <h2 id="journey-card-title">{project.title}</h2>
             <p className={css.summary}>{project.summary}</p>
-            <p className={css.read}><span className={css.byMouse}>{copy.asideMouse}</span><span className={css.byTouch}>{copy.asideTouch}</span></p>
             {project.soon ? <p className={css.soon}>{copy.soon}</p> : null}
             </div>
+            <p className={css.read}><span className={css.byMouse}>{copy.asideMouse}</span><span className={css.byTouch}>{copy.asideTouch}</span></p>
             <div className={css.actions}>
               {project.caseHref ? <Link href={project.caseHref} className={css.solid}>{copy.caseStudy}</Link> : null}
               {project.liveHref ? (
@@ -1070,8 +1074,9 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
 
         {item ? (
           <div ref={card} role="dialog" aria-modal="true" aria-labelledby="journey-card-title" tabIndex={-1} className={cn(css.card, css.sheet)}>
-            <Held item={item} sample={item.samples[Math.min(sample, count - 1)]} soon={copy.soon} />
-            {item.samples[Math.min(sample, count - 1)].show.fit === "page" ? <p className={css.read}><span className={css.byMouse}>{copy.readMouse}</span><span className={css.byTouch}>{copy.readTouch}</span></p> : null}
+            <Held item={item} sample={item.samples[Math.min(sample, count - 1)]} soon={copy.soon}>
+              {item.samples[Math.min(sample, count - 1)].show.fit === "page" ? <p className={css.read}><span className={css.byMouse}>{copy.readMouse}</span><span className={css.byTouch}>{copy.readTouch}</span></p> : null}
+            </Held>
             <div className={css.pager}>
               {count > 1 ? (
                 <>
@@ -1080,7 +1085,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
                   <button type="button" className={css.turn} aria-label={copy.next} onClick={() => leaf(1)}>→</button>
                 </>
               ) : null}
-              <button type="button" className={css.line} onClick={close}>{copy.back}</button>
+              <button type="button" className={css.line} aria-label={copy.back} onClick={close}><span className={css.long}>{copy.back}</span><span className={css.short}>{copy.backShort}</span></button>
             </div>
           </div>
         ) : null}
@@ -1126,8 +1131,8 @@ function Stick({ label, onPush }: { label: string; onPush: (x: number, y: number
   );
 }
 
-/** One sample from a thing in the workshop: what it is, the facts, where it leads. */
-function Held({ item, sample, soon }: { item: RoomData["items"][number]; sample: RoomData["items"][number]["samples"][number]; soon: string }) {
+/** One sample from a thing in the workshop: what it is, the facts, where it leads. Only the text scrolls when it is long; the ways on are always in view. */
+function Held({ item, sample, soon, children }: { item: RoomData["items"][number]; sample: RoomData["items"][number]["samples"][number]; soon: string; children: React.ReactNode }) {
   const link = (l: RoomLink, i: number) => {
     const look = i ? css.line : css.solid;
     if (l.kind === "case") return <Link key={l.href} href={l.href} className={look}>{l.label}</Link>;
@@ -1135,18 +1140,21 @@ function Held({ item, sample, soon }: { item: RoomData["items"][number]; sample:
     return <a key={l.href} href={l.href} {...(l.href.startsWith("mailto:") ? {} : { target: "_blank", rel: "noopener noreferrer" })} className={look}>{l.label}</a>;
   };
   return (
-    <div className={css.held} key={sample.title + (sample.role ?? "")}>
-      <p className={css.role} style={{ color: item.glow }}>{item.name}{sample.role ? ` · ${sample.role}` : ""}</p>
-      <h2 id="journey-card-title">{sample.title}</h2>
-      {sample.text?.map((p) => <p key={p} className={css.summary}>{p}</p>)}
-      {sample.facts ? (
-        <dl className={css.facts}>
-          {sample.facts.map((f) => <div key={f.title + f.when}><dt>{f.title}</dt><dd>{f.text}</dd>{f.when ? <dd>{f.when}</dd> : null}</div>)}
-        </dl>
-      ) : null}
-      {sample.soon ? <p className={css.soon}>{soon}</p> : null}
+    <>
+      <div className={css.held} key={sample.title + (sample.role ?? "")}>
+        <p className={css.role} style={{ color: item.glow }}>{item.name}{sample.role ? ` · ${sample.role}` : ""}</p>
+        <h2 id="journey-card-title">{sample.title}</h2>
+        {sample.text?.map((p) => <p key={p} className={css.summary}>{p}</p>)}
+        {sample.facts ? (
+          <dl className={css.facts}>
+            {sample.facts.map((f) => <div key={f.title + f.when}><dt>{f.title}</dt><dd>{f.text}</dd>{f.when ? <dd>{f.when}</dd> : null}</div>)}
+          </dl>
+        ) : null}
+        {sample.soon ? <p className={css.soon}>{soon}</p> : null}
+      </div>
+      {children}
       {sample.links?.length ? <div className={css.actions}>{sample.links.map(link)}</div> : null}
-    </div>
+    </>
   );
 }
 

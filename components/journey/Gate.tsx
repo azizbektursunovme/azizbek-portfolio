@@ -103,7 +103,7 @@ export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: {
               </div>
             ))}
           </dl>
-          <h2 className={css.title}><span data-text={copy.title}>{copy.title}</span><i className={css.caret} aria-hidden="true" /></h2>
+          <h2 className={css.title}><span data-text={copy.title}>{copy.title}<i className={css.caret} aria-hidden="true" /></span></h2>
           <p className={css.calm}>{copy.calm}</p>
           <div className={css.answer}>
             <button type="button" data-yes className={css.yes} onClick={onYes} aria-disabled={state !== "shut"}>

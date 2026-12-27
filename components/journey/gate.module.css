@@ -50,7 +50,7 @@
   2.7%, 3.6% { opacity: 0.6; transform: translate3d(-0.02em, 0, 0); }
   3.7%, 100% { opacity: 0; transform: none; }
 }
-.caret { width: 0.5em; height: 0.82em; margin-left: 0.14em; background: var(--phosphor); animation: blink2 1.1s steps(1) infinite; }
+.caret { display: inline-block; width: 0.5em; height: 0.82em; margin-left: 0.14em; vertical-align: -0.08em; background: var(--phosphor); animation: blink2 1.1s steps(1) infinite; }
 @keyframes blink2 { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
 
 /* --- the one button --- */
