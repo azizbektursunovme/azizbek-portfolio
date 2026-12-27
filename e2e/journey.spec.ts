@@ -263,6 +263,7 @@ test("the workshop is walked with the mouse: turn, step, open what is pointed at
   await page.mouse.click(label.x + label.width / 2, label.y + label.height + 14);
   const card = page.getByRole("dialog");
   await expect(card).toHaveAccessibleName("Azizbek Tursunov", { timeout: 100_000 });
+  await expect(card).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 
@@ -325,6 +326,7 @@ test("in the first worlds one looks aside by dragging, and goes from site to sit
   await page.mouse.move(120, 205, { steps: 5 });
   await page.mouse.up();
   await expect(card).toHaveAccessibleName("Z&N");
+  await expect(card).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(card).toHaveAccessibleName("T-Logistics");
   await page.mouse.move(200, 260);
