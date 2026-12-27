@@ -87,7 +87,7 @@ function* city(src: [ScreenSource, ScreenSource, ScreenSource], name: string, qu
   // ---------- ground ----------
   // Phones skip the mirrored pass; their puddles look the sky and the mountains up instead.
   const light = !quality.mirror;
-  /** `fresh`: the mirror has been drawn for this very frame. */
+  /** `fresh`: how far the mirror, drawn for this very frame, is to be seen. */
   const mirror = new Mirror(quality.mirror || 1), fresh = { value: 0 };
   later(() => { mirror.dispose(); skin.dispose(); });
   const POOLS = [[0.9, -9.5, 2.1, 1.5], [-1.9, -33, 1.7, 2.3], [1.1, -46, 2.3, 1.5], [-2.4, -67, 1.7, 2.8], [-0.6, -101, 2.4, 1.9]];
@@ -106,7 +106,7 @@ function* city(src: [ScreenSource, ScreenSource, ScreenSource], name: string, qu
       col*=1.-.5*wet; rg-=.35*wet;
       if(pd>0.){ vec3 V=normalize(cameraPosition-P); float fr=.05+.95*pow(1.-clamp(V.y,0.,1.),4.); vec2 rip=(vec2(wn(U*5.+uT*.6),wn(U*5.+9.-uT*.5))-.5)*.006;
         vec3 d_=vec3(-V.x+rip.x*6.,V.y,-V.z+rip.y*6.); vec2 q_=vec2(atan(d_.x,-d_.z)/2.9+.5,(d_.y+.02)/.46); vec3 rf=mix(vec3(.7,.8,.86),vec3(.16,.36,.66),smoothstep(0.,.55,d_.y)); if(q_.y<1.){ vec4 l_=textureLod(uRange,q_,0.); rf=mix(rf,l_.rgb*l_.rgb*1.5,l_.a); }
-        ${light ? "" : "if(uFresh>.5){ vec4 mp=uMirrorM*vec4(P,1.); rf=textureLod(uMirror,mp.xy/mp.w+rip,0.).rgb; }"}
+        ${light ? "" : "if(uFresh>0.){ vec4 mp=uMirrorM*vec4(P,1.); rf=mix(rf,textureLod(uMirror,mp.xy/mp.w+rip,0.).rgb,uFresh); }"}
         col=mix(col,vec3(.035,.04,.032),pd*.9); hgt=mix(hgt,.4,pd); rg+=pd*.3; gE=rf*pd*(fr*.75+.12); }`,
   });
   // Verges rise into soft mounds away from the trodden line.
@@ -823,14 +823,19 @@ function* city(src: [ScreenSource, ScreenSource, ScreenSource], name: string, qu
     portal: withPortal ? { origin, surface, from: 0.83 } : undefined,
     grade,
     prepass(rd, eye) {
-      const z = eye.position.z;
-      const pool = (behind: number, ahead: number) => POOLS.some((p) => p[1] < z + behind && p[1] > z - ahead);
-      // In a photograph the puddles already hold their reflections. Close to one's feet none is fine enough, and the puddle itself is seen.
-      if (light || !pool(4, 34) || (photos.ready && !pool(3, 10))) return;
+      if (light) return;
+      // In a photograph the puddles already hold their reflections. Only from six metres before one's feet to where they
+      // leave the picture none is fine enough, and the puddle itself is seen: the scene is drawn a second time just there.
+      let seen = 0;
+      for (const [, at] of POOLS) {
+        const ahead = eye.position.z - at;
+        seen = Math.max(seen, photos.ready ? (ahead > 2 ? clamp((7.5 - ahead) / 1.5, 0, 1) : 0) : Number(ahead > -4 && ahead < 34));
+      }
+      if (!seen) return;
       road.visible = false;
       mirror.render(rd, scene, eye);
       road.visible = true;
-      fresh.value = 1;
+      fresh.value = seen;
     },
     shake: () => shake,
     setHover: (s) => signs.forEach((x) => (x.hovered = x.slug === s)),
