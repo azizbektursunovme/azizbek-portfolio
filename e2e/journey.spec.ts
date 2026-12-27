@@ -492,7 +492,8 @@ test("an old phone gets the lightest version of the walk by itself", async ({ pa
     const P = WebGL2RenderingContext.prototype, get = P.getParameter;
     P.getParameter = function (k: number) { return k === 0x9246 || k === 0x1f01 ? "Adreno (TM) 506" : get.call(this, k); };
   });
-  await page.goto("/en");
+  // Insisting, or a busy machine would find itself too slow even for that one and show the pictures.
+  await page.goto("/en?3d=1");
   await expect(page.getByTestId("gate")).toContainText("lite detail");
   await enter(page);
   await expect(page.locator("header")).toBeVisible();

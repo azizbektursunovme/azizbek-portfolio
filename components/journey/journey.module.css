@@ -225,7 +225,7 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
 @media (max-width: 767px), (max-aspect-ratio: 1/1) {
   .card { left: 1rem; right: 1rem; top: auto; bottom: 1rem; width: auto; max-height: 48vh; max-height: 48svh; overflow: auto; transform: none; padding: 1.25rem; animation-name: arrive3; }
   /* What stands behind it must not be read through it. */
-  .card.sheet { max-height: 50vh; max-height: 50svh; background: rgb(20 17 14 / 0.96); }
+  .card.sheet { max-height: 50vh; max-height: 50svh; background: rgb(20 17 14 / 0.975); }
   .sheet > .actions { flex: none; gap: 0.5rem; margin-top: 0.75rem; }
   .sheet > .actions a { padding-inline: 0.8rem; font-size: 0.875rem; white-space: nowrap; }
   .sheet > .pager { margin-top: 0.9rem; padding-top: 0.9rem; }
@@ -266,7 +266,11 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   .letter::before { content: ""; position: absolute; z-index: -1; inset: -5rem -1rem -1rem; background: linear-gradient(to top, rgb(58 22 32 / 0.7), rgb(58 22 32 / 0.55) 62%, transparent); pointer-events: none; }
 }
 /* On an upright phone below the desk, which has the owner's name on it. */
-@media (max-aspect-ratio: 1/1) and (min-height: 38em) { .steer { left: 1.25rem; right: 5.75rem; bottom: 13rem; min-width: 0; margin: 0; } }
+@media (max-aspect-ratio: 1/1) and (min-height: 38em) {
+  .steer { left: 1.25rem; right: 5.75rem; bottom: 13rem; min-width: 0; margin: 0; padding-inline: 1rem; }
+  .steer span { font-size: 0.8125rem; }
+}
+@media (max-aspect-ratio: 1/1) and (min-height: 38em) and (max-height: 45em) { .steer { bottom: 12.4rem; padding-block: 0.55rem 0.65rem; } .steer b { font-size: 1.125rem; } }
 /* In a low window it keeps clear of the name on the left and of the notice at the top. */
 @media (max-height: 35em) { .steer { bottom: 5.25rem; left: auto; right: 6rem; margin: 0; min-width: 15rem; padding: 0.7rem 1.2rem 0.8rem; }
   /* Between the walking stick and the world keys, clear of the notice above. */
@@ -295,7 +299,8 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   .short { display: inline; }
   /* As wide as the opened site leaves room for, and no taller than what is in it. */
   .stage .card, .stage .card.sheet { left: auto; right: 1rem; width: min(25rem, 35vw); top: 4.25rem; bottom: auto; max-height: calc(100vh - 5rem); max-height: calc(100svh - 5rem); overflow: auto; transform: none; padding: 1rem; animation-name: arrive3; }
-  .hud::before { height: 72%; background: linear-gradient(to top, rgb(8 13 18 / 0.8), rgb(8 13 18 / 0.5) 48%, transparent); }
+  /* Behind the name and the line of the world; in the workshop those are gone once one walks about. */
+  .track:not([data-roam]) .hud::before { height: 76%; background: radial-gradient(56% 104% at 15% 100%, rgb(8 13 18 / 0.84), rgb(8 13 18 / 0.6) 50%, transparent 88%); }
 }
 /* Hints: one under the other below the header, where a row of three would lie on the walking stick and the yellow button. */
 @media (max-width: 1100px) {
@@ -315,10 +320,9 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   .place { left: 6rem; }
   .aside { left: 6rem; }
   .aside[data-aside="1"] { left: auto; right: 0.75rem; }
-  .guide { top: 4.85rem; left: 50%; right: auto; transform: translateX(-50%); flex-direction: row; }
 }
-/* In the first worlds the hint lies below there, off the labels. */
-@media (max-height: 35em) and (min-aspect-ratio: 1/1) { .track:not([data-roam]) .guide { top: auto; bottom: 1.25rem; } }
+/* The hints lie at the bottom there, off the labels and off the desk. */
+@media (max-height: 35em) and (min-aspect-ratio: 1/1) { .hud .guide { top: auto; bottom: 0.9rem; } }
 @media (max-height: 25em) and (min-aspect-ratio: 1/1) {
   .letter { bottom: 0.5rem; }
   .letter h2 { margin-bottom: 0.6rem; font-size: 1.75rem; }
