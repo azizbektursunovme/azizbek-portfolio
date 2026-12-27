@@ -9,6 +9,7 @@ import type { Grade } from "./util";
 export class Views {
   private gone = new AbortController();
   private asked = false;
+  private night = false;
   private none = Object.assign(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), { needsUpdate: true });
   readonly uniforms = {
     uStar: { value: this.none as THREE.Texture }, uCityDay: { value: this.none as THREE.Texture }, uCityDusk: { value: this.none as THREE.Texture },
@@ -19,14 +20,24 @@ export class Views {
   constructor(g: Grade, private small: boolean) {
     this.glsl = `${ungrade(g)} uniform sampler2D uStar,uCityDay,uCityDusk; uniform vec2 uHave; vec3 shown(vec3 c){ return ungrade(pow(c,vec3(1./2.2))); }`;
   }
-  load() {
-    if (this.asked) return;
-    this.asked = true;
+  /** `day` 0..1: the evening's picture is only fetched once the lamp has been lit. */
+  load(day: number) {
+    if (this.asked && (this.night || day >= 0.99)) return;
     const u = this.uniforms, get = (name: string, put: (t: THREE.Texture) => void) => grab(this, `/journey/room/${name}${this.small ? "-s" : ""}.webp`, this.gone.signal, (t) => { t.generateMipmaps = true; put(t); });
-    get("star", (t) => { u.uStar.value = t; u.uHave.value.x = 1; });
-    const city = (k: "uCityDay" | "uCityDusk") => (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; u[k].value = t; if (u.uCityDay.value !== this.none && u.uCityDusk.value !== this.none) u.uHave.value.y = 1; };
-    get("city-day", city("uCityDay"));
-    get("city-dusk", city("uCityDusk"));
+    if (!this.asked) {
+      this.asked = true;
+      get("star", (t) => { u.uStar.value = t; u.uHave.value.x = 1; });
+      get("city-day", (t) => {
+        t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+        u.uCityDay.value = t;
+        // Until the evening's own is there.
+        if (u.uCityDusk.value === this.none) u.uCityDusk.value = t;
+        u.uHave.value.y = 1;
+      });
+    }
+    if (this.night || day >= 0.99) return;
+    this.night = true;
+    get("city-dusk", (t) => { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; u.uCityDusk.value = t; });
   }
   dispose() {
     this.gone.abort();

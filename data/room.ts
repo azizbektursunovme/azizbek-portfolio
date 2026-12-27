@@ -82,6 +82,8 @@ const own = {
 export function roomFor(locale: Locale): RoomData {
   const t = (x: Localized) => tr(x, locale);
 
+  /** The same picture as wide as a phone ever draws it (scripts/room-images.ts). */
+  const lesser = (name: string) => `/journey/room/s/${name}.webp`;
   /** A project's facts and the links it may have: its case page, its live site, never the address of one that is not out yet. */
   const work = (slug: string, show: RoomSample["show"], o: { role?: string; text?: string } = {}): RoomSample => {
     const p = getProject(slug);
@@ -125,7 +127,7 @@ export function roomFor(locale: Locale): RoomData {
       site("ai-agent-laboratory"), site("resepio"), site("xarajat"), site("convertboost-ai"), site("workers"), site("silk-road"),
     ],
     tablet: [
-      work("cleanpro", { image: "/work/cleanpro/kit.webp", fit: "whole", back: "#ffffff" }),
+      work("cleanpro", { image: "/work/cleanpro/kit.webp", small: lesser("kit"), fit: "whole", back: "#ffffff" }),
       work("cleanpro", { image: "/work/cleanpro/cards.webp", fit: "whole", back: "#1dc9a5" }, { role: t(own.cards) }),
       work("cleanpro", { image: "/work/cleanpro/supplies.webp", fit: "whole", back: "#e4f6f1" }, { role: t(own.supplies) }),
       work("cleanpro", { image: "/work/cleanpro/van.webp", fit: "whole", back: "#e9f8f4" }, { role: t(own.van) }),
@@ -139,11 +141,11 @@ export function roomFor(locale: Locale): RoomData {
       ...["t-logistics", "gfs-group", "davr-group", "fragrise", "hirara", "zandn", "8iz", "resepio", "xarajat", "ai-agent-laboratory", "convertboost-ai", "workers"].map(mobile),
     ],
     film: [film("good-idea-cargo-ads", "ad-a1-9x16", adText("ad-a1-9x16")), film("good-idea-cargo-ads", "ad-a2-9x16", adText("ad-a2-9x16")), film("gfs-ads", "ad-gfs-9x16")],
-    cards: [work("cleanpro", { image: "/work/cleanpro/card-front.webp" }, { role: t(own.front) }), work("cleanpro", { image: "/work/cleanpro/card-back.webp" }, { role: t(own.back) })],
+    cards: [work("cleanpro", { image: "/work/cleanpro/card-front.webp", small: lesser("card-front") }, { role: t(own.front) }), work("cleanpro", { image: "/work/cleanpro/card-back.webp", small: lesser("card-back") }, { role: t(own.back) })],
     truck: [work("davr-group", { image: "/journey/room/trailer-davr.webp" }, { role: t(own.trailer) })],
     frames: [
       ...["academy", "creative-post", "masterclass-post", "sushi-post", "insta-post", "banner-school", "consulting-post", "dr-azamat-post", "personal-blog"].map((n) => old(n)),
-      work("fragrise", { image: "/work/fragrise/app-social.webp" }, { role: t(own.social) }),
+      work("fragrise", { image: "/work/fragrise/app-social.webp", small: lesser("app-social") }, { role: t(own.social) }),
     ],
     rollup: [
       old("flyer"),
@@ -161,7 +163,7 @@ export function roomFor(locale: Locale): RoomData {
     clients: [{
       title: t(heroCopy.marksLabel), text: [profile.clientMarks.map((m) => m.name).join(", ")],
       links: ["davr-group", "fragrise", "cleanpro", "8iz"].map((slug) => ({ label: getProject(slug)!.client, href: `/${locale}/work/${slug}`, kind: "case" })),
-      show: { image: "/journey/room/clients.webp" },
+      show: { image: "/journey/room/clients.webp", small: lesser("clients") },
     }],
     tools: [{ title: t(aboutCopy.tools), facts: profile.tools.map((g) => ({ title: t(aboutCopy.toolGroups[g.group]), text: g.items.join(", ") })), show: {} }],
     resume: [{
@@ -171,7 +173,7 @@ export function roomFor(locale: Locale): RoomData {
         ...profile.education.map((e) => ({ title: e.school, text: e.detail || t(aboutCopy.education), when: e.years })),
         { title: t(aboutCopy.languages), text: profile.languages.map((l) => `${l.name} ${l.level}`).join(", ") },
       ],
-      links: [cv], show: { image: "/journey/room/cv.webp" },
+      links: [cv], show: { image: "/journey/room/cv.webp", small: lesser("cv") },
     }],
   };
   return {

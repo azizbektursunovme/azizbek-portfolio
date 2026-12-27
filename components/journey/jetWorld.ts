@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { asset, numbers } from "@/lib/asset";
 import { SKIN_MEAN } from "./cityShots";
 import { BOARD, FLIGHT, OUTSIDE } from "./flight";
 import { ungrade } from "./photo";
-import { clamp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type World } from "./util";
+import { screenOptions } from "./screens";
+import { clamp, handOver, lent, lerp, smooth, type Building, type Frame, type Grade, type Later, type Pose, type World } from "./util";
 import type { Quality } from "./quality";
 
 /*
@@ -49,14 +51,25 @@ const EVENING = /* glsl */ `
     vec3 e=d; float down=smoothstep(-.012,-.09,d.y); if(d.y<-.012){ vec2 f=d.xz/-d.y+uGo*down; e=normalize(vec3(f.x,-1.,f.y)); }
     vec4 k=clouds(e); return mix(c,k.rgb,smoothstep(.12,.9,k.a)); }`;
 
-export function* createJetWorld(quality: Quality, narrow: boolean, still = false): Building<World> {
+export const createJetWorld = (quality: Quality, narrow: boolean, still = false) => lent((later, end) => aeroplane(quality, narrow, still, later, end));
+function* aeroplane(quality: Quality, narrow: boolean, still: boolean, later: Later, end: () => void): Building<World> {
   const low = quality.tier === "low", scene = new THREE.Scene(), gone = new AbortController(), made: THREE.Texture[] = [];
   const grade: Grade = { lift: new THREE.Color(0.006, 0.004, 0.006), gain: new THREE.Color(1.02, 1, 0.98), saturation: 1.08, contrast: 1.16, exposure: 0.94, vignette: 0.18, grain: 0.006, bloom: 0.07, rays: 0, crt: 0, ao: 0 };
 
+  later(() => { gone.abort(); made.forEach((t) => t.dispose()); });
   // ---------- everything it needs, before anyone is let in ----------
-  const get = (url: string) => fetch(url, { signal: gone.signal }).then((r) => (r.ok ? r : Promise.reject(new Error(`${r.status} ${url}`))));
+  const fetched = (at: string) => fetch(at, { signal: gone.signal }).then((r) => (r.ok ? r : Promise.reject(new Error(`${r.status} ${at}`)))), get = (url: string) => fetched(asset(url));
   const picture = async (url: string, o: { mips?: boolean; wrap?: THREE.Wrapping; flat?: boolean } = {}) => {
-    const bmp = await createImageBitmap(await (await get(url)).blob()), t = new THREE.Texture(bmp);
+    let bmp = await createImageBitmap(await (await get(url)).blob());
+    // The lightest devices get by with half the pixels here as well (screens.ts).
+    if (screenOptions.tiny && bmp.width * bmp.height > 7e5) {
+      const big = bmp;
+      bmp = await createImageBitmap(big, { resizeWidth: Math.round(big.width * 0.7), resizeHeight: Math.round(big.height * 0.7), resizeQuality: "medium" });
+      big.close();
+    }
+    // Turned round before it came: nobody will ask for it.
+    if (gone.signal.aborted) { bmp.close(); throw new DOMException("The flight was called off", "AbortError"); }
+    const t = handOver(new THREE.Texture(bmp));
     t.flipY = false;
     if (!o.flat) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -64,14 +77,13 @@ export function* createJetWorld(quality: Quality, narrow: boolean, still = false
     if (!t.generateMipmaps) t.minFilter = THREE.LinearFilter;
     if (o.wrap) t.wrapS = t.wrapT = o.wrap;
     t.needsUpdate = true;
-    t.addEventListener("dispose", () => bmp.close());
     made.push(t);
     return t;
   };
   const s = low ? "-s" : "", tile = { wrap: THREE.RepeatWrapping };
   let data!: ArrayBuffer, day!: THREE.Texture, eve!: THREE.Texture, light!: THREE.Texture, around!: THREE.Texture, cabin!: THREE.Texture, city!: THREE.Texture, sea!: THREE.Texture, concrete!: THREE.Texture, meadow!: THREE.Texture;
   yield Promise.all([
-    get("/journey/jet/jet.bin").then((r) => r.arrayBuffer()).then((b) => (data = b)),
+    numbers("/journey/jet/jet.bin", fetched).then((b) => (data = b)),
     picture(`/journey/jet/day${s}.webp`, { flat: true }).then((t) => (day = t)), picture(`/journey/jet/evening${s}.webp`, { flat: true }).then((t) => (eve = t)),
     picture("/journey/jet/ground.webp", { flat: true }).then((t) => (light = t)), picture("/journey/jet/around.webp", { flat: true }).then((t) => (around = t)),
     // Upright phones see a narrow slice, so theirs is only that, and as sharp as the big one.
@@ -274,7 +286,8 @@ export function* createJetWorld(quality: Quality, narrow: boolean, still = false
         shown = where;
         (jet.material as THREE.ShaderMaterial).uniforms.uSheet.value = where === 2 ? eve : day;
         part(where === 2);
-        if (where === 0) { jet.position.copy(AT); jet.quaternion.identity(); jet.scale.setScalar(1); }
+        // Whoever left in the middle of a cloud finds the sky clear next time.
+        if (where === 0) { u.uMist.value = 0; jet.position.copy(AT); jet.quaternion.identity(); jet.scale.setScalar(1); }
       }
       if (where === 1) {
         const rise = Math.max(0, s - LIFT);
@@ -310,10 +323,7 @@ export function* createJetWorld(quality: Quality, narrow: boolean, still = false
       veil.visible = cover.opacity > 0.002;
       veil.position.copy(f.camera.position);
     },
-    dispose() {
-      gone.abort();
-      made.forEach((t) => t.dispose());
-    },
+    dispose: end,
   };
 }
 

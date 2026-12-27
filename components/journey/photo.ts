@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { asset, numbers } from "@/lib/asset";
 import { paint } from "./nature";
 import { forget, grab, screenOptions } from "./screens";
+import { ahead, underway } from "./traffic";
 import { clamp, smooth, type Grade } from "./util";
 
 /*
@@ -26,6 +28,8 @@ interface Slide {
   map?: THREE.Texture;
   asked: boolean;
   on: number;
+  /** Ends the fetch for this picture when it is no longer wanted. */
+  stop?: AbortController;
 }
 
 /** Undoes the colour grade of the final pass, so that a photograph comes out of it as it went in. */
@@ -44,23 +48,29 @@ export const ungrade = (g: Grade) => {
 const DEEP = /* glsl */ `
   float deepAt(sampler2D t, vec2 u){ vec2 e=.75/vec2(textureSize(t,0)), f=vec2(e.x,-e.y); return max(max(textureLod(t,u+e,0.).r,textureLod(t,u-e,0.).r),max(textureLod(t,u+f,0.).r,textureLod(t,u-f,0.).r)); }`;
 
+/** Picture pixels per screen pixel: from where on a photograph shows, and from where on it shows fully. */
+const FINE = [0.18, 0.38] as const;
+
 const LOOK = /* glsl */ `
-  uniform sampler2D uPhA,uPhB,uPhDA,uPhDB; uniform mat4 uPhMA,uPhMB; uniform vec3 uPhK; uniform vec2 uPhFine;
-  // rgb of the picture at p.xyz, a: how well it covers it.
-  vec4 slide(sampler2D map, sampler2D deep, mat4 m, vec4 p, vec3 px, vec3 py, float soft){
-    vec4 c=m*p; if(c.w<.05) return vec4(0.); vec2 u=c.xy/c.w*.5+.5; vec2 e=min(u,1.-u); float a=smoothstep(0.,.035,min(e.x,e.y)); if(a<=0.) return vec4(0.);
-    float d=soft>1.?textureLod(deep,u,0.).r:deepAt(deep,u); a*=1.-smoothstep(d*1.015+soft,d*1.03+soft*1.6+.05,c.w);
+  uniform sampler2D uPhA,uPhB,uPhDA,uPhDB; uniform vec3 uPhK; uniform vec2 uPhFine; varying vec4 vPhA,vPhB;
+  // How well a picture covers the place that its camera saw at c. gx, gy: the way across it from one pixel of the screen to the next.
+  float covers(sampler2D map, sampler2D deep, vec4 c, vec2 u, vec2 gx, vec2 gy, float soft){
+    if(c.w<.05) return 0.; vec2 e=min(u,1.-u); float a=smoothstep(0.,.035,min(e.x,e.y)); if(a<=0.) return 0.;
+    float d=soft>1.?textureLod(deep,u,0.).r:deepAt(deep,u); a*=1.-smoothstep(d*1.015+soft,d*1.03+soft*1.6+.05,c.w); if(a<=0.) return 0.;
     // How finely the picture shows this: along the coarser way, its own pixels for one on the screen.
-    vec4 cx=m*vec4(p.xyz+px,1.), cy=m*vec4(p.xyz+py,1.); vec2 gx=cx.xy/cx.w*.5+.5-u, gy=cy.xy/cy.w*.5+.5-u; vec2 sz=vec2(textureSize(map,0));
-    a*=smoothstep(uPhFine.x,uPhFine.y,sqrt(min(dot(gx*sz,gx*sz),dot(gy*sz,gy*sz)))); if(a<=0.) return vec4(0.);
-    return vec4(textureGrad(map,vec2(u.x,1.-u.y),gx*vec2(1.,-1.),gy*vec2(1.,-1.)).rgb,a); }
-  vec4 photo(vec4 p, float soft){ vec3 px=dFdx(p.xyz), py=dFdy(p.xyz);
+    vec2 sz=vec2(textureSize(map,0)); gx*=sz; gy*=sz; return a*smoothstep(uPhFine.x,uPhFine.y,sqrt(min(dot(gx,gx),dot(gy,gy)))); }
+  vec4 photo(float soft){
+    vec2 ua=vPhA.xy/vPhA.w*.5+.5, ub=vPhB.xy/vPhB.w*.5+.5, ax=dFdx(ua), ay=dFdy(ua), bx=dFdx(ub), by=dFdy(ub);
     // The nearer picture first; the other one only while they change over or where the first saw nothing.
-    vec4 a=vec4(0.), b=vec4(0.); bool first=uPhK.z<.5;
-    if(first){ if(uPhK.x>0.) a=slide(uPhA,uPhDA,uPhMA,p,px,py,soft); if(uPhK.y>0.&&(uPhK.z>0.||a.a<.99)) b=slide(uPhB,uPhDB,uPhMB,p,px,py,soft); }
-    else { if(uPhK.y>0.) b=slide(uPhB,uPhDB,uPhMB,p,px,py,soft); if(uPhK.x>0.&&(uPhK.z<1.||b.a<.99)) a=slide(uPhA,uPhDA,uPhMA,p,px,py,soft); }
-    a.a*=uPhK.x; b.a*=uPhK.y; float wa=a.a*max(1.-uPhK.z,.004), wb=b.a*max(uPhK.z,.004), w=wa+wb; if(w<1e-5) return vec4(0.);
-    vec3 c=(a.rgb*wa+b.rgb*wb)/w; return vec4(ungrade(pow(c,vec3(1./2.2))),max(a.a,b.a)); }`;
+    bool first=uPhK.z<.5, both=uPhK.z>0.&&uPhK.z<1.; vec3 ca=vec3(0.), cb=vec3(0.); float a=0., b=0.;
+    // Read out here, where all pixels go the same way, the graphics chip finds the sharpness by itself. That is by far the cheapest.
+    if(first||both) ca=texture(uPhA,vec2(ua.x,1.-ua.y)).rgb; if(!first||both) cb=texture(uPhB,vec2(ub.x,1.-ub.y)).rgb;
+    if(first){ if(uPhK.x>0.) a=covers(uPhA,uPhDA,vPhA,ua,ax,ay,soft);
+      if(uPhK.y>0.&&(both||a<.99)){ b=covers(uPhB,uPhDB,vPhB,ub,bx,by,soft); if(!both&&b>0.) cb=textureGrad(uPhB,vec2(ub.x,1.-ub.y),bx*vec2(1.,-1.),by*vec2(1.,-1.)).rgb; } }
+    else { if(uPhK.y>0.) b=covers(uPhB,uPhDB,vPhB,ub,bx,by,soft);
+      if(uPhK.x>0.&&(both||b<.99)){ a=covers(uPhA,uPhDA,vPhA,ua,ax,ay,soft); if(!both&&a>0.) ca=textureGrad(uPhA,vec2(ua.x,1.-ua.y),ax*vec2(1.,-1.),ay*vec2(1.,-1.)).rgb; } }
+    a*=uPhK.x; b*=uPhK.y; float wa=a*max(1.-uPhK.z,.004), wb=b*max(uPhK.z,.004), w=wa+wb; if(w<1e-5) return vec4(0.);
+    return vec4(ungrade(pow((ca*wa+cb*wb)/w,vec3(1./2.2))),max(a,b)); }`;
 
 /** Sky and mountains have one picture for the whole way, looked up by direction: clouds must not change from place to place. */
 const SKY = /* glsl */ `
@@ -79,7 +89,7 @@ export class Photos {
   constructor(shots: Shot[], private sky: Shot, g: Grade, private small: boolean) {
     const size = small ? 512 : 1024;
     // The lightest devices compare one distance instead of four, and never mix two pictures without need.
-    this.glsl = ungrade(g) + DEEP + (screenOptions.tiny ? LOOK.replace("soft>1.?textureLod(deep,u,0.).r:deepAt(deep,u)", "textureLod(deep,u,0.).r*1.01").replaceAll("a.a<.99", "a.a<.6").replaceAll("b.a<.99", "b.a<.6") : LOOK);
+    this.glsl = ungrade(g) + DEEP + (screenOptions.tiny ? LOOK.replace("soft>1.?textureLod(deep,u,0.).r:deepAt(deep,u)", "textureLod(deep,u,0.).r*1.01").replace("a<.99", "a<.6").replace("b<.99", "b<.6") : LOOK);
     this.slides = shots.map((shot) => {
       return {
         shot, matrix: this.matrix(shot), asked: false, on: 0,
@@ -89,11 +99,16 @@ export class Photos {
     this.uniforms = {
       uPhA: { value: this.none as THREE.Texture }, uPhB: { value: this.none as THREE.Texture }, uPhDA: { value: this.none as THREE.Texture }, uPhDB: { value: this.none as THREE.Texture },
       uPhMA: { value: new THREE.Matrix4() }, uPhMB: { value: new THREE.Matrix4() }, uPhK: { value: new THREE.Vector3() },
-      // Below the first number of picture pixels per screen pixel the drawn surface shows, above the second the picture.
-      uPhFine: { value: new THREE.Vector2(0.18, 0.38) },
+      // Below the first number of picture pixels per screen pixel the drawn surface shows, above the second the picture (see `sharp`).
+      uPhFine: { value: new THREE.Vector2(...FINE) },
       uPhSky: { value: this.none as THREE.Texture }, uPhSM: { value: this.matrix(sky) }, uPhS: { value: 0 },
     };
   }
+  /**
+   * The picture is judged by the pixels of the screen, `over` of them drawn for each: when the visitor stands still the
+   * scene is drawn finer than it is shown, and that is no reason for the photographs to give way.
+   */
+  sharp(over: number) { this.uniforms.uPhFine.value.set(...FINE).divideScalar(Math.max(1, over)); }
   private matrix(s: Shot) { const c = this.camera(s); return new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); }
   private camera(s: Shot) {
     const c = new THREE.PerspectiveCamera(s.fov, 16 / 9, 0.1, 420);
@@ -117,27 +132,27 @@ export class Photos {
       for (const m of [mesh.material].flat()) {
         if (done.has(m) || (m as THREE.ShaderMaterial).isShaderMaterial || skip(o, m)) continue;
         done.add(m);
-        const before = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m), cut = leaf(m);
+        const before = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m), cut = leaf(m), over = m.userData.over as string | undefined;
         m.onBeforeCompile = (s, r) => {
           before.call(m, s, r);
           Object.assign(s.uniforms, this.uniforms);
-          s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vPhoto;").replace("#include <project_vertex>", `#include <project_vertex>
+          s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nuniform mat4 uPhMA,uPhMB; varying vec4 vPhA,vPhB; ${over ? "varying vec3 vPhoto;" : ""}`).replace("#include <project_vertex>", `#include <project_vertex>
             { vec4 p_=vec4(position,1.);
             #ifdef USE_INSTANCING
             p_=instanceMatrix*p_;
             #endif
-            vPhoto=(modelMatrix*p_).xyz; }`);
-          // `over`: what is painted on the picture itself, such as lettering no picture should have to spell.
+            p_=modelMatrix*p_; vPhA=uPhMA*p_; vPhB=uPhMB*p_; ${over ? "vPhoto=p_.xyz;" : ""} }`);
+          // What is painted on the picture itself, such as lettering no picture should have to spell.
           // A leaf that lands on a piece of sky in the picture was not there: no plant is that blue.
           const sky = cut ? "ph_.a*=1.-step(1.03,ph_.b/max(ph_.g,1e-4));" : "";
-          const look = `vec4 ph_=photo(vec4(vPhoto,1.),${cut ? "1.2" : ".1"}); ${sky} ${m.userData.over ?? ""} if(ph_.a>.995){ gl_FragColor=vec4(ph_.rgb,1.); return; }`;
+          const look = `vec4 ph_=photo(${cut ? "1.2" : ".1"}); ${sky} ${over ?? ""} if(ph_.a>.995){ gl_FragColor=vec4(ph_.rgb,1.); return; }`;
           s.fragmentShader = s.fragmentShader
-            .replace("#include <common>", `#include <common>\nvarying vec3 vPhoto; ${this.glsl}`)
+            .replace("#include <common>", `#include <common>\n${over ? "varying vec3 vPhoto;" : ""} ${this.glsl}`)
             .replace(cut ? "#include <alphatest_fragment>" : "#include <clipping_planes_fragment>", (x) => `${x}\n${look}`)
             // What is drawn is brighter and more colourful than what is photographed; side by side they have to agree.
             .replace("#include <opaque_fragment>", `#include <opaque_fragment>\n{ vec3 c_=gl_FragColor.rgb; c_=mix(vec3(dot(c_,vec3(.3,.6,.1))),c_,.86)*${cut ? ".6" : ".78"}; gl_FragColor.rgb=mix(c_,ph_.rgb,ph_.a); }`);
         };
-        m.customProgramCacheKey = () => `${key()}|photo${cut}${m.userData.over ? "over" : ""}`;
+        m.customProgramCacheKey = () => `${key()}|photo${cut}${over ? "over" : ""}`;
         m.needsUpdate = true;
       }
     });
@@ -145,11 +160,15 @@ export class Photos {
   /** For the sky's own shader: declares skyPhoto(vec3 direction). */
   get head() { return this.glsl.slice(0, this.glsl.indexOf(DEEP)) + SKY; }
 
-  /** The sky and the first two pictures, so that the way starts complete. Gives up quietly: the drawn city is still there. */
-  first() {
-    if (!this.slides.length) return Promise.resolve();
-    const get = (s: Shot) => fetch(this.small ? s.small : s.image, { signal: this.gone.signal }).then((r) => r.blob()).catch(() => {});
-    return Promise.race([Promise.all([this.sky, ...this.slides.slice(0, 2).map((s) => s.shot)].map(get)), new Promise((r) => setTimeout(r, 12000))]);
+  /** Asks for the sky and the first two pictures, so that the way starts complete. Call the answer to wait for them; it gives up quietly: the drawn city is still there. */
+  first(): () => Promise<unknown> {
+    if (!this.slides.length) return () => Promise.resolve();
+    const get = (s: Shot) => fetch(asset(this.small ? s.small : s.image), { signal: this.gone.signal }).then((r) => r.blob()).catch(() => {});
+    const all = Promise.all([this.sky, ...this.slides.slice(0, 2).map((s) => s.shot)].map(get));
+    underway(all);
+    // Then the next few, while the visitor is still in the valley: at a brisk pace they would all come too late over a slow line.
+    if (this.small) void all.then(() => ahead(this.slides.slice(2, 6).map((s) => s.shot.small), this.gone.signal));
+    return () => Promise.race([all, new Promise((r) => setTimeout(r, 12000))]);
   }
 
   /** One step per picture: how far away everything is, seen from where it was taken. */
@@ -212,8 +231,10 @@ export class Photos {
       const want = near && k >= i - 1 && k <= i + 2;
       if (want && !s.asked) {
         s.asked = true;
-        grab(s, this.small ? s.shot.small : s.shot.image, this.gone.signal, (t) => { t.generateMipmaps = true; s.map = t; });
+        s.stop = new AbortController();
+        grab(s, this.small ? s.shot.small : s.shot.image, s.stop.signal, (t) => { t.generateMipmaps = true; s.map = t; });
       } else if (!want && s.asked && (k < i - 2 || k > i + 3)) {
+        s.stop?.abort();
         forget(s);
         s.map?.dispose();
         s.map = undefined;
@@ -232,13 +253,13 @@ export class Photos {
     u.uPhK.value.set(a.on, a === b ? 0 : b.on, a === b ? 0 : smooth(0.3, 0.8, way));
   }
   /** True once the first pictures are up. */
-  get ready() { return (this.slides[0]?.on ?? 0) > 0; }
+  get ready() { return this.slides.some((s) => s.on > 0); }
 
   dispose() {
     this.gone.abort();
     forget(this);
     if (this.uniforms.uPhSky.value !== this.none) this.uniforms.uPhSky.value.dispose();
-    for (const s of this.slides) { forget(s); s.map?.dispose(); s.depth.dispose(); }
+    for (const s of this.slides) { s.stop?.abort(); forget(s); s.map?.dispose(); s.depth.dispose(); }
     this.none.dispose();
   }
 }
@@ -263,6 +284,7 @@ export class RoomPhotos {
   private none = Object.assign(new THREE.DataTexture(new Uint8Array([120, 110, 95, 255]), 1, 1), { needsUpdate: true });
   private gone = new AbortController();
   private corners?: ArrayBuffer;
+  private room?: THREE.Object3D;
   private asked = false;
   private night = false;
   private fits = false;
@@ -279,12 +301,14 @@ export class RoomPhotos {
 
   /** Fetches what is needed to begin with. */
   async first() {
-    const get = (u: string) => fetch(u, { signal: this.gone.signal }).then((r) => (r.ok ? r : Promise.reject()));
-    const all = Promise.all([get(this.sheet.corners).then((r) => r.arrayBuffer()).then((b) => (this.corners = b)), get(this.low ? this.sheet.small : this.sheet.image).then((r) => r.blob())]);
+    const once = (u: string) => fetch(u, { signal: this.gone.signal }).then((r) => (r.ok ? r : Promise.reject(new Error(`${r.status} ${u}`))));
+    const get = async (u: string) => { for (let n = 1; ; n++) try { return await once(u); } catch (err) { if (n > 3 || this.gone.signal.aborted) throw err; await new Promise((r) => setTimeout(r, 2000)); } };
+    const all = Promise.all([numbers(this.sheet.corners, get).then((b) => (this.corners = b)), get(asset(this.low ? this.sheet.small : this.sheet.image)).then((r) => r.blob())]);
     await Promise.race([all.catch(() => {}), new Promise((r) => setTimeout(r, 12000))]);
   }
   /** Tells every corner of the room its place on the sheet. If the room is not the one the sheet was made for, it stays drawn. */
   fit(scene: THREE.Object3D) {
+    this.room = scene;
     if (!this.corners) return;
     const list: THREE.Mesh[] = [], n = new Uint32Array(this.corners, 0, 1)[0], counts = new Uint32Array(this.corners, 4, n);
     scene.traverse((o) => { if (((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.real) list.push(o as THREE.Mesh); });
@@ -292,7 +316,7 @@ export class RoomPhotos {
     if (list.length !== n || list.some((m, i) => size(m.geometry) !== counts[i])) return console.warn("The workshop has changed: its photographs have to be made again (docs/photographs.md).");
     let at = 4 + n * 4;
     list.forEach((m, i) => {
-      if (m.geometry.index) m.geometry = m.geometry.toNonIndexed();
+      if (m.geometry.index) { const old = m.geometry; m.geometry = old.toNonIndexed(); old.dispose(); }
       m.geometry.setAttribute("sheet", new THREE.BufferAttribute(new Uint16Array(this.corners!, at, counts[i] * 2), 2, true));
       at += counts[i] * 4;
     });
@@ -300,6 +324,8 @@ export class RoomPhotos {
   }
   /** `day` 0..1. */
   update(day: number) {
+    // The corners came late, over a slow line.
+    if (!this.fits && this.corners && this.room) { this.fit(this.room); this.room = undefined; }
     if (!this.fits) return;
     const u = this.uniforms, load = (url: string, to: { value: THREE.Texture }) => grab(this, url, this.gone.signal, (t) => { t.generateMipmaps = true; to.value = t; });
     if (!this.asked) { this.asked = true; load(this.low ? this.sheet.small : this.sheet.image, u.uRp); }

@@ -30,12 +30,13 @@ def room(seconds, bright, early=()):
     for d, g in early: h[int(d * RATE)] += g * np.array([1, .8]) * 6
     return h / np.sqrt((h ** 2).sum(0))
 def wet(x, h, mix): return x + fftconvolve(x, h, axes=0)[:len(x)] * mix
-def save(x, path, kbps, lufs=None, peak=.89):
+def save(x, path, how, lufs=None, peak=.89):
+    # how: what the mp3 encoder is told about quality and rate
     x = x - x.mean(0); m = np.abs(x).max()
     raw = path + '.f32'; (x.astype('<f4')).tofile(raw); src = ['-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', raw]
     gain = 0.
     if lufs is not None:
         e = subprocess.run(['ffmpeg', '-hide_banner', *src, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr; now = float(e.rsplit('I:', 1)[1].split('LUFS')[0]); gain = lufs - now
     if 20 * np.log10(m) + gain > 20 * np.log10(peak): print('limited by', round(20 * np.log10(m) + gain - 20 * np.log10(peak), 1), 'dB')
-    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', *src, '-af', f'volume={gain}dB,alimiter=limit={peak}:attack=4:release=80:level=false', '-c:a', 'libmp3lame', '-b:a', f'{kbps}k', '-ar', '44100', path], check=True); os.remove(raw)
+    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', *src, '-af', f'volume={gain}dB,alimiter=limit={peak}:attack=4:release=80:level=false', '-c:a', 'libmp3lame', *how.split(), path], check=True); os.remove(raw)
     e = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr; s = e.rsplit('Summary', 1)[1].split(); print(os.path.basename(path), os.path.getsize(path) // 1024, 'kB', ' '.join(s[1:40]))

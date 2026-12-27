@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { box, merge } from "./cityParts";
-import { clamp, lerp, smooth } from "./util";
+import { clamp, lerp, smooth, type Building } from "./util";
 
 /*
  * Made-up everyday vehicles, lofted from side profiles: smooth body panels,
@@ -22,7 +22,8 @@ export const HATCH: VehicleShape = { L: 3.85, W: 1.62, belt: 0.93, roof: 1.46, h
 export const VAN: VehicleShape = { L: 4.7, W: 1.84, belt: 1.12, roof: 2.06, hood: 1.06, tail: 1.12, glass: [-2.3, -2.22, 0.86, 1.62], wheels: [-1.45, 1.5], pillars: [-0.1], panel: true };
 
 /** `detail`: 2 up close on strong machines, 1 up close elsewhere, 0 from afar. */
-export function vehicle(s: VehicleShape, detail: 0 | 1 | 2 = 2) {
+export type Vehicle = Record<"paint" | "glass" | "dark" | "metal" | "lamps" | "tail", THREE.BufferGeometry>;
+export function* vehicle(s: VehicleShape, detail: 0 | 1 | 2 = 2): Building<Vehicle> {
   const NX = [26, 60, 110][detail], NR = [12, 24, 40][detail], R = 0.37, hw = s.W / 2;
   const z0 = -s.L / 2, z1 = s.L / 2;
   const build = (point: (i: number, j: number) => [number, number, number], ni: number, nj: number, kind: (i: number, j: number, c: THREE.Vector3) => 0 | 1 | 2) => {
@@ -44,7 +45,7 @@ export function vehicle(s: VehicleShape, detail: 0 | 1 | 2 = 2) {
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
     g.setIndex(all);
     g.computeVertexNormals();
-    return idx.map((ii) => { const x = g.clone(); x.setIndex(ii); return x.toNonIndexed(); });
+    return idx.map((ii) => { const x = g.clone(); x.setIndex(ii); return x; });
   };
 
   // Lower body.
@@ -78,6 +79,7 @@ export function vehicle(s: VehicleShape, detail: 0 | 1 | 2 = 2) {
     (_, __, c) => (Math.abs(c.x) > hw * 0.72 && inArch(c.y, c.z, 0) ? 2 : 0),
   );
 
+  yield;
   // Nose and tail panels close the shell, slightly domed.
   const cap = (z: number, e: number) => {
     const w = width(z), lo = 0.36, hi = deck(z) + 0.02, P: number[] = [], I: number[] = [];
@@ -94,7 +96,7 @@ export function vehicle(s: VehicleShape, detail: 0 | 1 | 2 = 2) {
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
     g.setIndex(I);
     g.computeVertexNormals();
-    return g.toNonIndexed();
+    return g;
   };
 
   // Cabin.
@@ -136,7 +138,8 @@ export function vehicle(s: VehicleShape, detail: 0 | 1 | 2 = 2) {
     },
   );
 
-  const strip = (g: THREE.BufferGeometry) => { const x = g.index ? g.toNonIndexed() : g; x.deleteAttribute("uv"); return x; };
+  yield;
+  const strip = (g: THREE.BufferGeometry) => { g.deleteAttribute("uv"); return g; };
   const m = (l: THREE.BufferGeometry[]) => merge(l.map(strip));
   const dark: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [];
   for (const wz of s.wheels)
@@ -163,5 +166,8 @@ export function vehicle(s: VehicleShape, detail: 0 | 1 | 2 = 2) {
     lamps.push(new THREE.SphereGeometry(0.12, 14, 10).scale(1.25, 0.56, 0.42).translate(sx * hw * 0.6, s.hood - 0.25, z1 - 0.035));
     tail.push(box(0.3, 0.14, 0.05, sx * hw * 0.66, s.tail - 0.27, z0 - 0.01));
   }
-  return { paint: m([body[0], cabin[0], cap(z0, -1), cap(z1, 1)]), glass: strip(cabin[1]), dark: m(dark), metal: m(metal), lamps: m(lamps), tail: m(tail) };
+  yield;
+  const paint = m([body[0], cabin[0], cap(z0, -1), cap(z1, 1)]);
+  yield;
+  return { paint, glass: strip(cabin[1]), dark: m(dark), metal: m(metal), lamps: m(lamps), tail: m(tail) };
 }

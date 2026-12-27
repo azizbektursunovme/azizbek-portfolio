@@ -7,11 +7,11 @@ import { cloudSky, Lamps, leafMaterial, type Glow } from "./nature";
 import { makeMotes, makePortalSurface } from "./parts";
 import { bay, box, CELL_H, CELL_W, dome, merge, openRoom, shelter, tram, tree } from "./cityParts";
 import { borrowAtlas, Foliage, leafPhotos, loadSkins, prepareSurfaces, weathered } from "./weather";
-import { canvas, chunked, clamp, damp, fbm, lerp, noise2, rng, sliced, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
+import { canvas, chunked, clamp, damp, fbm, handOver, lent, lerp, noise2, rng, sliced, smooth, type Building, type Frame, type Grade, type Later, type Pose, type ScreenHandle, type World } from "./util";
 import { Photos } from "./photo";
 import type { Quality } from "./quality";
 import { Mirror } from "./mirror";
-import { HATCH, SEDAN, VAN, vehicle } from "./vehicles";
+import { HATCH, SEDAN, VAN, vehicle, type Vehicle } from "./vehicles";
 import type { PortalInfo } from "./voxelWorld";
 
 /*
@@ -41,7 +41,8 @@ const TREES: [number, number, number, number][] = [[-8.4, -9, 10.5, 3], [8.8, -1
 
 type City = World & { portal?: PortalInfo; shake: () => number; setHover: (s: string | null) => void };
 
-export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource], name: string, quality: Quality, withPortal: boolean): Building<City> {
+export const createCityWorld = (src: [ScreenSource, ScreenSource, ScreenSource], name: string, quality: Quality, withPortal: boolean) => lent((later, end) => city(src, name, quality, withPortal, later, end));
+function* city(src: [ScreenSource, ScreenSource, ScreenSource], name: string, quality: Quality, withPortal: boolean, later: Later, end: () => void): Building<City> {
   const { detail } = quality;
   const scene = new THREE.Scene();
   const fog = new THREE.FogExp2(0xffffff, 0.0031);
@@ -54,8 +55,17 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const shot = CITY_SHOTS.length > 0;
   const grade: Grade = { lift: new THREE.Color(0.002, 0.005, 0.007), gain: new THREE.Color(1.02, 1.0, 0.985), saturation: 1.16, contrast: 1.2, exposure: 1.3, vignette: shot ? 0.05 : 0.14, grain: 0.004, bloom: shot ? 0.02 : 0.13, rays: shot ? 0 : 0.3, crt: 0, ao: shot ? 0 : 0.75 };
   const photos = new Photos(CITY_SHOTS, CITY_SKY, grade, quality.tier === "low");
+  later(() => photos.dispose());
+  // Everything it needs from the network is asked for at once; the houses go up in the meantime.
+  const tiles = shot ? loadSkins((k) => `/journey/city/${k}${quality.tier === "low" ? "-s" : ""}.webp`, SKIN_MEAN) : null, gone = new AbortController();
+  const plants = shot ? leafPhotos(`/journey/city/plants${quality.tier === "low" ? "-s" : ""}.webp`, gone.signal) : null, views = photos.first();
+  later(() => { gone.abort(); tiles?.dispose(); });
   const range = mountains(quality.tier === "low" ? 1536 : quality.tier === "mid" ? 2560 : 4096);
+  later(() => range.dispose());
   const sky = cloudSky(DAY, sunDir, quality.tier === "low" ? 1024 : quality.tier === "mid" ? 2048 : 4096, { heap: 0.485, horizon: range.horizon, photo: photos });
+  later(() => sky.dispose());
+  // How finely the scene is being drawn is known best while it is.
+  sky.dome.onBeforeRender = (r) => { const to = r.getRenderTarget(); if (to) photos.sharp(to.height / r.domElement.height); };
   scene.add(sky.dome);
   const skin = prepareSurfaces(quality.tier === "low" ? 512 : 1024, quality.tier === "high" ? 4 : 1, { up: new THREE.Color(0.46, 0.58, 0.72), side: new THREE.Color(0.46, 0.51, 0.53) });
   scene.add(new THREE.HemisphereLight("#dcebf8", "#8b8c66", 1.7));
@@ -78,6 +88,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   // Phones skip the mirrored pass; their puddles look the sky and the mountains up instead.
   const light = !quality.mirror;
   const mirror = new Mirror(quality.mirror || 1);
+  later(() => { mirror.dispose(); skin.dispose(); });
   const POOLS = [[0.9, -9.5, 2.1, 1.5], [-1.9, -33, 1.7, 2.3], [1.1, -46, 2.3, 1.5], [-2.4, -67, 1.7, 2.8], [-0.6, -101, 2.4, 1.9]];
   const asphalt = weathered({
     color: "#7d7a72", color2: "#64625c", rough: 0.95, bump: 2.2, moss: 0.28, skins: ["asphalt", "meadow"],
@@ -114,10 +125,12 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   land.computeVertexNormals();
   yield;
   const lane = new THREE.Mesh(land, asphalt);
+  lane.renderOrder = -1;
   lane.receiveShadow = true;
   const road = yield* sliced(lane, 40);
   const field = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -0.04, -170), asphalt);
   field.receiveShadow = true;
+  field.renderOrder = -1;
   road.add(field);
   scene.add(road);
   const paving = weathered({
@@ -126,6 +139,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   });
   const walks = new THREE.Mesh(merge([-1, 1].flatMap((s) => [box(7.4, 0.62, 180, s * 10.4, 0, -72), box(0.26, 0.68, 180, s * 6.58, 0, -72)])), paving);
   walks.receiveShadow = true;
+  walks.renderOrder = -2;
   scene.add(walks);
   const steel = weathered({ color: "#8a7a6a", color2: "#6d5a48", rough: 0.42, metal: 0.75, rust: 0.7, bump: 0.6 });
   const rail = weathered({ color: "#6e6358", color2: "#4b4038", rough: 0.72, metal: 0.45, rust: 0.8, bump: 0.8, moss: 0.4 });
@@ -172,11 +186,12 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   // Phones pay more for a draw call than for a few hidden triangles.
   const span = quality.tier === "low" ? 75 : 40;
   /** One instanced mesh per stretch of the avenue, so what is behind the visitor costs nothing. */
-  function* inst(g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], cast = true, far?: THREE.BufferGeometry | null) {
+  function* inst(g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], cast = true, far?: THREE.BufferGeometry | null, order = -4) {
     const mesh = new THREE.InstancedMesh(g, m, list.length);
     list.forEach((x, i) => mesh.setMatrixAt(i, x));
     mesh.castShadow = cast;
     mesh.receiveShadow = true;
+    mesh.renderOrder = order;
     // Small parts stay out of the puddle mirror (layer 0 only).
     if (!cast) mesh.layers.set(1);
     yield;
@@ -186,11 +201,11 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   for (const k of kinds) {
     const g = bay(k), far = bay(k, true);
     yield* inst(g.wall, concrete, mats[k]);
-    yield* inst(g.glass, pane, mats[k], false);
-    yield* inst(g.frame, joinery, mats[k], false);
-    if (g.screen) yield* inst(g.screen, pale, mats[k], true, far.screen);
+    yield* inst(g.glass, pane, mats[k], false, null, -5);
+    yield* inst(g.frame, joinery, mats[k], false, null, -5);
+    if (g.screen) yield* inst(g.screen, pale, mats[k], true, far.screen, -5);
   }
-  yield* inst(new THREE.BoxGeometry(CELL_W, CELL_H, DEPTH), concrete, rooms);
+  yield* inst(new THREE.BoxGeometry(CELL_W, CELL_H, DEPTH), concrete, rooms, true, null, -3);
   yield* inst(box(CELL_W + 0.1, 0.62, DEPTH + 1.8, 0, 0.25, 0), concrete, roofs);
   const paper = weathered({
     color: "#ffffff", color2: "#e4ddcc", rough: 0.95, bump: 0.5, streak: 0.7, side: THREE.DoubleSide,
@@ -229,12 +244,16 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
 
   // ---------- greenery ----------
   yield;
-  const drawn = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1), release = drawn.release;
-  let real: THREE.Texture | null = null;
-  const tiles = shot ? loadSkins((k) => `/journey/city/${k}${quality.tier === "low" ? "-s" : ""}.webp`, SKIN_MEAN) : null;
-  if (tiles) yield tiles.ready;
-  if (shot) yield leafPhotos(`/journey/city/plants${quality.tier === "low" ? "-s" : ""}.webp`).then((t) => { real = t; });
-  const atlas: THREE.Texture = real ?? drawn.atlas;
+  let atlas: THREE.Texture | null = null;
+  if (tiles) yield tiles.ready();
+  if (plants) yield plants().then((t) => { atlas = t; });
+  if (atlas) later(() => atlas!.dispose());
+  else {
+    // Without the photographed plants the painted ones do.
+    const drawn = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1);
+    later(drawn.release);
+    atlas = drawn.atlas;
+  }
   const glows: Glow[] = [];
   const lamps = new Lamps(glows, quality.tier === "high" ? 3 : 2);
   scene.add(...lamps.lights);
@@ -300,11 +319,12 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     }
   }
   const bark = weathered({ color: "#6b5a45", color2: "#4a3e30", rough: 0.95, bump: 2, moss: 0.8, extra: `float g_=wf(vec2((A.x>A.z?P.z:P.x)*9.,P.y*1.1)); col*=.55+.8*g_; hgt+=g_*1.6;` });
-  const plant = (x: number, z: number, h: number, seed: number, y = 0) => {
-    const t = tree(seed, h, 0.95);
+  function* plant(x: number, z: number, h: number, seed: number, y = 0): Building<void> {
+    const t = yield* tree(seed, h, 0.95);
     const w = new THREE.Mesh(t.wood, bark);
     w.position.set(x, y, z);
     w.castShadow = w.receiveShadow = true;
+    w.renderOrder = -6;
     scene.add(w);
     for (const tip of t.tips) {
       const k = Math.max(1, Math.round(4 * lerp(0.6, 1.15, detail)));
@@ -315,10 +335,10 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         grow(crowns, tip.clone().add(o).add(w.position), q.clone(), s, s, 1, clamp(0.25 + (tip.y / h) * 0.55 + rnd(-0.2, 0.25)));
       }
     }
-  };
+  }
   for (const [x, z, h, seed] of TREES) {
     yield;
-    plant(x, z, h, seed);
+    yield* plant(x, z, h, seed);
   }
 
   // Cables across the avenue, with vines hanging from them.
@@ -343,13 +363,13 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       parts.push(new THREE.TubeGeometry(c, 10, 0.05, 6), new THREE.SphereGeometry(0.3, 12, 8, 0, 6.3, 0, 1.6).scale(1.5, 0.6, 0.8).translate(s * 1.65, 7.95, 0));
     }
     const list = [[-6.95, -4, 0], [6.95, -26, 0.03], [-6.95, -39, -0.05], [6.95, -61, 0.13], [-6.95, -82, 0.02], [6.95, -98, -0.04]].map(([x, z, tilt]) => new THREE.Matrix4().compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, x > 0 ? 0.1 : -0.1, tilt * 0.8)), v1));
-    yield* inst(merge(parts), steel, list);
+    yield* inst(merge(parts), steel, list, true, null, -6);
   }
 
   // ---------- abandoned cars ----------
   {
-    const shapes: ReturnType<typeof vehicle>[] = [], distant: ReturnType<typeof vehicle>[] = [];
-    for (const s of [SEDAN, HATCH, VAN]) { yield; shapes.push(vehicle(s, quality.tier === "high" ? 2 : 1)); distant.push(vehicle(s, 0)); }
+    const shapes: Vehicle[] = [], distant: Vehicle[] = [];
+    for (const s of [SEDAN, HATCH, VAN]) { yield; shapes.push(yield* vehicle(s, quality.tier === "high" ? 2 : 1)); yield; distant.push(yield* vehicle(s, 0)); }
     yield;
     const paints = ["#8fa3a6", "#a9543c", "#cfc8b6", "#5f7788", "#b39a5e", "#7d8f7a"];
     const glassM = weathered({ color: "#39444a", color2: "#1c2326", rough: 0.1, bump: 0.12, env: 1.5, extra: `float d_=smoothstep(.35,.8,fine*.7+big*.3); col=mix(col,vec3(.33,.31,.25),d_*.55); rg+=d_*.55; float w_=crack(U*2.2+vId*9.); col+=vec3(.25)*(1.-smoothstep(.004,.02,w_))*smoothstep(.6,.7,big);` });
@@ -383,6 +403,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         away.add(m);
       }
       g.addLevel(close, 0).addLevel(away, 30, 0.08);
+      for (const m of [...close.children, ...away.children]) m.renderOrder = -12;
       g.position.set(x, groundY(x, z) - 0.12, z);
       g.rotation.set(0.02 * ((i % 3) - 1), a, 0.035 * ((i % 4) - 1.5));
       scene.add(g);
@@ -414,6 +435,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     for (const [geo, mat] of [[t.low, red], [t.high, cream], [t.glass, gl], [t.dark, dk]] as const) {
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = m.receiveShadow = true;
+      m.renderOrder = -6;
       g.add(m);
     }
     g.position.set(2.75, 0, -74);
@@ -461,6 +483,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     const wall = new THREE.Mesh(s.concrete, concrete), tiles = new THREE.Mesh(s.mosaic, mosaic);
     wall.castShadow = wall.receiveShadow = tiles.receiveShadow = true;
     g.add(wall, tiles);
+    wall.renderOrder = tiles.renderOrder = -6;
     g.position.copy(at);
     g.rotation.y = -Math.PI / 2;
     scene.add(g);
@@ -501,7 +524,9 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
 
   yield;
   // ---------- the city beyond ----------
-  scene.add(landmarks());
+  const beyond = landmarks();
+  beyond.children.forEach((o) => (o.renderOrder = -2));
+  scene.add(beyond);
 
   // ---------- turquoise dome closing the view ----------
   {
@@ -515,6 +540,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     g.scale.setScalar(1.9);
     g.position.set(26, 25, -178);
     const base = new THREE.Mesh(merge([box(44, 13, 40, 26, 6.5, -178), box(13, 21, 5, 26, 10.5, -157)]), drumM);
+    for (const o of [...g.children, base]) o.renderOrder = -2;
     scene.add(g, base);
   }
 
@@ -541,14 +567,17 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     g.lineWidth = 34;
     g.strokeStyle = "#fff";
     for (const k of [0, Math.PI / 4]) { g.save(); g.translate(512, 300); g.rotate(k); g.strokeRect(-130, -130, 260, 260); g.restore(); }
-    const tex = new THREE.CanvasTexture(c);
+    const tex = handOver(new THREE.CanvasTexture(c));
     tex.anisotropy = 8;
+    // White on black: one channel says it all, in a quarter of the memory.
+    tex.format = THREE.RedFormat;
     mural = tex;
     const wall = weathered({ color: "#c3b59b", color2: "#a3967f", bump: 1, streak: 1, moss: 0.2, uniforms: { uMap: { value: tex } }, extra: `vec2 mu=vec2((P.x-14.4)/11.,(P.y-3.)/22.); float ink=texture2D(uMap,mu).r*step(0.,mu.x)*step(mu.x,1.)*step(0.,mu.y)*step(mu.y,1.); float worn=smoothstep(.3,.5,fine*.7+big*.5); vec3 bg=mix(vec3(.05,.27,.29),vec3(.07,.36,.36),fine); float field=step(.02,mu.x)*step(mu.x,.98)*step(.3,mu.y)*step(mu.y,.98); col=mix(col,bg,field*worn*.9); col=mix(col,vec3(.93,.83,.62),ink*worn*.95);` });
     // Paint on old plaster: it takes the light and the stains of the picture beneath.
     wall.userData.over = `{ vec2 mu=vec2((vPhoto.x-14.4)/11.,(vPhoto.y-3.)/22.); float ink=texture2D(uMap,mu).r*step(0.,mu.x)*step(mu.x,1.)*step(0.,mu.y)*step(mu.y,1.); float lum=dot(ph_.rgb,vec3(.3,.6,.1)); ph_.rgb=mix(ph_.rgb,vec3(1.,.9,.68)*min(lum*2.4,1.1),ink*smoothstep(.3,.46,wf(vPhoto.xy*1.7)*.7+wf(vPhoto.xy*.3)*.45)*.92); }`;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 30.5).translate(FACE + 1.45 + 5.5, 15.4, -85.94), wall);
     m.receiveShadow = true;
+    m.renderOrder = -2;
     scene.add(m);
   }
 
@@ -568,6 +597,8 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
     private cover: THREE.InstancedMesh;
     private base: { p: THREE.Vector3; q: THREE.Quaternion; s: number; g: number; v: THREE.Vector3; w: number; y: number }[] = [];
     private gone = -1;
+    /** Some of it is still in the air. */
+    private falling = false;
     private light: Glow;
     screen: LiveScreen;
     constructor(s: ScreenSource, pos: THREE.Vector3, yaw: number, width: number, public window: [number, number], legs: boolean, phase: number) {
@@ -579,6 +610,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       const b = 0.16 + width * 0.012;
       const shell = new THREE.Mesh(merge([box(width + b * 2, h + b * 2, 0.4), box(width + b * 2, b, 0.62, 0, h / 2 + b / 2, 0.02), box(width + b * 2, b, 0.62, 0, -h / 2 - b / 2, 0.02), box(b, h + b * 2, 0.62, -width / 2 - b / 2, 0, 0.02), box(b, h + b * 2, 0.62, width / 2 + b / 2, 0, 0.02)]), housing);
       shell.castShadow = true;
+      shell.renderOrder = -10;
       g.add(shell, this.screen.mesh);
       if (legs) {
         const drop = pos.y - h / 2;
@@ -611,6 +643,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       }
       this.cover = f.build(coverMat);
       this.cover.frustumCulled = false;
+      this.cover.renderOrder = -11;
       g.add(this.cover);
       // A few strands stay for good, around the frame.
       const keep = new Foliage();
@@ -621,13 +654,16 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
         const s0 = rnd(0.1, 0.17) * width;
         keep.add(p, q.clone(), s0, s0, 0, rnd(0.2, 0.9), sunlit(p.clone().applyQuaternion(g.quaternion).add(pos)));
       }
-      g.add(keep.build(leafMat));
+      const strands = keep.build(leafMat);
+      strands.renderOrder = -8;
+      g.add(strands);
       g.traverse((o) => (o.userData.slug = this.slug));
       scene.add(g);
     }
     private tear(k: number) {
       for (const b of this.base) if (b.g === k) b.v.set(rnd(-1.6, 1.6), rnd(0.4, 2.6), rnd(1, 3.4));
       this.gone = Math.max(this.gone, k);
+      this.falling = true;
     }
     hit() {
       if (this.found) return false;
@@ -650,10 +686,11 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       this.hover = damp(this.hover, this.hovered ? 1 : 0, 8, f.dt);
       if (this.found) { this.since += f.dt; this.screen.noise = damp(this.screen.noise, 0, 2.6, f.dt); }
       this.light.intensity = (this.found ? 26 : 12) * this.screen.on * (1 + 0.1 * Math.sin(f.time * 23));
-      if (this.gone >= 0 || this.hover > 0.01) {
+      if (this.falling || this.hover > 0.01) {
         const floor = -this.target.position.y + 0.25;
+        this.falling = false;
         this.base.forEach((b, i) => {
-          if (b.g <= this.gone && b.p.y > floor) { b.v.y -= 6.5 * f.dt; b.v.multiplyScalar(1 - 0.9 * f.dt); b.p.addScaledVector(b.v, f.dt); b.q.multiply(q.setFromAxisAngle(vp.set(0.4, 0.2, 1).normalize(), b.w * f.dt)); }
+          if (b.g <= this.gone && b.p.y > floor) { this.falling = true; b.v.y -= 6.5 * f.dt; b.v.multiplyScalar(1 - 0.9 * f.dt); b.p.addScaledVector(b.v, f.dt); b.q.multiply(q.setFromAxisAngle(vp.set(0.4, 0.2, 1).normalize(), b.w * f.dt)); }
           const s = b.s * (1 + 0.07 * this.hover * Math.sin(f.time * 9 + i)) * (b.g <= this.gone ? clamp((b.p.y - floor) / 0.6 + 0.35) : 1);
           this.cover.setMatrixAt(i, m4.compose(b.p, b.q, vp.setScalar(s)));
         });
@@ -679,23 +716,19 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   {
     const veneer = weathered({ color: "#6a4327", color2: "#4d2f1b", rough: 0.5, bump: 0.7, moss: 0.35, extra: `float w_=wf(vec2(P.x*1.1+vId*5.,P.y*22.)); col*=.7+.6*w_;` });
     const plastic = weathered({ color: "#34322e", color2: "#26241f", rough: 0.45, bump: 0.35, moss: 0.3 });
-    const set = (w: number, h: number, x: number, y: number, z: number, yaw: number, wood: boolean, lit: boolean) => {
-      const g = new THREE.Group();
+    // The sets never move, so all of one kind become a single thing to draw.
+    const kinds = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const set = (w: number, h: number, x: number, y: number, z: number, yaw: number, wood: boolean, lit: boolean, gate = false) => {
+      const at = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z), add = (m: THREE.Material, g: THREE.BufferGeometry) => { kinds.set(m, [...(kinds.get(m) ?? []), g.applyMatrix4(at)]); };
       const b = 0.13 * Math.min(1.4, w), side = w * 0.2;
-      const cab = new THREE.Mesh(merge([box(w + b * 2 + side, b, 0.5, side / 2, h / 2 + b / 2, -0.2), box(w + b * 2 + side, b, 0.5, side / 2, -h / 2 - b / 2, -0.2), box(b, h, 0.5, -w / 2 - b / 2, 0, -0.2), box(side + b, h, 0.5, w / 2 + (side + b) / 2, 0, -0.2)]), wood ? veneer : plastic);
-      const back = new THREE.Mesh(box(w * 0.9, h * 0.86, 0.7, 0, 0, -0.8), plastic);
-      const knobs = new THREE.Mesh(merge([0.3, 0.08].map((k): THREE.BufferGeometry => new THREE.CylinderGeometry(side * 0.26, side * 0.3, 0.09, 18).rotateX(Math.PI / 2).translate(w / 2 + side * 0.62, h * k, 0.08)).concat(Array.from({ length: 6 }, (_, i) => box(side * 0.62, 0.018, 0.03, w / 2 + side * 0.62, -h * 0.12 - i * h * 0.055, 0.06)))), steel);
-      g.add(cab, back, knobs);
-      for (const o of [cab, back]) o.castShadow = o.receiveShadow = true;
-      if (lit) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), statics); p.position.z = -0.06; g.add(p); }
-      else if (x || y !== EYE) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pane); p.position.z = -0.06; g.add(p); }
-      g.position.set(x, y, z);
-      g.rotation.y = yaw;
-      scene.add(g);
-      return g;
+      add(wood ? veneer : plastic, merge([box(w + b * 2 + side, b, 0.5, side / 2, h / 2 + b / 2, -0.2), box(w + b * 2 + side, b, 0.5, side / 2, -h / 2 - b / 2, -0.2), box(b, h, 0.5, -w / 2 - b / 2, 0, -0.2), box(side + b, h, 0.5, w / 2 + (side + b) / 2, 0, -0.2)]));
+      add(steel, merge([0.3, 0.08].map((k): THREE.BufferGeometry => new THREE.CylinderGeometry(side * 0.26, side * 0.3, 0.09, 18).rotateX(Math.PI / 2).translate(w / 2 + side * 0.62, h * k, 0.08)).concat(Array.from({ length: 6 }, (_, i) => box(side * 0.62, 0.018, 0.03, w / 2 + side * 0.62, -h * 0.12 - i * h * 0.055, 0.06)))));
+      // One walks through the middle one: it has neither a back nor a glass.
+      if (gate) return;
+      add(plastic, box(w * 0.9, h * 0.86, 0.7, 0, 0, -0.8));
+      add(lit ? statics : pane, new THREE.PlaneGeometry(w, h).translate(0, 0, -0.06));
     };
-    const main = set(TV_W, TV_H, 0, EYE, END, 0, true, false);
-    main.children[1].visible = false;
+    set(TV_W, TV_H, 0, EYE, END, 0, true, false, true);
     const stand = new THREE.Mesh(merge([box(3.6, 0.55, 1.1, 0.2, 0.28, END - 0.4)]), concrete);
     stand.castShadow = stand.receiveShadow = true;
     scene.add(stand);
@@ -707,6 +740,12 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       [1.1, 0.82, -1.7, 4.45, -0.2, 0.2, true, false], [1.15, 0.86, 2, 4.35, -0.15, -0.2, false, true],
     ];
     for (const [w, h, x, y, z, a, wd, on] of pile) set(w, h, x, y + 0.1, END + z, a, wd, on);
+    for (const [m, list] of kinds) {
+      const all = new THREE.Mesh(merge(list), m);
+      all.castShadow = all.receiveShadow = m === veneer || m === plastic;
+      all.renderOrder = -7;
+      scene.add(all);
+    }
     const an: THREE.BufferGeometry[] = [];
     for (const [x, y, a] of [[0, 5, 0.5], [0.15, 5, -0.6], [1, 3.95, 0.7], [-2.2, 3.5, -0.5]] as const) an.push(new THREE.CylinderGeometry(0.012, 0.016, 1.3, 6).translate(0, 0.65, 0).rotateZ(a).translate(x, y, END - 0.4));
     scene.add(new THREE.Mesh(merge(an), steel));
@@ -725,8 +764,11 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const meadow = grass.build(grassMat);
   meadow.layers.set(1);
   meadow.castShadow = false;
+  meadow.renderOrder = -9;
+  const vines = ivy.build(leafMat), tops = crowns.build(leafMat);
+  vines.renderOrder = tops.renderOrder = -8;
   yield;
-  scene.add(yield* chunked(meadow, 12, shot ? { from: quality.tier === "high" ? 32 : 18, thin: 3 } : { from: quality.tier === "high" ? 40 : 26, thin: 2 }), yield* chunked(ivy.build(leafMat), 40, { from: 60, thin: 2 }), yield* mark(yield* chunked(crowns.build(leafMat), 40, { from: 60, thin: 2 })));
+  scene.add(yield* chunked(meadow, 12, shot ? { from: quality.tier === "high" ? 32 : 18, thin: 3 } : { from: quality.tier === "high" ? 40 : 26, thin: 2 }), yield* chunked(vines, 40, { from: 60, thin: 2 }), yield* mark(yield* chunked(tops, 40, { from: 60, thin: 2 })));
   function* mark(g: THREE.Object3D): Building<THREE.Object3D> { g.traverse((o) => (o.userData.crown = true)); yield; return g; }
 
   // ---------- birds ----------
@@ -740,7 +782,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
   const seeds = makeMotes({ count: Math.round(110 * detail), box: new THREE.Vector3(30, 14, 30), size: 0.07, color: "#f3f0e2", color2: "#a9b46a", fall: new THREE.Vector3(0.45, -0.5, 0.3), sway: 0.9 });
   scene.add(dust, seeds);
 
-  yield photos.first();
+  yield views();
   yield;
   photos.cover(scene, (m) => m === leafMat || m === grassMat, (o, m) => m === coverMat || o === birds);
 
@@ -798,7 +840,8 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       photos.update(c.z, f.dt, true);
       lamps.update(c);
       for (const p of [dust, seeds]) { const u = (p.material as THREE.ShaderMaterial).uniforms; u.uTime.value = f.time; u.uCam.value.copy(c); }
-      const sz = Math.round((c.z - 22) / 10) * 10;
+      // Seen through the gate the camera stands before the beginning; the map for the beginning is there already.
+      const sz = Math.round((Math.min(c.z, 0) - 22) / 10) * 10;
       if (sun.target.position.z !== sz) {
         sun.target.position.set(0, 4, sz);
         sun.position.copy(sun.target.position).addScaledVector(sunDir, 110);
@@ -818,7 +861,7 @@ export function* createCityWorld(src: [ScreenSource, ScreenSource, ScreenSource]
       u.uOpen.value = withPortal ? smooth(0.84, 0.95, f.t) : 0;
       tvLight.intensity = 46 + 16 * Math.sin(f.time * 17) * Math.sin(f.time * 7.3);
     },
-    dispose() { signs.forEach((s) => s.dispose()); release(); skin.dispose(); sky.dispose(); range.dispose(); photos.dispose(); real?.dispose(); tiles?.dispose(); mirror.dispose(); mural?.dispose(); },
+    dispose() { signs.forEach((s) => s.dispose()); end(); mural?.dispose(); },
   };
   return world;
 }

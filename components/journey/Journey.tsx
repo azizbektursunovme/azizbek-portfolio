@@ -6,6 +6,7 @@ import type { Engine, EngineEvents, Flown, LabelState } from "./engine";
 import type { journeyCopy } from "@/data/journey";
 import type { RoomData, RoomLink } from "@/data/room";
 import { cn } from "@/lib/cn";
+import { holdPage } from "@/lib/hold";
 import Gate, { type GateState } from "./Gate";
 import { classify, forced, pickTier, QUALITY, renderer, walks, type Tier } from "./quality";
 import { music } from "@/components/music";
@@ -40,6 +41,8 @@ const LENGTHS = [1, 1.15, 1.25, 0.35];
 const TOTAL = LENGTHS.reduce((a, b) => a + b, 0);
 /** Where each world begins on the track, 0..1. */
 const STARTS = LENGTHS.map((_, i) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / TOTAL);
+/** The world at such a share of the track. */
+const worldAt = (p: number) => STARTS.filter((s) => s <= Math.max(0, p)).length - 1;
 
 const PLACES: Place[] = ["valley", "city", "signal", "room", "sky"], ROOM = 3, SKY = 4;
 
@@ -54,6 +57,26 @@ const lighter = {
   get() { try { return Date.now() - Number(localStorage.getItem("walk-lite")) < 7 * 864e5; } catch { return false; } },
 };
 const gaveUp = () => { try { return sessionStorage.getItem("walk") === "off"; } catch { return false; } };
+/**
+ * How often the browser has killed this tab in the middle of the walk, for want
+ * of memory as a rule. Nothing else tells of it: the number stands one higher
+ * for as long as the walk is up and seen, and whoever leaves in the ordinary
+ * way sets it right again.
+ */
+const falls = {
+  get() { try { return Number(sessionStorage.getItem("walk-up")) || 0; } catch { return 0; } },
+  set(n: number) { try { if (n) sessionStorage.setItem("walk-up", String(n)); else sessionStorage.removeItem("walk-up"); } catch {} },
+};
+
+/** A piece of the walk's code. On a shaky line one try is not enough. */
+const piece = async <T,>(load: () => Promise<T>): Promise<T> => {
+  for (let n = 1; ; n++) {
+    try { return await load(); } catch (err) {
+      if (n > 2) throw err;
+      await new Promise((r) => setTimeout(r, 1200 * n));
+    }
+  }
+};
 
 /** Said yes on this visit: coming back from a case goes straight on. A reload asks again. */
 let inside = false;
@@ -61,10 +84,16 @@ let inside = false;
 /** Skipped on this visit: coming back from a case shows the light version again. A reload brings the walk back. */
 let skipped = false;
 
-const NOOP: EngineEvents = { onReady() {}, onWorld() {}, onFound() {}, onTouch() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onSeat() {}, onFly() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
+/** Projects out of their hiding places on this visit; a phone that comes back from a case builds its worlds anew. */
+const out: string[] = [];
+
+const NOOP: EngineEvents = { onReady() {}, onBuilt() {}, onWorld() {}, onFound() {}, onTouch() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onSeat() {}, onFly() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
 
 /** A walk left for a case study is kept for two minutes, so Back returns to it at once. Phones let go of it to free memory. */
 let kept: { engine: Engine; key: string; timer: number } | undefined;
+/** When Back or Forward was last pressed, and where on the walk the page stood when it was left (0..1). */
+let popped = -1e9, stood = 0;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => (popped = performance.now()));
 function letGo() {
   if (!kept) return;
   clearTimeout(kept.timer);
@@ -84,13 +113,17 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const tags = useRef(new Map<string, HTMLButtonElement>());
   const bar = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const lost = useRef(0);
+  /** Lost graphics contexts close together, and when the last one was. */
+  const lost = useRef(0), lostAt = useRef(0);
   /** Built again in the lightest version, because the one before was too much. */
   const lite = useRef(false);
-  const seen = useRef<string[]>([]);
+  /** What `falls` said when this page began. */
+  const fell = useRef<number | null>(null);
   /** The world last heard, to tell a crossing from the first arrival. */
   const at = useRef(-1);
   const [phase, setPhase] = useState<Phase>("idle");
+  /** Counted up when the walk has to be built once more. */
+  const [again, setAgain] = useState(0);
   const [gate, setGate] = useState<GateState>(() => (inside ? "open" : "shut"));
   const [tier, setTier] = useState<Tier | null>(null);
   const [world, setWorld] = useState(0);
@@ -105,7 +138,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const letter = useRef<HTMLDivElement>(null);
   const go = useRef(() => {});
   const [hits, setHits] = useState<Record<string, number>>({});
-  const [found, setFound] = useState<Record<string, boolean>>({});
+  const [found, setFound] = useState<Record<string, boolean>>(() => Object.fromEntries(out.map((s) => [s, true])));
   const [open, setOpen] = useState<string | null>(null);
   /** Which of the things an open device holds is up. */
   const [sample, setSample] = useState(0);
@@ -125,30 +158,52 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
 
   const start = useCallback(() => setPhase((p) => (p === "idle" ? "loading" : p)), []);
 
-  /** Ends the 3D for good and shows the light version from its top. */
-  const off = useCallback(() => {
+  /** Takes the walk down, with everything the page knew about where it stood. */
+  const clear = useCallback(() => {
     engine.current?.dispose();
     engine.current = null;
     setOpen(null);
+    setFlight("no");
+    setRoam(false);
+    setSeated(false);
+    setWaiting(null);
+  }, []);
+  /** Ends the 3D for good and shows the light version from its top. */
+  const off = useCallback(() => {
+    clear();
     setPhase("off");
     requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  }, []);
+  }, [clear]);
+  /** And puts it up again, in the version that suits. */
+  const rebuild = useCallback(() => {
+    clear();
+    setPhase("loading");
+    setAgain((n) => n + 1);
+  }, [clear]);
 
   /** Where the page is scrolled to, as a share of the walk. */
   const progress = useCallback(() => {
-    const r = root.current!.getBoundingClientRect();
-    return -r.top / Math.max(1, r.height - window.innerHeight);
+    // On the way to another page a frame or a scroll event may still come after the walk has left this one.
+    const r = root.current?.getBoundingClientRect();
+    return r ? -r.top / Math.max(1, r.height - window.innerHeight) : 0;
+  }, []);
+
+  /** Until when the page is kept where it was, after the window has changed its shape. */
+  const turned = useRef(0);
+  /** Puts the page at such a share of the walk. */
+  const put = useCallback((p: number) => {
+    const el = root.current;
+    if (!el) return;
+    turned.current = 0;
+    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
+    engine.current?.setProgress(p);
   }, []);
 
   /** Out through the star door: back in front of the globe. */
   const leave = useCallback(() => {
-    const el = root.current;
-    if (!el) return;
-    const p = STARTS[ROOM] - 0.11 / TOTAL;
-    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
-    engine.current?.setProgress(p);
+    put(STARTS[ROOM] - 0.11 / TOTAL);
     engine.current?.warp();
-  }, []);
+  }, [put]);
 
   // Which page this is gets settled before the first paint. Motion-sensitive
   // visitors start the walk themselves.
@@ -182,26 +237,35 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     if (phase !== "loading" || engine.current) return;
     const box = holder.current;
     if (!box) return;
+    // A context lost in the background would be lost there again: wait until somebody looks.
+    if (lost.current && document.hidden) {
+      const seen = () => setAgain((n) => n + 1);
+      document.addEventListener("visibilitychange", seen, { once: true });
+      return () => document.removeEventListener("visibilitychange", seen);
+    }
     let dead = false;
+    // Back returns to where they were, whatever the browser makes of the scroll position, and whenever it does.
+    const back = performance.now() - popped < 5000 ? stood : null;
+    if (back !== null) put(back);
     const want = forced(window.location.search);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const nav = navigator as Navigator & { deviceMemory?: number };
     let tier: Tier = want.tier ?? pickTier({ renderer: renderer() ?? "", touch: window.matchMedia("(pointer: coarse)").matches, width: window.innerWidth, cores: nav.hardwareConcurrency, memory: nav.deviceMemory });
     // A lost context usually means the graphics memory ran out: come back lighter.
     if (lost.current) tier = tier === "lite" ? "lite" : "low";
-    // What this device could not carry before it need not try again.
-    if (!want.tier && (lite.current || (tier === "low" && lighter.get()))) tier = "lite";
+    // What this device could not carry before it need not try again. A computer goes down one step: it may have had a bad day.
+    if (!want.tier && lite.current) tier = "lite";
+    else if (!want.tier && lighter.get()) tier = tier === "low" || tier === "lite" ? "lite" : "low";
+    // The browser killed the tab over this walk: one step lighter each time, and the third time none at all.
+    const before = want.on ? 0 : (fell.current ??= falls.get());
+    if (before > 2) { giveUp(); return off(); }
+    if (before) tier = before > 1 || tier === "low" || tier === "lite" ? "lite" : "low";
     /** One more try with the lightest version. False when this already is it, or when the visitor picked a version. */
     const lighten = () => {
       if (tier === "lite" || want.on) return false;
       lite.current = true;
       lighter.set();
-      engine.current?.dispose();
-      engine.current = null;
-      setOpen(null);
-      // The effect below runs again once the phase has changed.
-      setPhase("idle");
-      requestAnimationFrame(() => setPhase("loading"));
+      rebuild();
       return true;
     };
     setTier(tier);
@@ -209,12 +273,16 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     const key = JSON.stringify([tape, name, narrow]);
     const sizes = new Map<string, { w: number; h: number; at: string }>();
     let first: string | undefined;
+    /** Worlds built so far. */
+    let up = 0;
     /** Boxes of the names already placed in this frame. */
     const spots: number[][] = [];
     const events: EngineEvents = {
       onReady: () => {
         setPhase("ready");
         sound.prepare();
+        // A few kilobytes each, but asked for late they would stand in line behind photographs.
+        for (const further of [() => import("./signalWorld"), () => import("./roomWorld"), () => import("./jetWorld")]) void further().catch(() => {});
       },
       onWorld: (w) => {
         if (at.current >= 0 && at.current !== w && w !== SKY) cue("cross");
@@ -222,10 +290,19 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         setWorld(w);
       },
       onFound: (slug) => {
-        seen.current.push(slug);
+        if (!out.includes(slug)) out.push(slug);
         setFound((f) => ({ ...f, [slug]: true }));
       },
+      onBuilt: (slugs) => {
+        if (++up > 1) music.behind(false);
+        setHits((h) => {
+          const left = Object.entries(h).filter(([slug]) => !slugs.includes(slug));
+          return left.length === Object.keys(h).length ? h : Object.fromEntries(left);
+        });
+      },
       onOpen: (slug, i) => {
+        // A finger still turning the head has nothing to do with the card that opens under it.
+        press.current = null;
         setSample(i);
         setOpen(slug);
         if (inRoom(slug)) setTried((t) => ({ ...t, open: true }));
@@ -285,7 +362,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       onSeat: setSeated,
       onFly: setFlight,
       onTouch: (slug) => { if (slug === "room-door") leave(); if (slug === "room-gate") go.current(); },
-      onWait: (w) => setWaiting(w ? (engine.current?.flying && at.current !== SKY ? SKY : STARTS.findLastIndex((s) => s <= Math.max(0, progress()))) : null),
+      onWait: (w) => setWaiting(w ? (engine.current?.flying && at.current !== SKY ? SKY : worldAt(progress())) : null),
       onSlow: (hopeless) => {
         if (lighten()) return;
         if (!hopeless) return setSlow((v) => (v === "no" ? "yes" : v));
@@ -293,11 +370,13 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         off();
       },
       onLost: () => {
-        engine.current?.dispose();
-        engine.current = null;
-        setOpen(null);
-        if (++lost.current > 1) return off();
-        setPhase("loading");
+        // Twice within a minute, in plain sight: this device cannot hold it. A phone that takes the context away
+        // whenever its owner is in another app is no such case.
+        const now = Date.now();
+        lost.current = !document.hidden && now - lostAt.current < 60_000 ? lost.current + 1 : 1;
+        lostAt.current = now;
+        if (lost.current > 1) return off();
+        rebuild();
       },
       onFail: (err) => {
         console.error(err);
@@ -314,16 +393,23 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       box.append(e.el);
       e.opened.forEach((s) => events.onFound(s));
       setPhase("ready");
+      if (back !== null) {
+        turned.current = performance.now() + 500;
+        return;
+      }
+      // Whoever opens the page anew starts at its top, and is not raced there through every world.
+      requestAnimationFrame(() => { const p = progress(); if (engine.current === e && Math.abs(p - e.stats().at / TOTAL) > 0.04) { e.setProgress(p); e.warp(); } });
       return;
     }
     letGo();
+    music.behind(true);
 
     const canvas = document.createElement("canvas");
     canvas.className = css.canvas;
     box.replaceChildren(canvas);
     (async () => {
       try {
-        const [{ Engine }, { createVoxelWorld }] = await Promise.all([import("./engine"), import("./voxelWorld")]);
+        const [{ Engine }, { createVoxelWorld }] = await piece(() => Promise.all([import("./engine"), import("./voxelWorld")]));
         if (dead) return;
         type Three<T> = [T, T, T];
         const source = (i: number) => stops[i].projects.map((p) => ({ slug: p.slug, image: p.image, small: p.small, aspect: 1.6 })) as Three<{ slug: string; image: string; small: string; aspect: number }>;
@@ -373,34 +459,36 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
               build: function* () {
                 let m!: typeof import("./jetWorld");
                 yield import("./jetWorld").then((x) => (m = x));
-                return yield* m.createJetWorld(q, narrow, still);
+                return yield* m.createJetWorld(q, window.innerWidth / window.innerHeight < 0.8, still);
               },
             },
           ],
           events,
           q,
-          { insist: want.on, still, hold: !inside, key, opened: seen.current },
+          { insist: want.on, still, hold: !inside, key, opened: out },
         );
         engine.current = e;
-        await e.start(progress());
+        await e.start(back ?? progress());
       } catch (err) {
         if (dead) return;
         console.warn(err);
         if (/too slow/.test(String(err)) && lighten()) return;
-        giveUp();
+        // A file that got lost on the way says nothing about this device: the next page may try again.
+        if ((err as Error | undefined)?.name !== "ChunkLoadError") giveUp();
         off();
       }
     })();
     return () => {
       dead = true;
     };
-  }, [phase, stops, room, tape, name, off, progress, leave]);
+  }, [phase, again, stops, room, tape, name, off, rebuild, progress, leave, put]);
 
   useEffect(
     () => () => {
       const e = engine.current;
       engine.current = null;
       if (!e) return;
+      stood = e.stats().at / TOTAL;
       if (e.q.tier === "low" || !e.settled || e.flying) return e.dispose();
       e.close();
       e.setPaused(true);
@@ -412,14 +500,32 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     [],
   );
 
+  // The mark that a killed tab leaves behind (see `falls`).
+  useEffect(() => {
+    if ((phase !== "loading" && phase !== "ready") || forced(window.location.search).on) return;
+    const so = (fell.current ??= falls.get());
+    const mark = () => falls.set(document.hidden ? so : so + 1), left = () => falls.set(so);
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    window.addEventListener("pagehide", left);
+    window.addEventListener("pageshow", mark);
+    return () => {
+      left();
+      document.removeEventListener("visibilitychange", mark);
+      window.removeEventListener("pagehide", left);
+      window.removeEventListener("pageshow", mark);
+    };
+  }, [phase]);
+
   // What one hears: the air of the place, silence outside the walk and in the background.
   useEffect(() => {
-    if (phase === "off" || outside) return sound.at(null);
+    if (phase === "off") return sound.leave();
+    if (outside) return sound.at(null);
     // On the way to the clouds and up there the flight has a track of its own.
     sound.at(world === SKY && flight !== "there" ? null : PLACES[world]);
     music.soft(flight === "gate" || flight === "up");
   }, [phase, outside, world, flight]);
-  useEffect(() => () => music.soft(false), []);
+  useEffect(() => () => { music.soft(false); music.behind(false); }, []);
   useEffect(() => {
     const seen = () => sound.rest(document.hidden);
     const key = (e: KeyboardEvent) => {
@@ -436,7 +542,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       document.removeEventListener("visibilitychange", seen);
       window.removeEventListener("keydown", key);
       window.removeEventListener("pointerdown", first);
-      sound.at(null);
+      sound.leave();
     };
   }, []);
 
@@ -451,14 +557,11 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
 
   /** In the workshop: no more scrolling, the visitor steers from here on. The camera glides the rest of the way in. */
   const steer = useCallback(() => {
-    const el = root.current;
-    if (!el) return;
-    window.scrollTo({ top: el.offsetTop + el.offsetHeight - window.innerHeight, behavior: "instant" });
-    engine.current?.setProgress(1);
+    put(1);
     cue("switch");
     // The button goes away with this; the keys must not stay with it.
     (document.activeElement as HTMLElement | null)?.blur();
-  }, []);
+  }, [put]);
 
   // Scroll, size, visibility and pointer all feed the engine.
   useEffect(() => {
@@ -466,13 +569,26 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     const e = engine.current;
     const el = root.current;
     if (!e || !el) return;
+    // In a window of another shape the track has another length, and the same scroll offset is another place on it. So the
+    // place is kept instead, also against what the browser itself tries to put right in the moments after a phone is turned.
+    let place = progress(), tall = el.offsetHeight, high = window.innerHeight;
     const read = () => {
-      const p = progress();
-      e.setProgress(p);
+      if (!root.current) return;
+      const p = progress(), kept = turned.current;
+      // A phone's address bar coming back leaves the end of the track a little further down. Whoever walks about in the workshop stays in it.
+      const bar = window.innerHeight !== high && place > 0.9995;
+      high = window.innerHeight;
+      if (bar || el.offsetHeight !== tall || performance.now() < kept) {
+        if (Math.abs(p - place) > 0.0004) { put(place); turned.current = kept; }
+      } else e.setProgress((place = p));
       if (p > 0.012) setWalked(true);
       e.setPaused(document.hidden);
     };
-    const size = () => { e.measure(); read(); };
+    const size = () => {
+      if (el.offsetHeight !== tall) { tall = el.offsetHeight; turned.current = performance.now() + 500; }
+      e.measure();
+      read();
+    };
     const move = (ev: PointerEvent) => {
       if (ev.pointerType === "mouse") e.setPointer((ev.clientX / window.innerWidth) * 2 - 1, 1 - (ev.clientY / window.innerHeight) * 2);
     };
@@ -482,27 +598,37 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       // In the workshop the first step on the keys takes over by itself.
       if (at.current === SKY) return;
       if (at.current === ROOM && /^Key[WASD]$/.test(ev.code)) return steer();
-      if (at.current < ROOM && (ev.code === "ArrowLeft" || ev.code === "ArrowRight") && !root.current?.querySelector("[role=dialog]")) {
+      if (root.current?.querySelector("[role=dialog]")) return;
+      if (at.current < ROOM && (ev.code === "ArrowLeft" || ev.code === "ArrowRight")) {
         e.sweep(ev.code === "ArrowLeft" ? 90 : -90);
         e.endDrag();
         return setSwept(true);
       }
       if (ev.code === "KeyW" || ev.code === "KeyS") window.scrollBy({ top: ev.code === "KeyW" ? 170 : -170, behavior: "smooth" });
     };
+    // Two fingers to the side on a trackpad.
+    const wheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey || at.current >= ROOM || Math.abs(ev.deltaX) <= Math.abs(ev.deltaY) || root.current?.querySelector("[role=dialog]")) return;
+      e.sweep(-ev.deltaX * (ev.deltaMode ? 30 : 1));
+      e.endDrag();
+      setSwept(true);
+    };
     size();
+    window.addEventListener("wheel", wheel, { passive: true });
     window.addEventListener("scroll", read, { passive: true });
     window.addEventListener("resize", size);
     window.addEventListener("pointermove", move, { passive: true });
     window.addEventListener("keydown", key);
     document.addEventListener("visibilitychange", read);
     return () => {
+      window.removeEventListener("wheel", wheel);
       window.removeEventListener("scroll", read);
       window.removeEventListener("resize", size);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("keydown", key);
       document.removeEventListener("visibilitychange", read);
     };
-  }, [phase, outside, progress, steer]);
+  }, [phase, outside, progress, put, steer]);
 
   // In the workshop the wheel and the keys walk instead of scrolling the page.
   useEffect(() => {
@@ -516,39 +642,43 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       if (Math.abs(ev.deltaY) > 30) walked();
     };
     const key = (ev: KeyboardEvent) => {
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      if (!e.walkKey(ev.code, ev.type === "keydown")) return;
+      const down = ev.type === "keydown";
+      if (down && (ev.metaKey || ev.ctrlKey || ev.altKey)) return;
+      if (!e.walkKey(ev.code, down)) return;
       ev.preventDefault();
       if (/^(Key[WASD]|Arrow(Up|Down))$/.test(ev.code)) walked();
       else setTried((t) => (t.turn ? t : { ...t, turn: true }));
     };
     const stop = () => e.letGo();
+    // While Cmd is down a Mac tells of no other key being let go.
+    const meta = (ev: KeyboardEvent) => { if (ev.key === "Meta") stop(); };
     el.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", key);
+    window.addEventListener("keyup", meta);
     window.addEventListener("blur", stop);
     return () => {
       stop();
       el.removeEventListener("wheel", wheel);
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
+      window.removeEventListener("keyup", meta);
       window.removeEventListener("blur", stop);
     };
   }, [roam]);
 
   /** The small keys on the left: hop straight to a world. */
   const hop = useCallback((i: number) => {
-    const el = root.current;
-    if (!el) return;
+    const e = engine.current;
     // A step inside, past the point where the head is held still for the crossing. In the workshop there is nothing to
     // scroll past: the visitor stands in it and walks.
-    const p = i >= ROOM ? 1 : i ? STARTS[i] + 0.02 : 0, e = engine.current;
-    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
-    e?.setProgress(p);
+    put(i >= ROOM ? 1 : i ? STARTS[i] + 0.02 : 0);
     if (i === SKY) e?.fly();
     else if (e?.flying) e.land();
     else e?.warp();
-  }, []);
+    // Asked for another world while waiting for one: the mark goes along.
+    setWaiting((w) => (w === null ? w : i));
+  }, [put]);
   /** Off to the aeroplane, by the button in the room or by the gate itself. */
   const depart = useCallback(() => {
     setOpen(null);
@@ -560,13 +690,12 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   // focus or a zoom may have moved it a little, and a few pixels up the workshop is not yet reached.
   useEffect(() => {
     if (flight === "no") return;
-    const html = document.documentElement, before = html.style.overflow;
-    html.style.overflow = "hidden";
+    const release = holdPage();
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") hop(ROOM); };
     window.addEventListener("keydown", key);
     if (flight === "there") letter.current?.focus({ preventScroll: true });
     return () => {
-      html.style.overflow = before;
+      release();
       window.removeEventListener("keydown", key);
     };
   }, [flight, hop]);
@@ -607,17 +736,16 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const count = item?.samples.length ?? 0;
   /** From the open site to the one beside it in the same world, round and round. */
   const beside = useCallback((by: number) => {
-    const e = engine.current, el = root.current, here = stops.find((s) => s.projects.some((p) => p.slug === open))?.projects;
-    if (!e || !el || !here || here.length < 2) return;
+    const e = engine.current, here = stops.find((s) => s.projects.some((p) => p.slug === open))?.projects;
+    if (!e || !here || here.length < 2) return;
     const to = here[(here.findIndex((p) => p.slug === open) + by + here.length) % here.length].slug, p = e.stand(to);
     // The page goes along, so that closing it leaves the visitor in front of what they were looking at.
     if (p !== null) {
-      window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: "instant" });
-      e.setProgress(p);
+      put(p);
       e.jump();
     }
     e.open(to);
-  }, [stops, open]);
+  }, [stops, open, put]);
   /** Turns the open device to its next or previous sample. */
   const leaf = useCallback((by: number) => {
     setSample((s) => {
@@ -630,11 +758,14 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   // While a project is open the page holds still; Escape steps back.
   useEffect(() => {
     if (!open) return;
-    const html = document.documentElement;
-    const before = html.style.overflow;
-    html.style.overflow = "hidden";
+    const release = holdPage();
+    // The card is all there is until it is closed.
+    const header = document.querySelector("header");
+    header?.setAttribute("inert", "");
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
+      const page = { ArrowDown: 0.25, ArrowUp: -0.25, PageDown: 0.9, PageUp: -0.9 }[e.key];
+      if (page && !(e.target as HTMLElement).closest?.("a, button")) { e.preventDefault(); engine.current?.browse(page); }
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
       const by = e.key === "ArrowRight" ? 1 : -1;
       if (count > 1) leaf(by);
@@ -648,7 +779,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     window.addEventListener("keydown", key);
     window.addEventListener("wheel", wheel, { passive: true });
     return () => {
-      html.style.overflow = before;
+      release();
+      header?.removeAttribute("inert");
       window.removeEventListener("keydown", key);
       window.removeEventListener("wheel", wheel);
     };
@@ -656,6 +788,14 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   useEffect(() => {
     if (open) card.current?.focus({ preventScroll: true });
   }, [open]);
+
+  // The button that was pressed goes away with the entrance, or with the flight; the keyboard goes on from the walk itself.
+  useEffect(() => {
+    if (gate === "open" && flight === "no" && (document.activeElement === document.body || !document.activeElement)) root.current?.focus({ preventScroll: true });
+  }, [gate, flight]);
+
+  // Pressed before the page was awake (JourneySection.tsx).
+  useEffect(() => { if ("yes" in document.documentElement.dataset) { delete document.documentElement.dataset.yes; yes(); } }, [yes]);
 
   if (phase === "off") return null;
 
@@ -666,18 +806,22 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const fps = live && /[?&]fps\b/.test(window.location.search);
 
   return (
-    <section ref={root} aria-label={copy.region} data-testid="journey" data-phase={phase} data-gate={gate} data-roam={roam || undefined} data-fly={flight === "no" ? undefined : flight} className={css.track}>
+    <section ref={root} tabIndex={-1} aria-label={copy.region} data-testid="journey" data-phase={phase} data-gate={gate} data-roam={roam || undefined} data-fly={flight === "no" ? undefined : flight} className={css.track}>
+      <h1 className="sr-only">{name}</h1>
       <div
         className={css.stage}
         data-reading={open ? "" : undefined}
         onPointerDown={(ev) => {
           const on = ev.target as HTMLElement;
+          // The end of a drag can get lost, over the header for instance.
+          if (ev.isPrimary) press.current = null;
           if (!live || flight !== "no" || (!roam && !open && world >= ROOM) || press.current || ev.button || on.closest("nav, a, [role=dialog], [role=status], [data-stick], [data-aside]")) return;
-          press.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, far: 0, label: !!on.closest("[data-thing]"), axis: "", across: 0 };
+          press.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, far: 0, label: !!on.closest("button"), axis: "", across: 0 };
         }}
         onPointerMove={(ev) => {
           const p = press.current;
           if (!p || p.id !== ev.pointerId) return;
+          if (ev.pointerType === "mouse" && !ev.buttons) { press.current = null; return; }
           const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
           p.far += Math.hypot(dx, dy);
           // A hand is never quite still: a few pixels are still a tap.
@@ -869,8 +1013,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
               </dl>
             </div>
             <div className={css.back}>
-              <button type="button" onClick={() => hop(ROOM)}>{copy.land}</button>
-              <button type="button" onClick={() => hop(0)}>{copy.again}</button>
+              <button type="button" onClick={() => hop(ROOM)} aria-busy={waiting === ROOM || undefined}>{waiting === ROOM ? copy.loading : copy.land}</button>
+              <button type="button" onClick={() => hop(0)} aria-busy={waiting === 0 || undefined}>{waiting === 0 ? copy.loading : copy.again}</button>
             </div>
           </div>
         ) : null}

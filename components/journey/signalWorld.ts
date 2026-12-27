@@ -223,7 +223,8 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   for (const [x, z, a, w, n] of [[-8.6, -10.5, 0.75, 1.9, 3], [7.6, -11.5, -0.6, 2.1, 2], [8.9, -20, -0.7, 1.8, 3], [-7.8, -23, 0.65, 2.2, 2], [-8.6, -31.5, 0.6, 1.8, 3], [8, -34.5, -0.55, 2.2, 2], [7.2, -43.5, -0.5, 1.9, 3], [-8.4, -45, 0.55, 2, 2]] as const) {
     yield;
     let y = FLOOR;
-    for (let i = 0; i < n; i++) y = prop(x + rnd(-0.12, 0.12), y, z + rnd(-0.1, 0.1), a + rnd(-0.16, 0.16), w * (1 - i * 0.09), [RED, TEAL, SAND, PLUM, ROSE][Math.floor(r() * 5)], r() < 0.6);
+    // One cabinet at a time: two or three in a go would hold up a slow phone for several frames.
+    for (let i = 0; i < n; i++) { yield; y = prop(x + rnd(-0.12, 0.12), y, z + rnd(-0.1, 0.1), a + rnd(-0.16, 0.16), w * (1 - i * 0.09), [RED, TEAL, SAND, PLUM, ROSE][Math.floor(r() * 5)], r() < 0.6); }
   }
 
   for (const { m, g } of stacks.values()) { yield; const x = new THREE.Mesh(merge(g), m); x.castShadow = x.receiveShadow = true; scene.add(x); }
@@ -391,7 +392,8 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       const u = (dust.material as THREE.ShaderMaterial).uniforms;
       u.uTime.value = f.time;
       u.uCam.value.copy(c);
-      const sz = Math.round((c.z - 9) / 4) * 4;
+      // Seen through the gate the camera stands before the beginning; the map for the beginning is there already.
+      const sz = Math.round((Math.min(c.z, 0) - 9) / 4) * 4;
       if (key.target.position.z !== sz) {
         key.target.position.set(0, 1, sz);
         key.position.set(7, 24, sz + 12);

@@ -39,7 +39,7 @@ export function mountains(width: number) {
     float worn(vec2 p,int k){ float s=0.,a=1.; vec2 d=vec2(0.); for(int i=0;i<k;i++){ vec3 n=nd(p); d+=n.yz; s+=a*n.x/(1.+dot(d,d)); a*=.5; p=R*p*2.; } return s; }
     // Kilometres: x across, y away from the city.
     float land(vec2 p,int k){ float far=smoothstep(10.,17.,p.y)*(1.-smoothstep(25.,34.,p.y)), hill=smoothstep(5.,8.5,p.y)*(1.-smoothstep(10.5,15.,p.y));
-      float peak=1.05+.5*exp(-pow((p.x+1.9)/3.4,2.))+.34*exp(-pow((p.x-4.6)/2.6,2.));
+      float peak=1.05+.5*exp(-(p.x+1.9)*(p.x+1.9)/11.56)+.34*exp(-(p.x-4.6)*(p.x-4.6)/6.76);
       return far*peak*(.5+4.1*worn(p*.15+vec2(3.05,7.1),k))+hill*(.1+1.15*worn(p*.24+11.,k)); }
     void main(){
       float az=(vUv.x-.5)*2.9-.13, y=-.02+vUv.y*.46; float r=sqrt(max(0.,1.-y*y)); vec2 dir=vec2(sin(az),cos(az)); float slope=y/r;

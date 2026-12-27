@@ -6,6 +6,7 @@
   margin-top: -4rem;
   background: #12100d;
   color: #fbf3e2;
+  outline: none;
 }
 :global(html.webgl.js) .track,
 :global(html.webgl[data-hydrated]) .track { display: block; }
@@ -135,7 +136,8 @@
 .stage[data-reading] { touch-action: none; }
 .stage[data-reading] canvas { touch-action: none !important; }
 .byTouch { display: none; }
-@media (hover: none) { .byTouch { display: inline; } .byMouse { display: none; } }
+/* Some Samsung phones claim to have a mouse; the first pointer they name is the finger all the same. */
+@media (hover: none), (pointer: coarse) { .byTouch { display: inline; } .byMouse { display: none; } }
 
 /* --- away by aeroplane --- */
 .fly { position: absolute; right: clamp(1rem, 3.4vw, 3.5rem); bottom: 1.75rem; display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1.15rem 0.75rem 0.95rem; border: 0; border-radius: 0.75rem; background: #f2c14e; color: #1b140c; box-shadow: 0 0.28rem 0 #a67820, 0 0.8rem 2rem rgb(12 9 6 / 0.4); font: inherit; text-align: left; cursor: pointer; pointer-events: auto; transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1), box-shadow 0.18s; }
@@ -197,7 +199,7 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
 .solid:focus-visible, .line:focus-visible { outline: 3px solid #35d0c0; outline-offset: 3px; }
 
 /* A thing from the workshop in hand: the text scrolls, the pager stays. */
-.card.sheet { display: flex; flex-direction: column; max-height: min(40rem, 78svh); overflow: visible; }
+.card.sheet { display: flex; flex-direction: column; max-height: min(40rem, 78vh); max-height: min(40rem, 78svh); overflow: visible; }
 .held { min-height: 0; overflow: auto; overscroll-behavior: contain; animation: held 0.35s ease both; }
 @keyframes held { from { opacity: 0; transform: translateX(0.6rem); } }
 .held .summary + .summary { margin-top: 0.75rem; }
@@ -215,8 +217,8 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
 .turn:focus-visible { outline: 3px solid #35d0c0; outline-offset: 3px; }
 
 @media (max-width: 767px), (max-aspect-ratio: 1/1) {
-  .card { left: 1rem; right: 1rem; top: auto; bottom: 1rem; width: auto; max-height: 48svh; overflow: auto; transform: none; padding: 1.25rem; animation-name: arrive3; }
-  .card.sheet { max-height: 50svh; }
+  .card { left: 1rem; right: 1rem; top: auto; bottom: 1rem; width: auto; max-height: 48vh; max-height: 48svh; overflow: auto; transform: none; padding: 1.25rem; animation-name: arrive3; }
+  .card.sheet { max-height: 50vh; max-height: 50svh; }
   .sheet > .actions { flex: none; gap: 0.5rem; margin-top: 0.9rem; }
   .sheet > .actions a { padding-inline: 0.8rem; font-size: 0.875rem; white-space: nowrap; }
   .sheet > .pager { margin-top: 0.9rem; padding-top: 0.9rem; }
@@ -236,7 +238,8 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   .hud .rise b { font-size: 0.875rem; }
   .hud .rise span { display: none; }
   .tag b { font-size: 0.875rem; }
-  .steer { bottom: 21.5rem; }
+  .steer { bottom: min(21.5rem, 52vh); bottom: min(21.5rem, 52svh); }
+  button.skip { right: 5.5rem; }
   .track[data-fly="there"] .keys { display: none; }
   .fly { right: auto; left: 1.25rem; bottom: 11.25rem; padding: 0.6rem 0.9rem 0.65rem 0.75rem; gap: 0.55rem; }
   .fly svg { width: 1.25rem; height: 1.25rem; }
@@ -254,7 +257,7 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   .back { margin-top: 0.4rem; }
 }
 /* In a low window it keeps clear of the name on the left and of the notice at the top. */
-@media (max-height: 560px) { .steer { bottom: 5.25rem; left: auto; right: 6rem; margin: 0; min-width: 15rem; padding: 0.7rem 1.2rem 0.8rem; }
+@media (max-height: 35em) { .steer { bottom: 5.25rem; left: auto; right: 6rem; margin: 0; min-width: 15rem; padding: 0.7rem 1.2rem 0.8rem; }
   /* Between the walking stick and the world keys, clear of the notice above. */
   .hud .rise { left: 0; right: 0; bottom: 2.25rem; width: max-content; min-width: 0; margin: 0 auto; padding: 0.6rem 1rem 0.65rem; }
   .hud .rise span { display: none; }
@@ -263,22 +266,63 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
 .stick { display: none; position: absolute; left: 1.5rem; bottom: 2.25rem; width: 8rem; height: 8rem; border-radius: 50%; background: rgb(20 17 14 / 0.5); box-shadow: inset 0 0 0 2px rgb(251 243 226 / 0.5); pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .stick::before { content: ""; position: absolute; inset: 0.7rem; background: radial-gradient(circle at 50% 0.2rem, #fbf3e2 0.16rem, transparent 0.2rem), radial-gradient(circle at 50% calc(100% - 0.2rem), #fbf3e2 0.16rem, transparent 0.2rem), radial-gradient(circle at 0.2rem 50%, #fbf3e2 0.16rem, transparent 0.2rem), radial-gradient(circle at calc(100% - 0.2rem) 50%, #fbf3e2 0.16rem, transparent 0.2rem); opacity: 0.8; }
 .stick i { position: absolute; left: 50%; top: 50%; width: 3.6rem; height: 3.6rem; margin: -1.8rem; border-radius: 50%; background: #f2c14e; box-shadow: 0 0.2rem 0 #a67820, 0 0.6rem 1.4rem rgb(12 9 6 / 0.5); }
-@media (any-pointer: coarse) and (hover: none) { .stick { display: block; } .track[data-roam] .place { display: none; } }
+@media (any-pointer: coarse) and (hover: none), (pointer: coarse) { .stick { display: block; } .track[data-roam] .place { display: none; } }
 @media (max-width: 420px) { .scroll { font-size: 0.8125rem; } .skip { font-size: 0.8125rem; } }
 @media (prefers-reduced-motion: reduce) {
-  .track[data-phase="idle"] { height: 100svh; }
+  .track[data-phase="idle"] { height: 100vh; height: 100svh; }
   .cube i, .tagBody, .place, .scroll span::after, .card, .held, .guide, .steer, .letter > * { animation: none; }
 }
 /* A phone on its side: the world keys stand on the left there, the walking stick goes beside them. */
-@media (max-height: 560px) and (min-width: 768px) and (min-aspect-ratio: 1/1) { .hud .stick { left: 6.5rem; } }
+@media (max-height: 35em) and (min-width: 768px) and (min-aspect-ratio: 1/1) { .hud .stick { left: 6.5rem; } }
 /* In a low window the card starts under the site's header and scrolls. */
-@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+@media (max-height: 35em) and (min-aspect-ratio: 1/1) {
   .sheet > .actions { flex: none; gap: 0.5rem; margin-top: 0.7rem; }
   .sheet > .actions a { padding-inline: 0.8rem; font-size: 0.8125rem; white-space: nowrap; }
   .sheet > .pager { gap: 0.5rem; margin-top: 0.7rem; padding-top: 0.7rem; }
   .pager .line { padding-inline: 0.7rem; font-size: 0.875rem; }
-  .stage .card, .stage .card.sheet { width: min(25rem, 38vw); top: 4.25rem; bottom: 0.75rem; max-height: none; overflow: auto; transform: none; padding-block: 1rem; animation-name: arrive3; }
+  .stage .card, .stage .card.sheet { left: auto; width: min(25rem, 38vw); top: 4.25rem; bottom: 0.75rem; max-height: none; overflow: auto; transform: none; padding-block: 1rem; animation-name: arrive3; }
+}
+/* Hints: one under the other below the header, where a row of three would lie on the walking stick and the yellow button. */
+@media (max-width: 1100px) {
+  .guide { top: 5.25rem; bottom: auto; left: 0; right: 0; transform: none; animation: none; flex-direction: column; align-items: center; gap: 0.4rem; }
+  .guide li[data-done] { position: absolute; }
+}
+/* On a laptop the keys move up a little, clear of the name of the world below them. */
+@media (min-width: 768px) and (min-height: 35.0625em) and (max-height: 50em) { .keys { top: 42%; } }
+/* A low window, such as a phone on its side: five smaller keys between header and edge, and everything else beside them. */
+@media (max-height: 35em) and (min-aspect-ratio: 1/1) {
+  .keys { top: 4.5rem; bottom: auto; transform: none; gap: 0.4rem; }
+  .key b { width: 2.25rem; height: 2.25rem; }
+  .aside[data-aside="1"] { right: 4.5rem; }
+}
+@media (max-height: 35em) and (min-width: 768px) and (min-aspect-ratio: 1/1) {
+  .keys { top: 5.1rem; }
+  .place { left: 6rem; }
+  .aside { left: 6rem; }
+  .aside[data-aside="1"] { left: auto; right: 0.75rem; }
+  .guide { top: 4.85rem; left: 50%; right: auto; transform: translateX(-50%); flex-direction: row; }
+}
+@media (max-height: 25em) and (min-aspect-ratio: 1/1) {
+  .letter { bottom: 0.5rem; }
+  .letter h2 { margin-bottom: 0.6rem; font-size: 1.75rem; }
+  .letter > p { display: none; }
+  .ticket > div { padding-block: 0.7rem; }
+  .back { margin-top: 0.2rem; }
 }
 .pager span, .pager .line { white-space: nowrap; }
 @media (max-width: 360px) { .pager { gap: 0.5rem; } .pager .line { padding-inline: 0.7rem; font-size: 0.875rem; } }
 @media (max-width: 345px) { .sheet > .actions a { padding-inline: 0.6rem; font-size: 0.8125rem; } }
+
+/*
+ * On phones the browser's own bars slide away with the first scroll, and the window grows. Buttons and cards keep to
+ * the part that is always seen (svh); the picture reaches down to where the window can end (lvh), or a dark strip
+ * would stay below it for the whole walk. `--below` is the difference, and zero where the bars do not move.
+ */
+@supports (overflow: clip) and (height: 1lvh) {
+  .track { --below: calc(100lvh - 100svh); overflow: clip; }
+  .stage { overflow: visible; }
+  .canvas { inset: 0 0 auto; height: 100lvh; }
+  .stage > .veil { bottom: calc(var(--below) * -1); }
+  .hud::before { bottom: calc(var(--below) * -1); }
+  .bar { bottom: calc(var(--below) * -1); }
+}

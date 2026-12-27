@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { merge } from "./cityParts";
-import { canvas, chunked, rng, type Building } from "./util";
+import { canvas, chunked, handOver, rng, type Building } from "./util";
 
 /* Pieces of the world inside the television: keycaps, cabinets, printed tape. */
 
@@ -68,7 +68,7 @@ export function legends() {
     () => {},
   ];
   draw.forEach((f, i) => { g.save(); g.translate((i % 4) * C + C / 2, Math.floor(i / 4) * C + C / 2); f(); g.restore(); });
-  const t = new THREE.CanvasTexture(c);
+  const t = handOver(new THREE.CanvasTexture(c));
   t.anisotropy = 8;
   return t;
 }
@@ -124,7 +124,7 @@ export function* keyboard(rows: number, cols: number, unit: number, z0: number, 
     g.add(yield* chunked(m, unit * (seg > 5 ? 8 : 6), { geometry: keycap(widths[i], unit, seg > 5 ? 2 : 1, seg <= 5), from: seg > 5 ? 16 : 13 }));
   }
   const at = (x: number, z: number) => {
-    const j = Math.round((z0 - z) / unit), k = plan[j]?.findLast(([left]) => left <= x);
+    const j = Math.round((z0 - z) / unit), k = plan[j]?.filter(([left]) => left <= x).pop();
     return k ? { x: k[1], z: z0 - j * unit } : null;
   };
   return Object.assign(g, { userData: { sheet, at } });
@@ -183,7 +183,7 @@ export function tapeTexture(words: string, base: string, ink: string, edge: stri
   g.fillText(text, 20, H / 2 + 6, W - 190);
   g.lineWidth = 8;
   for (const a of [0, Math.PI / 4]) { g.save(); g.translate(W - 86, H / 2); g.rotate(a); g.strokeRect(-27, -27, 54, 54); g.restore(); }
-  const t = new THREE.CanvasTexture(c);
+  const t = handOver(new THREE.CanvasTexture(c));
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
   t.anisotropy = 12;

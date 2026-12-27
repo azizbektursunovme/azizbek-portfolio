@@ -103,9 +103,14 @@ vec3 skyAt(vec3 d){ float y=max(d.y,0.); vec3 c=mix(uLow,uMid,smoothstep(0.,.2,y
   vec2 k=texture2D(uClouds,vec2(atan(d.z,d.x)*.15915494+.5+uDrift,y)).rg; vec3 lit=mix(uMid*.62+.05,uSunC*1.28,k.g);
   return mix(c,mix(uLow,lit,smoothstep(0.,.2,y)),k.r*smoothstep(.004,.08,y)); }`;
 
+/** The program of a job that is drawn in slices, kept until the last of them. */
+let begun: { r: THREE.WebGLRenderer; m: THREE.ShaderMaterial } | undefined;
 /** Draws a full-target quad once with a throwaway shader. `part` limits it to a slice, so a long job can be spread over frames. */
 export function paint(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, fragmentShader: string, uniforms: Record<string, { value: unknown }> = {}, part: [number, number] = [0, 1]) {
-  const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, fragmentShader, vertexShader: "varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }" });
+  const again = begun?.r === r && begun.m.fragmentShader === fragmentShader;
+  const m = again ? begun!.m : new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, fragmentShader, vertexShader: "varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }" });
+  if (!again) begun?.m.dispose();
+  begun = part[1] < 1 ? { r, m } : undefined;
   const g = new THREE.PlaneGeometry(2, 2);
   const s = new THREE.Scene();
   s.add(new THREE.Mesh(g, m));
@@ -118,7 +123,7 @@ export function paint(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, f
   r.setRenderTarget(null);
   target.scissorTest = false;
   r.autoClear = auto;
-  m.dispose();
+  if (!begun) m.dispose();
   g.dispose();
 }
 

@@ -6,7 +6,8 @@ one after the other, with Python 3 and `numpy scipy numba opencv-python pillow`:
 1. `python unwrap.py` lays every fixed surface out flat (`layout.npz`);
 2. `python bake.py` colours each point from the pictures that truly see it;
 3. `python fill.py` colours what no picture saw from the nearest places of the
-   same material, and writes the site's files.
+   same material, and writes the site's files;
+4. `node scripts/pack.mjs`, from the root of the project, packs `walls.bin`.
 
 They read, and git does not keep:
 

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { paint } from "./nature";
 import type { RoomPhotos } from "./photo";
-import { canvas, rng } from "./util";
+import { canvas, handOver, rng } from "./util";
 
 /*
  * Light and surfaces of the workshop. Only the sun is a real light with a
@@ -32,7 +32,7 @@ const LIGHT = /* glsl */ `
     e+=vec3(.3,.75,.78)*(1.2-uDay)*max(dot(n,l)*.8+.2,0.)*max(-l.z,0.)*.5/(r2+.25);
     // After dark the niches are lit from inside, and a rail washes the wall with the pictures.
     e+=vec3(2.1,1.25,.6)*uLamp*smoothstep(-3.66,-3.74,p.x)*(.3+.7*smoothstep(1.4,2.5,p.y));
-    e+=vec3(1.5,.92,.48)*uLamp*exp(-max(3.7-p.x,0.)*2.4)*smoothstep(.6,2.8,p.y)*exp(-pow((p.z+4.)/2.7,2.));
+    e+=vec3(1.5,.92,.48)*uLamp*exp(-max(3.7-p.x,0.)*2.4)*smoothstep(.6,2.8,p.y)*exp(-(p.z+4.)*(p.z+4.)/7.29);
     e+=mix(vec3(.2,.19,.26),vec3(1.62,1.38,1.15),uDay)*(.8+.2*n.y);
     return e*occ; }`;
 
@@ -129,7 +129,7 @@ export function surfaces(fine: boolean) {
 }
 
 const texture = (c: HTMLCanvasElement, repeat = false) => {
-  const t = new THREE.CanvasTexture(c);
+  const t = handOver(new THREE.CanvasTexture(c));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;

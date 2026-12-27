@@ -1,4 +1,6 @@
+import { asset } from "@/lib/asset";
 import type { Bank, Cue, CueOptions, Place } from "./sound";
+import { allHere } from "./traffic";
 
 /*
  * Every sound of the walk, worked out from noise and decaying tones, but for the
@@ -59,7 +61,6 @@ const step = (low: number, body: number, grit: [number, number, number, number],
 /** Level, share sent to the echo, and how it is made. */
 const TAKES: Record<Cue, [number, number, Take]> = {
   key: [0.85, 0.12, (r) => { const o = make(0.26), d = 0.8 + r() * 0.35; click(o, 0, d, 1, r); click(o, 0.012 + r() * 0.006, d * 1.5, 0.5, r); click(o, 0.085 + r() * 0.03, d * 1.25, 0.38, r); return o; }],
-  keySoft: [0.3, 0.1, (r) => { const o = make(0.12); click(o, 0, 0.7 + r() * 0.3, 0.8, r); return o; }],
   dig: [0.5, 0.12, (r) => { const o = make(0.26); ring(o, 0, [[120, 0.8, 0.03], [230, 0.3, 0.02]], r, 0.2); hiss(o, 0, 0.09, 200, 2600, 1.1, drop(2.2), r); grains(o, 0.01, 0.13, 22, 900, 5200, 0.9, r); return o; }],
   break: [0.4, 0.25, (r) => { const o = make(0.75); ring(o, 0, [[82, 1, 0.07], [150, 0.5, 0.04]], r, 0.2); hiss(o, 0, 0.22, 120, 2400, 1.4, drop(2), r); grains(o, 0.02, 0.55, 80, 700, 6000, 1, r, (u) => (1 - u) ** 2); return o; }],
   tear: [0.8, 0.12, (r) => { const o = make(0.7); hiss(o, 0, 0.5, 1500, 7500, 0.5, swell(0.18), r); grains(o, 0, 0.6, 130, 1800, 9000, 0.75, r, swell(0.2)); return o; }],
@@ -114,7 +115,53 @@ const TAKES: Record<Cue, [number, number, Take]> = {
 export const take = (name: Cue, v = 0) => TAKES[name][2](seeded(name.length * 7919 + name.charCodeAt(0) * 131 + v * 104729 + 5)).map((x) => x * TAKES[name][0]);
 export const CUES = Object.keys(TAKES) as Cue[];
 
-const VARIANTS: Partial<Record<Cue, number>> = { key: 6, keySoft: 5, type: 4, grass: 5, stone: 5, wood: 6, carpet: 4, dig: 3, dial: 2, paper: 3, cup: 2 };
+const VARIANTS: Partial<Record<Cue, number>> = { key: 6, type: 4, grass: 5, stone: 5, wood: 6, carpet: 4, dig: 3, dial: 2, paper: 3, cup: 2 };
+
+/** The very end is faded, so that nothing stops with a tick. */
+const played = (name: Cue, v: number) => {
+  const d = TAKES[name][2](seeded(name.length * 7919 + name.charCodeAt(0) * 131 + v * 104729 + 5)), f = Math.min(400, d.length >> 2);
+  for (let i = 0; i < f; i++) d[d.length - 1 - i] *= i / f;
+  return [d];
+};
+/** A short echo for both ears. Unlike a sound it has to be at the context's own rate. */
+const echoes = (rate: number) => {
+  const n = Math.round(1.1 * rate), r = seeded(77);
+  return [0, 1].map(() => { const d = new Float32Array(n); let l = 0; for (let i = 0; i < n; i++) { l += 0.35 * (r() * 2 - 1 - l); d[i] = l * Math.pow(1 - i / n, 3.2); } return d; });
+};
+/** Six seconds of wind. The end runs into what comes half a second after the beginning, so it goes round from there. */
+const SEAM = 0.5;
+const wind = () => {
+  const n = 6 * RATE, r = seeded(5);
+  return [0, 1].map(() => {
+    const d = new Float32Array(n), f = Math.round(SEAM * RATE);
+    let p = 0;
+    for (let i = 0; i < n; i++) { p = 0.985 * p + 0.12 * (r() * 2 - 1); d[i] = p + (r() * 2 - 1) * 0.05; }
+    for (let i = 0; i < f; i++) { const u = i / f; d[n - f + i] = d[n - f + i] * (1 - u) + d[i] * u; }
+    return d;
+  });
+};
+
+/*
+ * What the first press needs is worked out before it, a little at a time while
+ * the visitor still stands at the entrance: done in the click itself, it would
+ * hold up a slow phone for half a second just as the gate should open.
+ */
+const early = new Map<string, Float32Array[]>(), spent = new Set<string>();
+const from = (key: string, work: () => Float32Array[]) => { const had = early.get(key); early.delete(key); spent.add(key); return had ?? work(); };
+let warmed = false;
+export function warm() {
+  if (warmed) return;
+  warmed = true;
+  const list: [string, () => Float32Array[]][] = [["wind", wind], ["echo48000", () => echoes(48000)], ...(["yes", "cross", "dig", "break"] as Cue[]).map((n): [string, () => Float32Array[]] => [`${n}0`, () => played(n, 0)])];
+  const next = () => {
+    const x = list.shift();
+    if (!x) return;
+    // The click may have come first.
+    if (!spent.has(x[0])) early.set(x[0], x[1]());
+    setTimeout(next, 100);
+  };
+  setTimeout(next, 100);
+}
 
 export function createBank(ctx: AudioContext): Bank {
   const out = ctx.createGain(), all = ctx.createGain(), safe = ctx.createDynamicsCompressor();
@@ -123,37 +170,34 @@ export function createBank(ctx: AudioContext): Bank {
   out.gain.value = 0;
   // A short echo shared by everything.
   const echo = ctx.createConvolver(), wet = ctx.createGain();
-  {
-    // An echo, unlike a sound, has to be at the context's own rate.
-    const n = Math.round(1.1 * ctx.sampleRate), b = ctx.createBuffer(2, n, ctx.sampleRate), r = seeded(77);
-    for (const c of [0, 1]) { const d = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { l += 0.35 * (r() * 2 - 1 - l); d[i] = l * Math.pow(1 - i / n, 3.2); } }
-    echo.buffer = b;
-    wet.gain.value = 0.5;
-    echo.connect(wet).connect(all);
-  }
+  const filled = (rate: number, data: Float32Array[]) => { const b = ctx.createBuffer(data.length, data[0].length, rate); data.forEach((d, c) => b.getChannelData(c).set(d)); return b; };
+  echo.buffer = filled(ctx.sampleRate, from(`echo${ctx.sampleRate}`, () => echoes(ctx.sampleRate)));
+  wet.gain.value = 0.5;
+  echo.connect(wet).connect(all);
 
   const made = new Map<string, AudioBuffer>();
   const buffer = (name: Cue, v: number) => {
     const key = name + v, had = made.get(key);
     if (had) return had;
-    const d = TAKES[name][2](seeded(name.length * 7919 + name.charCodeAt(0) * 131 + v * 104729 + 5));
-    // The very end is faded, so that nothing stops with a tick.
-    const f = Math.min(400, d.length >> 2);
-    for (let i = 0; i < f; i++) d[d.length - 1 - i] *= i / f;
-    const b = ctx.createBuffer(1, d.length, RATE);
-    b.getChannelData(0).set(d);
+    const b = filled(RATE, from(key, () => played(name, v)));
     made.set(key, b);
     return b;
   };
   // The frequent ones are made ahead, one at a time between frames.
-  const ahead: [Cue, number][] = (["key", "wood", "stone", "keySoft"] as Cue[]).flatMap((n) => Array.from({ length: VARIANTS[n] ?? 1 }, (_, i): [Cue, number] => [n, i]));
-  const idle = () => { const x = ahead.shift(); if (!x) return; buffer(...x); setTimeout(idle, 60); };
-  setTimeout(idle, 1500);
+  const ahead: [Cue, number][] = [];
+  let idling = false;
+  const idle = () => { const x = ahead.shift(); if (!x) { idling = false; return; } buffer(...x); setTimeout(idle, 60); };
+  const soon = (wait: number, ...names: Cue[]) => {
+    ahead.push(...names.flatMap((n) => Array.from({ length: VARIANTS[n] ?? 1 }, (_, i): [Cue, number] => [n, i])));
+    if (!idling) { idling = true; setTimeout(idle, wait); }
+  };
+  soon(1500, "key", "wood", "stone");
 
   const last: Partial<Record<Cue, number>> = {};
   let live = 0;
   const play = (name: Cue, { gain = 1, pan = 0, rate = 1 }: CueOptions) => {
-    if (live > 14) return;
+    // While the context stands still, everything asked for would wait and then sound at once.
+    if (live > (ctx.state === "running" ? 14 : 1)) return;
     const [level, send] = TAKES[name], n = VARIANTS[name] ?? 1;
     let v = Math.floor(Math.random() * n);
     if (n > 1 && v === last[name]) v = (v + 1) % n;
@@ -174,19 +218,7 @@ export function createBank(ctx: AudioContext): Bank {
 
   // ---------- the air of a place ----------
   let noise: AudioBuffer | undefined;
-  const hush = () => {
-    if (noise) return noise;
-    const n = 6 * RATE, b = ctx.createBuffer(2, n, RATE), r = seeded(5);
-    for (const c of [0, 1]) {
-      const d = b.getChannelData(c);
-      let p = 0;
-      for (let i = 0; i < n; i++) { p = 0.985 * p + 0.12 * (r() * 2 - 1); d[i] = p + (r() * 2 - 1) * 0.05; }
-      // The end runs into the beginning.
-      const f = RATE >> 1;
-      for (let i = 0; i < f; i++) { const u = i / f; d[n - f + i] = d[n - f + i] * (1 - u) + d[i] * u; }
-    }
-    return (noise = b);
-  };
+  const hush = () => (noise ??= filled(RATE, from("wind", wind)));
   let now: { stop(): void } | null = null;
   /** Bands of moving air, slow tones, and small things that happen now and then. */
   const AIR: Record<Place, { bands: [number, number, number, number][]; tones: [number, number][]; now?: [number, number, (to: AudioNode) => void] }> = {
@@ -234,6 +266,7 @@ export function createBank(ctx: AudioContext): Bank {
       const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), d = ctx.createGain();
       s.buffer = hush();
       s.loop = true;
+      s.loopStart = SEAM;
       f.type = "bandpass";
       f.frequency.value = hz;
       f.Q.value = q;
@@ -243,7 +276,7 @@ export function createBank(ctx: AudioContext): Bank {
       d.gain.value = level * 0.45;
       l.connect(d).connect(g.gain);
       s.connect(f).connect(g).connect(to);
-      s.start(t, Math.random() * 5);
+      s.start(t, SEAM + Math.random() * 5);
       l.start();
       nodes.push(s, l);
     }
@@ -266,6 +299,8 @@ export function createBank(ctx: AudioContext): Bank {
         clearTimeout(timer);
         const e = ctx.currentTime;
         to.gain.cancelScheduledValues(e);
+        // Gone before it had come up: it fades from where it is, not from silence.
+        to.gain.setValueAtTime(0.32 * Math.min(1, (e - t) / 2.5), e);
         to.gain.setTargetAtTime(0, e, 0.5);
         for (const x of nodes) x.stop(e + 3);
         setTimeout(() => to.disconnect(), 3500);
@@ -274,11 +309,11 @@ export function createBank(ctx: AudioContext): Bank {
   };
 
   // ---------- the flight ----------
-  let track: AudioBuffer | undefined, asked = false, on: { s: AudioBufferSourceNode; g: GainNode; from: number } | null = null, free = false;
+  let track: AudioBuffer | undefined, asked = false, retry = 0, on: { s: AudioBufferSourceNode; g: GainNode; from: number } | null = null, free = false;
   const fetchTrack = () => {
-    if (asked) return;
+    if (track || asked || performance.now() < retry) return;
     asked = true;
-    fetch("/journey/sound/flight.mp3").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`)))).then((b) => ctx.decodeAudioData(b)).then((b) => (track = b)).catch((err: unknown) => { asked = false; console.warn("Journey: the flight stays silent", err); });
+    fetch(asset("/journey/sound/flight.mp3")).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`)))).then((b) => ctx.decodeAudioData(b)).then((b) => (track = b)).catch((err: unknown) => { asked = false; retry = performance.now() + 5000; console.warn("Journey: the flight stays silent", err); });
   };
   const leave = (fade: number) => {
     if (!on) return;
@@ -313,12 +348,18 @@ export function createBank(ctx: AudioContext): Bank {
     // Switched off, it costs nothing.
     if (!on) sleep = window.setTimeout(() => void ctx.suspend().catch(() => {}), 500);
   };
-  let quiet = false, up = false;
+  let quiet = false, up = false, where: Place | null = null, wish = 0;
+  // Asked for after the pictures of the room; whoever is quicker at the gate gets it at once (ride).
+  const board = () => { if (where !== "room" || !up) return; if (allHere()) fetchTrack(); else wish = window.setTimeout(board, 1000); };
+  // Someone in the workshop may take the gate at any moment. Twelve megabytes unpacked: elsewhere it is let go again.
+  const flight = () => {
+    if (where === "room" && up) { clearTimeout(wish); wish = window.setTimeout(board, 3000); soon(400, "latch", "outside", "door", "roll"); }
+    else if (track && where && where !== "sky" && where !== "room") { track = undefined; asked = false; }
+  };
   return {
     play, ride,
-    // Someone in the workshop may take the gate at any moment.
-    air: (place) => { air(place); if (place === "room") fetchTrack(); },
-    level: (on) => { up = on; level(on && !quiet); },
+    air: (place) => { where = place; air(place); flight(); },
+    level: (on) => { up = on; level(on && !quiet); flight(); },
     rest: (q) => { if (q === quiet) return; quiet = q; level(up && !q); },
   };
 }

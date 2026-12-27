@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { lerp, rng } from "./util";
+import { lerp, rng, type Building } from "./util";
 
 /* Geometry for the city: panel-block modules with star-lattice sunscreens, tram, cars, trees, dome. */
 export const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-export const merge = (g: THREE.BufferGeometry[]) => mergeGeometries(g.map((x) => (x.index ? x.toNonIndexed() : x)))!;
+/** A geometry without an index gets the plain one, so that the shared corners of all others stay shared. */
+const indexed = (x: THREE.BufferGeometry) => (x.index ? x : x.setIndex(Array.from({ length: x.attributes.position.count }, (_, i) => i)));
+export const merge = (g: THREE.BufferGeometry[]) => mergeGeometries(g.map(indexed))!;
 
 export const CELL_W = 3.3, CELL_H = 3.05;
 
@@ -103,12 +105,13 @@ export function shelter() {
   };
 }
 
-/** Trunk and branches as tapered tubes; returns twig ends for leaves. */
-export function tree(seed: number, height: number, spread: number) {
+/** Trunk and branches as tapered tubes, one main limb after the other; returns twig ends for leaves. */
+export function* tree(seed: number, height: number, spread: number): Building<{ wood: THREE.BufferGeometry; tips: THREE.Vector3[] }> {
   const r = rng(seed);
   const parts: THREE.BufferGeometry[] = [];
   const tips: THREE.Vector3[] = [];
-  const grow = (p: THREE.Vector3, d: THREE.Vector3, len: number, rad: number, depth: number) => {
+  function* grow(p: THREE.Vector3, d: THREE.Vector3, len: number, rad: number, depth: number): Building<void> {
+    if (depth === 1) yield;
     const pts = [p.clone()];
     const q = p.clone(), dir = d.clone();
     const n = depth === 0 ? 6 : 4;
@@ -141,10 +144,11 @@ export function tree(seed: number, height: number, spread: number) {
       const at = curve.getPointAt(depth === 0 ? 0.52 + (0.48 * i) / (kids - 1) : 0.4 + 0.6 * ((i + r() * 0.5) / kids));
       const a = (i / kids) * 6.28 + r() * 1.6;
       const nd = dir.clone().multiplyScalar(0.45).add(new THREE.Vector3(Math.cos(a) * spread, 0.35 + r() * 0.35, Math.sin(a) * spread)).normalize();
-      grow(at, nd, len * (depth === 0 ? 0.62 : 0.66) * (0.8 + r() * 0.4), end * (depth === 0 ? 0.78 : 0.85), depth + 1);
+      yield* grow(at, nd, len * (depth === 0 ? 0.62 : 0.66) * (0.8 + r() * 0.4), end * (depth === 0 ? 0.78 : 0.85), depth + 1);
     }
-  };
-  grow(new THREE.Vector3(0, -0.3, 0), new THREE.Vector3((r() - 0.5) * 0.2, 1, (r() - 0.5) * 0.2), height * 0.52, height * 0.034, 0);
+  }
+  yield* grow(new THREE.Vector3(0, -0.3, 0), new THREE.Vector3((r() - 0.5) * 0.2, 1, (r() - 0.5) * 0.2), height * 0.52, height * 0.034, 0);
+  yield;
   return { wood: merge(parts.map((g) => { g.deleteAttribute("uv"); return g; })), tips };
 }
 

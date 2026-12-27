@@ -20,9 +20,9 @@
 .rain { --dense: 0.55; position: absolute; inset: 0 0 0 52%; overflow: hidden; }
 .rain span {
   position: absolute; top: 0; left: calc(var(--i) * 6.4% + 1%); writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap; font-size: 0.9375rem; line-height: 1; letter-spacing: 0.12em; color: var(--phosphor); opacity: calc((var(--i) + 1) / 16 * var(--dense));
-  transform: translateY(-105%); animation: fall calc(11s + mod(var(--i) * 7, 9) * 1s) linear calc(mod(var(--i) * 5, 13) * -1.4s) infinite; will-change: transform;
+  transform: translateY(-105%); animation: fall var(--long) linear var(--since) infinite; will-change: transform;
 }
-@keyframes fall { from { transform: translateY(-100%); } to { transform: translateY(100svh); } }
+@keyframes fall { from { transform: translateY(-100%); } to { transform: translateY(100vh); transform: translateY(100svh); } }
 
 /* --- what it prints --- */
 .line { position: relative; overflow: hidden; white-space: nowrap; font-size: 0.9375rem; line-height: 1.7; }
@@ -83,8 +83,8 @@
   .row { grid-template-columns: 5rem auto; }
   .log, .line { font-size: 0.8125rem; }
 }
-@media (hover: none) { .hint { display: none; } }
-@media (max-height: 560px) { .row[data-step] { display: none; } .body { padding-bottom: 3rem; } }
+@media (hover: none), (pointer: coarse) { .hint { display: none; } }
+@media (max-height: 35em) { .row[data-step] { display: none; } .body { padding-bottom: 3rem; } }
 @media (prefers-reduced-motion: reduce) {
   .rain { display: none; }
   .calm { display: block; }
@@ -92,6 +92,6 @@
   .row, .row em, .title, .title span::before, .title span::after, .caret, .answer, .yes::after, .gate[data-state="asked"] .yes span { animation: none !important; }
   .yes::after { opacity: 0; }
   .half { transition: opacity 0.4s ease; }
-  .gate[data-state="opening"] :is(.top, .bottom) { transform: none; opacity: 0; }
+  .gate[data-state="opening"] .top, .gate[data-state="opening"] .bottom { transform: none; opacity: 0; }
   .gate[data-state="opening"] .seam { animation: none; }
 }

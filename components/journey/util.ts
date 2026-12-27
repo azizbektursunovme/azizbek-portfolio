@@ -72,6 +72,30 @@ export function canvas(w: number, h: number) {
   return { c, g: c.getContext("2d", { willReadFrequently: true })! };
 }
 
+/** A rectangle with round corners. Canvas has one of its own only since 2022 (Safari 16, Chrome 99). */
+export function rounded(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+/**
+ * A picture that became a texture is needed only until the graphics chip has
+ * its own copy; then it goes. In the workshop alone these first copies would
+ * hold more than a hundred megabytes of a phone's memory.
+ */
+export function handOver<T extends THREE.Texture>(t: T): T {
+  const from = t.image as ImageBitmap | HTMLCanvasElement;
+  const drop = () => { if ("close" in from) from.close(); else from.width = from.height = 0; };
+  t.onUpdate = drop;
+  t.addEventListener("dispose", drop);
+  return t;
+}
+
 /** Every world implements this; the engine owns the renderer, the scroll position and the post pass. */
 export interface World {
   scene: THREE.Scene;
@@ -171,6 +195,26 @@ export interface ScreenHandle {
  */
 export type Building<T> = Generator<Promise<unknown> | void, T, void>;
 
+/** Notes what has to be given back once the thing just taken is no longer needed. */
+export type Later = (undo: () => void) => void;
+/**
+ * Runs a building plan that takes things others may use as well, or that go on
+ * by themselves: shared pictures, requests. `end` gives everything back, for
+ * the finished world to call when it goes; if the plan is dropped half way,
+ * because the visitor has turned round, it happens by itself.
+ */
+export function* lent<T>(plan: (later: Later, end: () => void) => Building<T>): Building<T> {
+  const list: (() => void)[] = [], end = () => list.splice(0).forEach((undo) => undo());
+  let whole = false;
+  try {
+    const world = yield* plan((undo) => list.push(undo), end);
+    whole = true;
+    return world;
+  } finally {
+    if (!whole) end();
+  }
+}
+
 /** Sphere around a set of points given as a flat list of indices into `pos`. */
 function sphereOf(min: THREE.Vector3, max: THREE.Vector3) {
   const c = min.clone().add(max).multiplyScalar(0.5);
@@ -206,6 +250,7 @@ export function* sliced(mesh: THREE.Mesh, span: number): Building<THREE.Group> {
     const m = new THREE.Mesh(g, mesh.material);
     m.castShadow = mesh.castShadow;
     m.receiveShadow = mesh.receiveShadow;
+    m.renderOrder = mesh.renderOrder;
     out.add(m);
   }
   return out;
@@ -246,6 +291,7 @@ export function* chunked(mesh: THREE.InstancedMesh, span: number, far?: { from: 
     m.castShadow = mesh.castShadow;
     m.receiveShadow = mesh.receiveShadow;
     m.layers.mask = mesh.layers.mask;
+    m.renderOrder = mesh.renderOrder;
     m.computeBoundingSphere();
     return m;
   };

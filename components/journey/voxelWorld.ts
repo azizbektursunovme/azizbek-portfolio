@@ -8,7 +8,7 @@ import { TILE, tileArray, tileCube } from "./voxelTiles";
 import { borrowAtlas, Foliage } from "./weather";
 import { buildTerrain, GLADE_Z, pathX, PORTAL_Z, WATER } from "./voxelTerrain";
 import type { Quality } from "./quality";
-import { backOut, canvas, chunked, clamp, damp, lerp, rng, sliced, smooth, type Building, type Frame, type Pose, type ScreenHandle, type World } from "./util";
+import { backOut, canvas, chunked, clamp, damp, lent, lerp, rng, sliced, smooth, type Building, type Frame, type Later, type Pose, type ScreenHandle, type World } from "./util";
 
 export interface PortalInfo {
   /** Threshold frame: camera poses relative to this carry over into the next world. */
@@ -27,7 +27,9 @@ const PICK = [
   "......|......", "......|......", "......|......", "......|......", "......|......", ".....+++.....",
 ];
 
-export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource], ores: [string, string, string], quality: Quality, narrow = false): Building<World & { portal: PortalInfo }> {
+type Valley = World & { portal: PortalInfo };
+export const createVoxelWorld = (src: [ScreenSource, ScreenSource, ScreenSource], ores: [string, string, string], quality: Quality, narrow = false) => lent((later, end) => valley(src, ores, quality, narrow, later, end));
+function* valley(src: [ScreenSource, ScreenSource, ScreenSource], ores: [string, string, string], quality: Quality, narrow: boolean, later: Later, end: () => void): Building<Valley> {
   const { detail } = quality;
   // Upright phones see a narrow slice, so the three blocks stand closer and smaller.
   const spread = narrow ? 4 : 6;
@@ -58,9 +60,12 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
   scene.add(fill);
 
   const tiles = tileArray(ores);
+  later(() => tiles.dispose());
   yield;
   const grain = yield* detailTexture(quality.tier === "low" ? 256 : 512);
+  later(() => grain.dispose());
   const { atlas, release } = yield* borrowAtlas(quality.tier === "low" ? 0.5 : 1);
+  later(release);
   const skins = { tiles, detail: grain, atlas };
   const solidMat = blockMaterial(skins);
   const leafMat = blockMaterial(skins, true);
@@ -77,6 +82,8 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
   const lamps = new Lamps([...lanterns, ...oreGlow, gateGlow], quality.tier === "high" ? 5 : quality.tier === "mid" ? 4 : 3);
   scene.add(...lamps.lights);
   const ground = new THREE.Mesh(terrain.solid, solidMat);
+  // Behind nearly everything that stands on it.
+  ground.renderOrder = 1;
   ground.castShadow = ground.receiveShadow = true;
   const leaves = new THREE.Mesh(terrain.leaves, leafMat);
   leaves.castShadow = leaves.receiveShadow = true;
@@ -143,40 +150,36 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
   yield;
   // ---- lamp foxes: long-eared critters with a glowing tail ----
   const critters: { g: THREE.Group; head: THREE.Object3D; tail: THREE.Object3D; seed: number }[] = [];
-  for (const [x, z, a] of [[4.5, -9, -2.2], [-5.5, -40, 2.2], [7, -84, -2.4], [-6, -92, 1.6], [10.5, -56, -1.9]] as const) {
-    const g = new THREE.Group();
+  {
     const fur = new THREE.MeshStandardMaterial({ color: "#5a4f8c", roughness: 1 });
     const cream = new THREE.MeshStandardMaterial({ color: "#f3dfc4", roughness: 1 });
     const dark = new THREE.MeshBasicMaterial({ color: "#1b1626" });
     const lamp = new THREE.MeshStandardMaterial({ color: "#ffd48a", emissive: "#ffab3d", emissiveIntensity: 3 });
-    const add = (p: THREE.Object3D, w: number, h: number, d: number, px: number, py: number, pz: number, m: THREE.Material) => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      b.position.set(px, py, pz);
-      b.castShadow = true;
-      p.add(b);
-      return b;
-    };
-    add(g, 0.46, 0.42, 0.95, 0, 0.46, 0, fur);
-    add(g, 0.38, 0.14, 0.8, 0, 0.24, 0.02, cream);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(g, 0.13, 0.3, 0.13, sx * 0.15, 0.15, sz * 0.34, dark);
-    const head = new THREE.Group();
-    head.position.set(0, 0.74, 0.55);
-    add(head, 0.5, 0.42, 0.4, 0, 0, 0, fur);
-    add(head, 0.26, 0.18, 0.2, 0, -0.1, 0.28, cream);
-    for (const s of [-1, 1]) {
-      add(head, 0.13, 0.62, 0.09, s * 0.17, 0.48, -0.08, fur).rotation.z = -s * 0.22;
-      add(head, 0.07, 0.1, 0.02, s * 0.15, 0.04, 0.21, dark);
+    // Boxes: size, middle, turn. Every stiff part is one mesh for each of its colours, and all five share them.
+    type Box = [number, number, number, number, number, number, THREE.Euler?];
+    const cut = (m: THREE.Material, list: Box[]) => ({ m, g: mergeGeometries(list.map(([w, h, d, x, y, z, turn]) => new THREE.BoxGeometry(w, h, d).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(turn ?? new THREE.Euler()), new THREE.Vector3(1, 1, 1)))))! });
+    const two = [-1, 1];
+    const body = [
+      cut(fur, [[0.46, 0.42, 0.95, 0, 0.46, 0]]), cut(cream, [[0.38, 0.14, 0.8, 0, 0.24, 0.02]]),
+      cut(dark, two.flatMap((sx) => two.map((sz): Box => [0.13, 0.3, 0.13, sx * 0.15, 0.15, sz * 0.34]))),
+    ];
+    const face = [
+      cut(fur, [[0.5, 0.42, 0.4, 0, 0, 0], ...two.map((s): Box => [0.13, 0.62, 0.09, s * 0.17, 0.48, -0.08, new THREE.Euler(0, 0, -s * 0.22)])]),
+      cut(cream, [[0.26, 0.18, 0.2, 0, -0.1, 0.28]]), cut(dark, two.map((s): Box => [0.07, 0.1, 0.02, s * 0.15, 0.04, 0.21])),
+    ];
+    const brush = [cut(fur, [[0.14, 0.14, 0.5, 0, 0.12, -0.22, new THREE.Euler(0.7, 0, 0)]]), cut(lamp, [[0.26, 0.26, 0.26, 0, 0.36, -0.46]])];
+    const made = (parts: typeof body) => { const o = new THREE.Group(); for (const { m, g } of parts) { const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; o.add(mesh); } return o; };
+    for (const [x, z, a] of [[4.5, -9, -2.2], [-5.5, -40, 2.2], [7, -84, -2.4], [-6, -92, 1.6], [10.5, -56, -1.9]] as const) {
+      const g = made(body), head = made(face), tail = made(brush);
+      head.position.set(0, 0.74, 0.55);
+      tail.position.set(0, 0.6, -0.48);
+      g.add(head, tail);
+      const wx = pathX(z) + x;
+      g.position.set(wx, terrain.ground(wx, z), z);
+      g.rotation.y = a;
+      critters.push({ g, head, tail, seed: Math.abs(x * z) });
+      scene.add(g);
     }
-    const tail = new THREE.Group();
-    tail.position.set(0, 0.6, -0.48);
-    add(tail, 0.14, 0.14, 0.5, 0, 0.12, -0.22, fur).rotation.x = 0.7;
-    add(tail, 0.26, 0.26, 0.26, 0, 0.36, -0.46, lamp);
-    g.add(head, tail);
-    const wx = pathX(z) + x;
-    g.position.set(wx, terrain.ground(wx, z), z);
-    g.rotation.y = a;
-    critters.push({ g, head, tail, seed: Math.abs(x * z) });
-    scene.add(g);
   }
 
   const petals = makeMotes({ count: Math.round(420 * detail), box: new THREE.Vector3(36, 16, 36), size: 0.085, color: "#eaf5ff", color2: "#a9d2f5", fall: new THREE.Vector3(0.5, -0.75, 0.2), sway: 0.6 });
@@ -305,6 +308,8 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     browse(by: number) { this.screen.browse(by); }
     update(f: Frame, near: boolean) {
       const { time: tm, dt } = f;
+      // Found on an earlier visit, and the valley built again since: it is open, not opening.
+      if (this.found && !f.active) this.since = 9;
       if (near) this.screen.load();
       this.screen.update(tm, dt, near);
       this.hover = damp(this.hover, this.hovered ? 1 : 0, 10, dt);
@@ -436,7 +441,7 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
       for (const s of critters) { s.head.rotation.y = 0.7 * Math.sin(f.time * 0.5 + s.seed); s.tail.rotation.y = 0.45 * Math.sin(f.time * 2.1 + s.seed); }
       blocks.forEach((b) => b.update(f, f.t > 0.1 && f.t < 0.86));
       swing.v = damp(swing.v, 0, 7.5, f.dt);
-      shake = damp(shake, 0, 6, f.dt);
+      shake = f.active ? damp(shake, 0, 6, f.dt) : 0;
       const k = Math.sin(clamp(swing.v) * Math.PI);
       const bob = f.time * 1.6;
       hand.position.set(0.43 - k * 0.24, -0.27 + Math.sin(bob) * 0.006 + k * 0.1, -0.62 - k * 0.12);
@@ -454,10 +459,8 @@ export function* createVoxelWorld(src: [ScreenSource, ScreenSource, ScreenSource
     },
     dispose() {
       blocks.forEach((b) => b.dispose());
-      tiles.dispose();
-      grain.dispose();
-      release();
       sky.dispose();
+      end();
     },
   };
   return Object.assign(world, { shake: () => shake, setHover: (slug: string | null) => blocks.forEach((b) => (b.hovered = b.slug === slug)) });

@@ -20,7 +20,10 @@ into a photograph by an image model.
 | Its cabin, all around from one seat; under the colours, how open the band with the windows is | `public/journey/jet/cabin.webp` | same | same |
 | Hall of televisions seen through the star | `public/journey/room/star.webp` | `roomView.ts` | a still of our own scene |
 
-Files ending in `-s` are the small versions for ordinary devices.
+Files ending in `-s` are the small versions for ordinary devices; the ones in
+`public/journey/room/s` are for phones too (`npx tsx scripts/room-images.ts small`).
+`jet.bin` and `walls.bin` travel packed: after making one of them anew, run
+`node scripts/pack.mjs`, or a test fails.
 
 ## How they were made
 

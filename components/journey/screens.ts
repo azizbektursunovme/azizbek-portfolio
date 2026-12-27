@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { asset } from "@/lib/asset";
 import { Browse } from "./browse";
-import type { Pose } from "./util";
+import { underway } from "./traffic";
+import { handOver, type Pose } from "./util";
 
 /*
  * A project screen: a plane that plays the project's site. Tall page captures
@@ -32,42 +34,58 @@ export const screenOptions = {
  * decoded on the browser's image threads, then waits here until the engine has
  * a frame to spare for it.
  */
-const arrived: { owner: object; show(): THREE.Texture }[] = [];
+const arrived: { owner: object; show(): THREE.Texture; drop(): void }[] = [];
 export function nextTexture() { return arrived.shift()?.show(); }
 
-/** Fetches a picture for `owner`; `show` gets it on a frame that has room for the upload. Its first row is on top. */
-export function grab(owner: object, url: string, signal: AbortSignal, show: (t: THREE.Texture, w: number, h: number) => void) {
-  fetch(url, { signal })
-    .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
-    .then((b) => createImageBitmap(b))
-    .then(async (big) => {
-      if (!screenOptions.tiny || big.width * big.height < 7e5) return big;
-      const small = await createImageBitmap(big, { resizeWidth: Math.round(big.width * 0.7), resizeHeight: Math.round(big.height * 0.7), resizeQuality: "medium" });
-      big.close();
-      return small;
-    })
-    .then((bmp) => {
+/**
+ * Fetches a picture for `owner`; `show` gets it on a frame that has room for the upload. Its first row is on top.
+ * A phone that changes from one network to the other drops a request now and then: it is asked again.
+ */
+export function grab(owner: object, url: string, signal: AbortSignal, show: (t: THREE.Texture, w: number, h: number) => void, tries = 4) {
+  underway(fetched(owner, url, signal, show, tries));
+}
+async function fetched(owner: object, url: string, signal: AbortSignal, show: (t: THREE.Texture, w: number, h: number) => void, tries: number) {
+  for (let n = 1; ; n++) {
+    try {
+      const r = await fetch(asset(url), { signal });
+      if (!r.ok) throw new Error(`${r.status} ${url}`);
+      let bmp = await createImageBitmap(await r.blob());
+      if (screenOptions.tiny && bmp.width * bmp.height >= 7e5) {
+        const big = bmp;
+        bmp = await createImageBitmap(big, { resizeWidth: Math.round(big.width * 0.7), resizeHeight: Math.round(big.height * 0.7), resizeQuality: "medium" });
+        big.close();
+      }
       if (signal.aborted) return bmp.close();
+      const { width: w, height: h } = bmp;
       arrived.push({
         owner,
         show: () => {
-          const t = new THREE.Texture(bmp);
+          const t = handOver(new THREE.Texture(bmp));
           t.flipY = false;
           t.colorSpace = THREE.SRGBColorSpace;
           t.anisotropy = 8;
           t.needsUpdate = true;
-          t.addEventListener("dispose", () => bmp.close());
-          show(t, bmp.width, bmp.height);
+          show(t, w, h);
           return t;
         },
+        drop: () => bmp.close(),
       });
-    })
-    .catch((err: unknown) => { if (!signal.aborted) console.warn("Journey: a project picture did not load", err); });
+      return;
+    } catch (err) {
+      if (signal.aborted) return;
+      if (n >= tries) return console.warn("Journey: a project picture did not load", err);
+      await new Promise((r) => setTimeout(r, 2000 * n));
+      if (signal.aborted) return;
+    }
+  }
 }
 /** Drops whatever is still waiting for `owner`. */
 export function forget(owner: object) {
-  for (let i = arrived.length - 1; i >= 0; i--) if (arrived[i].owner === owner) arrived.splice(i, 1);
+  for (let i = arrived.length - 1; i >= 0; i--) if (arrived[i].owner === owner) arrived.splice(i, 1)[0].drop();
 }
+
+/** Field of view while walking, degrees: upright phones see a little more of the way (engine.ts). */
+export const lens = (aspect: number) => (aspect < 0.9 ? 67.2 : 60);
 
 /** Something flat to look at: its middle, the way it faces (+z of `q`), and its size. */
 export interface View { p: THREE.Vector3; q: THREE.Quaternion; w: number; h: number }
@@ -92,13 +110,13 @@ void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(nor
 const frag = /* glsl */ `
 uniform sampler2D uMap; uniform float uTime,uScroll,uWindow,uOn,uGain,uStatic,uCrt,uFlip,uClear; uniform vec3 uFogC; uniform float uFogD;
 varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
-float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
   vec2 uv=vUv;
-  float n=h(floor(uv*vec2(320.,200.))+floor(uTime*24.));
+  float tm=mod(uTime,25.), n=h(floor(uv*vec2(320.,200.))+floor(tm*24.));
   // Power-on: a bright line opens into a picture.
   float open=smoothstep(0.,.55,uOn); float y=abs(uv.y-.5)*2.;
-  float jump=uStatic*(h(vec2(floor(uv.y*38.),floor(uTime*18.)))-.5)*.09;
+  float jump=uStatic*(h(vec2(floor(uv.y*38.),floor(tm*18.)))-.5)*.09;
   vec2 s=vec2(uv.x+jump, 1.-uScroll-(1.-uv.y)*uWindow);
   // A little sharper than the card would choose by itself: this is text.
   vec3 c=texture2D(uMap,vec2(s.x,mix(s.y,1.-s.y,uFlip)),-.6).rgb;
@@ -107,7 +125,7 @@ void main(){
   c=c*line+vec3(1.,.97,.9)*(1.-smoothstep(.0,.05,abs(y-open)))*(1.-uOn)*step(.01,uOn)*2.;
   float crt=uCrt*(1.-uClear);
   if(crt>.004){ c*=1.+crt*.16*sin(uv.y*620.); vec3 m=.92+.16*vec3(step(.5,fract(gl_FragCoord.x/3.)),step(.5,fract(gl_FragCoord.x/3.+.33)),step(.5,fract(gl_FragCoord.x/3.+.66))); c*=mix(vec3(1.),m,crt*.6); }
-  float fr=pow(1.-abs(dot(normalize(vN),normalize(vV))),4.);
+  float fr=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),4.);
   // Looked at closely it is a page to read: no glare, no haze, no tint.
   c=c*mix(uGain,.94,uClear)+fr*.12*(1.-uClear);
   float f=1.-exp(-uFogD*uFogD*vFog*vFog);
@@ -119,6 +137,8 @@ export class LiveScreen {
   private video?: HTMLVideoElement;
   private requested = false;
   private looks = 0;
+  /** The full capture is on the screen already. */
+  private full = false;
   private asked = false;
   private away = 0;
   private page = new Browse();
@@ -166,7 +186,7 @@ export class LiveScreen {
     if (!this.src.image) return;
     if (this.src.video) {
       const v = document.createElement("video");
-      Object.assign(v, { src: this.src.video, muted: true, loop: true, playsInline: true, preload: "auto", crossOrigin: "anonymous" });
+      Object.assign(v, { src: asset(this.src.video), muted: true, loop: true, playsInline: true, preload: "auto", crossOrigin: "anonymous" });
       this.video = v;
       v.addEventListener("loadeddata", () => this.fit(new THREE.VideoTexture(v), v.videoWidth, v.videoHeight), { once: true });
     }
@@ -226,7 +246,7 @@ export class LiveScreen {
   focus(out: Pose, aspect: number) {
     // Asked every frame. Once the visitor has settled in front of it, the full capture replaces the small one.
     this.asked = true;
-    if (this.looks === 45 && screenOptions.small && screenOptions.close && this.src.small && !this.video) grab(this, this.src.image, this.gone.signal, (t, w, h) => this.fit(t, w, h, 1));
+    if (this.looks === 45 && !this.full && screenOptions.small && screenOptions.close && this.src.small && !this.video) grab(this, this.src.image, this.gone.signal, (t, w, h) => { this.full = true; this.fit(t, w, h, 1); });
     const m = this.mesh;
     m.updateWorldMatrix(true, false);
     const s = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).x;
@@ -234,7 +254,7 @@ export class LiveScreen {
       p: new THREE.Vector3().setFromMatrixPosition(m.matrixWorld),
       q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m.matrixWorld)),
       w: this.width * s, h: (this.width * s) / this.src.aspect,
-    }, aspect);
+    }, aspect, lens(aspect));
   }
 
   dispose() {

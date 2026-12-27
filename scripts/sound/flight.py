@@ -91,4 +91,4 @@ c = cabin * smooth(BOARD - .25, BOARD + .1, t)[:, None] * smooth(OUT + .05, OUT 
 mix *= (smooth(0, .35, t) * smooth(LEN, LEN - 7, t))[:, None]; mix = band(mix, 24, None)
 # quiet things nearer, loud things not painful
 env = np.sqrt(np.maximum(sosfiltfilt(butter(1, 3, fs=RATE, output='sos'), (mix ** 2).mean(1)), 1e-9)); mix *= ((env / .11) ** -.30 * .9)[:, None]
-save(mix, sys.argv[1] if len(sys.argv) > 1 else '../../public/journey/sound/flight.mp3', 112, -18.5)
+save(mix, sys.argv[1] if len(sys.argv) > 1 else '../../public/journey/sound/flight.mp3', '-b:a 112k -ar 44100', -18.5)

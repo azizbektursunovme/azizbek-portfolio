@@ -1,4 +1,4 @@
-import { canvas } from "./util";
+import { canvas, rounded } from "./util";
 
 /* The pages the workshop writes itself: the monitor's home screen, the phone's contacts, the sketchbook, the tool board. */
 export interface RoomText {
@@ -69,7 +69,7 @@ export function contactScreen(t: RoomText, f: Fonts) {
   t.contacts.forEach((x, i) => {
     const y = 652 + i * 142;
     g.fillStyle = i ? "rgb(251 243 226 / 0.09)" : "#f2c14e";
-    g.beginPath(); g.roundRect(36, y, W - 72, 118, 30); g.fill();
+    rounded(g, 36, y, W - 72, 118, 30); g.fill();
     g.fillStyle = i ? "#fbf3e2" : "#1b140c"; g.font = `700 34px ${f.sans}`; g.fillText(x.label, 72, y + 53);
     g.fillStyle = i ? "rgb(251 243 226 / 0.66)" : "rgb(27 20 12 / 0.72)"; fit(g, x.at, W - 150, 25, (p) => `400 ${p}px ${f.sans}`); g.fillText(x.at, 72, y + 90);
   });
@@ -117,7 +117,7 @@ export function toolBoard(t: RoomText, f: Fonts) {
         const w = g.measureText(it).width + px * 1.2;
         if (left + w > R) { left = L; y += high + gap; }
         if (draw) {
-          g.fillStyle = "#f3ecdc"; g.beginPath(); g.roundRect(left, y, w, high, px * 0.36); g.fill();
+          g.fillStyle = "#f3ecdc"; rounded(g, left, y, w, high, px * 0.36); g.fill();
           g.fillStyle = "#16262e"; g.fillText(it, left + px * 0.6, y + high * 0.5 + px * 0.35);
         }
         left += w + gap;

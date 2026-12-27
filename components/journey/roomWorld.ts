@@ -15,7 +15,7 @@ import { Views, outlook, shafts, starDoor } from "./roomView";
 import type { View } from "./screens";
 import { cue, type Cue } from "./sound";
 import { BODY, EYES, Stroll, type Roller, type Spot } from "./stroll";
-import { canvas, ROOM_EYE, clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
+import { canvas, ROOM_EYE, clamp, damp, handOver, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 
 /*
  * The last world: the workshop the signal comes from. A room on an upper floor
@@ -177,7 +177,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   const chair: Roller = { x: -1.5, z: -4.6, r: 0.33, yaw: 2.5, vx: 0, vz: 0, spin: 0 };
   const light = { uDay: { value: 1 }, uLamp: { value: 0 }, uRing: { value: 0.5 }, uChair: { value: new THREE.Vector2(chair.x, chair.z) } };
   const grade: Grade = { lift: new THREE.Color(0.01, 0.007, 0.006), gain: new THREE.Color(1.02, 1, 0.96), saturation: 1.06, contrast: 1.12, exposure: 1.12, vignette: 0.14, grain: 0.004, bloom: 0.14, rays: 0, crt: 0, ao: 0.12 };
-  const photos = new RoomPhotos(ROOM_SHEET, grade, quality.tier === "low");
+  const photos = new RoomPhotos(ROOM_SHEET, grade, quality.tier === "low"), walls = photos.first();
   const views = new Views(grade, quality.tier === "low");
   const mat = roomMaterials(light, photos);
   const skin = surfaces(fine);
@@ -615,20 +615,26 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     const uv = c.cloth.attributes.uv, p = c.cloth.attributes.position;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 1.55 + 0.5, (p.getY(i) + p.getZ(i)) * 1.55);
     add(c.metal, graphite, g); add(c.black, black, g); add(c.cloth, silk, g);
-    let faced = chair.yaw;
+    let faced = chair.yaw, rolled = -1, moved = false;
     scene.add(g);
-    thing({
+    const seat = thing({
       id: "chair", anchor: V(chair.x, 1.2, chair.z), hits: [{ s: [0.62, 1.1, 0.62], at: V(chair.x, 0.58, chair.z) }], tap: () => stroll.sit(chair), near: 0.8, rides: () => chair, away: () => stroll.seat !== null,
-      update: () => {
+      update: (f) => {
         g.position.set(chair.x, 0, chair.z);
         g.rotation.y = chair.yaw;
         light.uChair.value.set(chair.x, chair.z);
-        if (chair.bump) { cue("roll", { gain: Math.min(1, chair.bump / 1.3) }); chair.bump = 0; }
+        // Whoever leans on it pushes on every frame; it is still one push.
+        if (chair.bump) { if (f.time - rolled > 0.5) { rolled = f.time; cue("roll", { gain: Math.min(1, chair.bump / 1.3) }); } chair.bump = 0; }
         const turned = Math.abs(chair.yaw - faced) > 0.002;
         faced = chair.yaw;
-        if ((turned || Math.hypot(chair.vx, chair.vz) + Math.abs(chair.spin) > 0.01) && light.uDay.value > 0.1) sun.shadow.needsUpdate = true;
+        // Its shadow in the sun follows it about; turned by whoever sits in it, once the turning is over, and by lamplight not before it is day again.
+        if (turned || Math.hypot(chair.vx, chair.vz) + Math.abs(chair.spin) > 0.01) moved = true;
+        else if (moved && light.uDay.value > 0.1) { moved = false; sun.shadow.needsUpdate = true; }
+        if (moved && !stroll.seat && light.uDay.value > 0.1) sun.shadow.needsUpdate = true;
       },
     });
+    // One sits down once one can walk there, not while still coming in.
+    seat.window = [0.97, 2];
   }
   {
     const pl = parts.plant(1.75, fine ? 48 : 36, 12), g = new THREE.Group(), crown = new THREE.Group();
@@ -645,7 +651,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
   }
   for (const [m, g] of pile) { add(merge(g), m); yield; }
 
-  yield photos.first();
+  yield walls;
   photos.fit(scene);
 
   const dust = makeMotes({ count: Math.round(170 * quality.detail), box: V(7, 3, 7), size: 0.007, color: "#ffd9a0", fall: V(0.02, -0.012, 0.03), sway: 0.16, soft: true, additive: true, opacity: 0.55 });
@@ -709,7 +715,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     g.scale(6.4, 6.4);
     g.translate(-12, -12);
     g.fill(new Path2D("M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"));
-    const sign = new THREE.CanvasTexture(c);
+    const sign = handOver(new THREE.CanvasTexture(c));
     sign.colorSpace = THREE.SRGBColorSpace;
     sign.anisotropy = 8;
     add(parts.soft(1.16, 0.3, 0.07, 0.012, [0, h + 0.3, 0.04]).applyMatrix4(gate), black);
@@ -743,7 +749,9 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     // They come through at the pace they go on with outside.
     if (u > 0) out.pos.x = STAND.x + way * (u * u * (3 - 2 * u) + ((0.94 * T) / way) * (u * u * u - u * u));
     out.pos.y += Math.abs(Math.sin(s * 5.6)) * 0.024 * smooth(0, 0.3, s) * (1 - (u > 0 ? smooth(0.7, 1, u) : smooth(hold - 0.4, hold, s)));
-    out.look.lerpVectors(from.look, V(STAND.x + 6, 1.8, GATE.z), near);
+    // Heading and tilt, not the points looked at: from the wall opposite the gate the line between those runs through the eye itself.
+    const f = from.look.clone().sub(from.pos), a = Math.atan2(f.z, f.x), b = Math.atan2(f.y, Math.hypot(f.x, f.z)), yaw = Math.atan2(Math.sin(a), Math.cos(a)) * (1 - near), tip = lerp(b, 0.027, near);
+    out.look.set(out.pos.x + Math.cos(yaw) * Math.cos(tip) * 6, out.pos.y + Math.sin(tip) * 6, out.pos.z + Math.sin(yaw) * Math.cos(tip) * 6);
     if (u > 0) out.look.set(out.pos.x + 16.6, lerp(1.8 + (12 / 6) * 0.16, 2.35, u), GATE.z);
   };
   const home = () => { door.rotation.y = 0; spill.value = 0; opening.visible = false; world.portal = undefined; };
@@ -761,7 +769,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       light.uLamp.value = damp(light.uLamp.value, evening ? 1 : 0, evening ? 3 : 5, f.dt);
       sun.intensity = 9 * light.uDay.value;
       photos.update(light.uDay.value);
-      views.load();
+      views.load(light.uDay.value);
       const u = (dust.material as THREE.ShaderMaterial).uniforms;
       u.uTime.value = f.time;
       u.uCam.value.copy(f.camera.position);

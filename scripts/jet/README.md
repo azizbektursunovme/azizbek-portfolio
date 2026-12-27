@@ -12,6 +12,7 @@ Makes everything in `public/journey/jet`. Runs in this folder with Python 3.13;
    Copy `mesh.npz` to `mesh2.npz`.
 4. `python cabin.py 4096 64 cabin.png` renders the cabin around the seat (about
    half an hour).
-5. `python pack.py` writes the web files.
+5. `python pack.py` writes the web files; then `node scripts/pack.mjs`, from the
+   root of the project, packs the model.
 
 git keeps neither the pictures nor the sheets in between.

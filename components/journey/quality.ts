@@ -10,7 +10,7 @@ export interface Quality {
   tier: Exclude<Tier, "lite">;
   /** Old and small devices: no glow, smaller pictures, everything at its least from the first frame on. */
   lite?: boolean;
-  /** Least time between two frames, ms. A phone with a 120 Hz screen only gets hot from every other one; 60 and 90 Hz are left alone. */
+  /** Least time between two frames, ms. A phone with a 120 Hz screen only gets hot from every other one; 60, 90 and 100 Hz are left alone, also when a frame comes a little early. */
   gap?: number;
   /** Density of grass, leaves and particles. */
   detail: number;
@@ -33,7 +33,7 @@ export interface Quality {
   worlds: number;
 }
 
-const LOW: Quality = { tier: "low", gap: 10, detail: 0.42, maxPixels: 1500 * 1000, minPixels: 460 * 780, dpr: 2, over: 1.4, samples: 2, shadow: 1024, ao: 0, rays: 0, bloomShift: 2, mirror: 0, fullScreens: false, worlds: 2 };
+const LOW: Quality = { tier: "low", gap: 9.3, detail: 0.42, maxPixels: 1500 * 1000, minPixels: 460 * 780, dpr: 2, over: 1.4, samples: 2, shadow: 1024, ao: 0, rays: 0, bloomShift: 2, mirror: 0, fullScreens: false, worlds: 2 };
 export const QUALITY: Record<Tier, Quality> = {
   high: { tier: "high", detail: 1, maxPixels: 3840 * 2160, minPixels: 1600 * 900, dpr: 2, over: 2, samples: 4, shadow: 4096, ao: 12, rays: 28, bloomShift: 1, mirror: 1024, fullScreens: true, worlds: 4 },
   mid: { tier: "mid", detail: 0.6, maxPixels: 2560 * 1600, minPixels: 1180 * 664, dpr: 2, over: 1.8, samples: 4, shadow: 2048, ao: 8, rays: 14, bloomShift: 1, mirror: 512, fullScreens: false, worlds: 4 },

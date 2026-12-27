@@ -78,8 +78,10 @@ class Targets {
   bloom: UnrealBloomPass;
   used = 0;
   constructor(public w: number, public h: number, q: Quality) {
-    this.main = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: q.samples });
-    this.main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+    // Only the contact shadow and the light shafts read the depth; phones have neither, so it need not be copied out for them.
+    const deep = !!(q.ao || q.rays);
+    this.main = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: q.samples, resolveDepthBuffer: deep });
+    if (deep) this.main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.air = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { type: THREE.HalfFloatType, depthBuffer: false });
     this.flat = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w >> q.bloomShift, h >> q.bloomShift), 0.4, 0.62, 1.15);
@@ -104,6 +106,8 @@ export class Post {
   private kept: Targets[] = [];
   private t!: Targets;
   private turn = 0;
+  /** Never shown: it keeps the glow's programs alive while the real sizes come and go with the window. */
+  private keep: Targets;
   private wide: THREE.WebGLRenderTarget;
   private quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private scene = new THREE.Scene();
@@ -119,7 +123,7 @@ export class Post {
   private tiny = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
 
   constructor(private r: THREE.WebGLRenderer, private q: Quality) {
-    this.next = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: Math.min(2, q.samples) });
+    this.next = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: Math.min(2, q.samples), resolveDepthBuffer: false });
     this.wide = new THREE.WebGLRenderTarget(2, 2, { depthBuffer: false });
     this.mats = {
       air: pass(air, { uD: null, uPx: new THREE.Vector2(), uNear: 0.05, uFar: 400, uAo: 0, uRays: 0, uAoN: q.ao || 1, uRayN: q.rays || 1, uSun: new THREE.Vector2() }),
@@ -134,6 +138,13 @@ export class Post {
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
     this.size(2, 2, 2, 2);
+    this.keep = new Targets(4, 4, q);
+    if (!q.lite) this.keep.bloom.render(r, this.keep.main, this.keep.main, 0, false);
+    // First needed when the picture has become too slow, which is the worst moment to compile it.
+    this.quad.material = this.mats.up;
+    r.setRenderTarget(this.wide);
+    r.compile(this.scene, this.cam);
+    r.setRenderTarget(null);
   }
   get main() { return this.t.main; }
 
@@ -229,6 +240,7 @@ export class Post {
 
   dispose() {
     this.kept.forEach((t) => t.dispose());
+    this.keep.dispose();
     this.next.dispose();
     this.wide.dispose();
     this.tiny.dispose();

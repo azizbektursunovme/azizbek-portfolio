@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { asset } from "@/lib/asset";
 import { paint } from "./nature";
-import { canvas, rng, type Building } from "./util";
+import { canvas, handOver, rng, type Building } from "./util";
 
 /*
  * Surfaces of the overgrown city: stains, cracks, moss and relief laid over
@@ -26,23 +27,24 @@ const skinGLSL = (list: readonly Skin[]) => list.map((k) => `uniform sampler2D u
 vec3 skin${cap(k)}(vec2 u){ if(uSm${cap(k)}.w<.5) return vec3(1.); float s=smoothstep(.42,.58,wf(u*.31+7.)); vec2 v=vec2(u.x*.866-u.y*.5,u.x*.5+u.y*.866)*.87+.37; ${k === "brick" ? "v=u+vec2(.5,.3125);" : ""}
   return mix(texture2D(uSk${cap(k)},u).rgb,texture2D(uSk${cap(k)},v).rgb,s)/uSm${cap(k)}.rgb; }`).join("\n");
 /** `mean`: each tile's average colour, linear. */
-export function loadSkins(url: (k: Skin) => string, mean: Record<Skin, [number, number, number]>): { ready: Promise<unknown>; dispose(): void } {
+export function loadSkins(url: (k: Skin) => string, mean: Record<Skin, [number, number, number]>): { ready(): Promise<unknown>; dispose(): void } {
   const gone = new AbortController(), mine: THREE.Texture[] = [];
-  const one = (k: Skin) => fetch(url(k), { signal: gone.signal })
+  const one = (k: Skin) => fetch(asset(url(k)), { signal: gone.signal })
     .then((r) => { if (!r.ok) throw new Error(`${r.status} ${k}`); return r.blob(); })
     .then((b) => createImageBitmap(b))
     .then((bmp) => {
       if (gone.signal.aborted) return bmp.close();
-      const t = new THREE.Texture(bmp);
+      const t = handOver(new THREE.Texture(bmp));
       Object.assign(t, { flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, needsUpdate: true });
-      t.addEventListener("dispose", () => bmp.close());
       mine.push(t);
       skins[k].map.value = t;
       skins[k].mean.value.set(...mean[k], 1);
     })
     .catch(() => {});
+  const all = Promise.all(SKINS.map(one));
   return {
-    ready: Promise.race([Promise.all(SKINS.map(one)), new Promise((r) => setTimeout(r, 10000))]),
+    // The files are under way from the start; the patience runs from when nothing else is left to do.
+    ready: () => Promise.race([all, new Promise((r) => setTimeout(r, 10000))]),
     dispose() { gone.abort(); for (const k of SKINS) { skins[k].map.value = null; skins[k].mean.value.w = 0; } mine.forEach((t) => t.dispose()); },
   };
 }
@@ -153,22 +155,22 @@ export function* borrowAtlas(scale: number): Building<{ atlas: THREE.DataTexture
   return { atlas: own.tex, release: () => { if (--own.users === 0) { own.tex.dispose(); if (shared === own) shared = undefined; } } };
 }
 
-/** The same six plants as photographs. Null when they do not arrive: the painted ones will do. */
-export function leafPhotos(url: string): Promise<THREE.Texture | null> {
-  const load = fetch(url)
+/** The same six plants as photographs. Null when they do not arrive: the painted ones will do. Call the answer to wait for them. */
+export function leafPhotos(url: string, signal: AbortSignal): () => Promise<THREE.Texture | null> {
+  const load = fetch(asset(url), { signal })
     .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
     .then((b) => createImageBitmap(b, { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" }))
     .then((bmp) => {
-      const t = new THREE.Texture(bmp);
+      const t = handOver(new THREE.Texture(bmp));
       t.flipY = false;
       t.userData.photo = true;
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 8;
       t.needsUpdate = true;
-      t.addEventListener("dispose", () => bmp.close());
       return t;
     });
-  return Promise.race([load.catch(() => null), new Promise<null>((r) => setTimeout(r, 10000, null))]);
+  const got = load.catch(() => null);
+  return () => Promise.race([got, new Promise<null>((r) => setTimeout(r, 10000, null))]);
 }
 
 /** Leaf-cluster atlas (2×2): ivy, small round leaves, grass, fern. Colour + alpha. */

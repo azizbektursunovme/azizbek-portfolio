@@ -53,4 +53,6 @@ for b, c in enumerate(form):
 u = np.arange(n) / RATE; sway = 1 + .10 * np.sin(2 * np.pi * u / (BAR * 2)); pads *= sway[:, None]
 hall = room(3.4, 3600, ((.017, .3), (.029, .25), (.043, .18))); dry = keys * 1. + strings * .9 + pads * .8; mix = dry + fftconvolve(keys * .9 + strings * 1.5 + pads * .8, hall, axes=0)[:n] * .34 + bass
 air = band(noise(n), 300, 5000) * .00035; mix += air; mix = band(mix, 32, 9500); mix *= (smooth(0, 1.2, u) * smooth(LEN, LEN - 6.5, u))[:, None]
-save(mix, sys.argv[1] if len(sys.argv) > 1 else '../../public/journey/sound/music.mp3', 96, -26)
+# As loud as it is meant to be heard: an iPhone does not let a page turn the volume down (components/music.ts). Nothing in it
+# sounds above 8 kHz, which 24000 samples a second hold.
+save(mix, sys.argv[1] if len(sys.argv) > 1 else '../../public/journey/sound/music.mp3', '-q:a 5 -ar 24000', -30.4)

@@ -27,6 +27,9 @@ export class Governor {
   private bad = 0;
   private raised = 0;
   private locked = false;
+  /** Samples of a steady 33 ms in a row, and what was drawn when they began. */
+  private steady = 0;
+  private before = { scale: 1, level: 0 };
 
   constructor(public floor: number) {}
 
@@ -62,15 +65,16 @@ export class Governor {
     this.good = 0;
     // A step up that cost the frame rate is taken back, and not tried again.
     if (this.raised > 0) { this.raised = 0; this.locked = true; }
-    if (this.cut && this.cut.pixels && m > this.cut.ms * 0.9) {
-      this.pixelsFree = true;
-      // Steady 33 ms whatever we draw: the screen itself is held at 30 (battery saver).
-      if (m < 36 && spread < 4) {
-        this.limit = 42;
-        this.scale = this.cut.from;
-        this.cut = undefined;
-        return "raise";
-      }
+    if (this.cut && this.cut.pixels && m > this.cut.ms * 0.9) this.pixelsFree = true;
+    // Steady 33 ms after fewer pixels and after fewer effects as well: the screen itself is held at 30 (battery saver).
+    // One of the two alone proves nothing: a chip that needs 31 and then 21 ms shows the same time on a 60 Hz screen.
+    if (m > 31 && m < 36 && spread < 4 && this.limit < 40) { if (!this.steady++) this.before = { scale: this.scale, level: this.level }; } else this.steady = 0;
+    if (this.steady > 3) {
+      this.steady = 0;
+      this.limit = 42;
+      Object.assign(this, this.before);
+      this.cut = undefined;
+      return "raise";
     }
     const from = this.scale;
     // Far too slow: go all the way down at once instead of making the visitor sit through the steps.
@@ -103,7 +107,9 @@ export class Governor {
   }
 
   private fine(m: number): Verdict {
-    this.bad = 0;
+    this.bad = this.steady = 0;
+    // Quicker than 30 a second: the screen is not held back, or not any more.
+    if (m < 28) this.limit = 23;
     this.cut = undefined;
     if (this.raised > 0) this.raised--;
     if (m > 18.5 && this.limit < 40) { this.good = 0; return null; }

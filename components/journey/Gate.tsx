@@ -61,10 +61,10 @@ export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: {
 
   // Y answers as well, as it would in a terminal.
   useEffect(() => {
-    if (state !== "shut") return;
+    if (state !== "shut" && state !== "asked") return;
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.code === "KeyY" || (e.key === "Enter" && e.target === document.body)) { e.preventDefault(); onYes(); }
+      if (state === "shut" && (e.code === "KeyY" || (e.key === "Enter" && e.target === document.body))) { e.preventDefault(); onYes(); }
       // The page behind stays where it is.
       else if (/^(Space|PageDown|PageUp|End|Home|Arrow(Up|Down))$/.test(e.code) && e.target === document.body) e.preventDefault();
     };
@@ -91,7 +91,7 @@ export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: {
           <span aria-hidden="true">sound</span> <b aria-hidden="true">{loud ? "on" : "off"}</b>
         </button>
         <div className={css.rain} aria-hidden="true">
-          {RAIN.map((s, i) => <span key={i} style={{ "--i": i } as React.CSSProperties}>{s}</span>)}
+          {RAIN.map((s, i) => <span key={i} style={{ "--i": i, "--long": `${11 + ((i * 7) % 9)}s`, "--since": `${(-1.4 * ((i * 5) % 13)).toFixed(1)}s` } as React.CSSProperties}>{s}</span>)}
         </div>
         <div className={css.body}>
           <p className={css.line} style={{ "--n": 0, "--w": 32 } as React.CSSProperties}><b>guest@azizbektursunov.uz</b>:~$ ./walk</p>
@@ -106,7 +106,7 @@ export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: {
           <h2 className={css.title}><span data-text={copy.title}>{copy.title}</span><i className={css.caret} aria-hidden="true" /></h2>
           <p className={css.calm}>{copy.calm}</p>
           <div className={css.answer}>
-            <button type="button" className={css.yes} onClick={onYes} aria-disabled={state !== "shut"}>
+            <button type="button" data-yes className={css.yes} onClick={onYes} aria-disabled={state !== "shut"}>
               <kbd aria-hidden="true">Y</kbd>
               <span>{state === "shut" ? copy.yes : state === "asked" ? copy.wait : copy.granted}</span>
             </button>

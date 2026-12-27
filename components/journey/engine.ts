@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { Post } from "./post";
 import { Governor } from "./governor";
 import type { Quality } from "./quality";
-import { nextTexture, screenOptions } from "./screens";
+import { lens, nextTexture, screenOptions } from "./screens";
 import { clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 import { ARRIVED, FLIGHT, TAKEOFF } from "./flight";
 import { cue, sound, type Cue } from "./sound";
+import { allHere } from "./traffic";
 import type { Stroll } from "./stroll";
 import type { PortalInfo } from "./voxelWorld";
 
@@ -40,6 +41,8 @@ export interface EngineEvents {
   onWorld(i: number): void;
   onLabels(l: LabelState[]): void;
   onReady(): void;
+  /** A world stands, new: what is hidden in it is hidden again unless it had been found. */
+  onBuilt(slugs: string[]): void;
   onFound(slug: string): void;
   /** The visitor has walked up to something that only reacts, and touched it. */
   onTouch(slug: string): void;
@@ -64,6 +67,8 @@ export interface EngineEvents {
 export type Flown = "no" | "gate" | "up" | "there";
 /** What the gate sounds like, and when; everything after it is one track. */
 const GATE: [number, Cue][] = [[TAKEOFF.hold - 0.12, "latch"], [TAKEOFF.hold + 0.12, "outside"]];
+/** As long as there is nothing behind the door, one stands before it, and nothing is heard yet. */
+const BEFORE = TAKEOFF.hold - 0.13;
 /** i: the world it raises, or -1 for clearing one away. */
 interface Job { i: number; steps: Building<void>; waiting: boolean }
 interface Slot { world?: JourneyWorld; env?: THREE.WebGLRenderTarget; job?: Job; ready: boolean }
@@ -95,11 +100,31 @@ function* freeing(root: THREE.Object3D): Building<void> {
     }
   }
 }
+/** The picture of what the sun sees. Only its depth is ever read, so its colours get one byte a pixel instead of the four that three.js gives them. */
+function lightMap(s: THREE.DirectionalLightShadow) {
+  const { x, y } = s.mapSize;
+  s.map = new THREE.WebGLRenderTarget(x, y, { format: THREE.RedFormat });
+  s.map.depthTexture = Object.assign(new THREE.DepthTexture(x, y, THREE.UnsignedIntType), { compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  s.camera.updateProjectionMatrix();
+}
 function drain(steps: Building<void>) { while (!steps.next().done); }
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** How far one may look aside from the way, radians. */
 const ASIDE = 1.15;
+/** Width to height below which a window counts as an upright phone. */
+export const NARROW = 0.8;
+
+interface Drawn { id: number; groupOrder: number; renderOrder: number; z: number; material: THREE.Material }
+/** How far away something is, in five stretches, metres. */
+const stretch = (z: number) => (z < 4 ? 0 : z < 10 ? 1 : z < 22 ? 2 : z < 48 ? 3 : 4);
+/**
+ * What stands nearer is drawn first, so that nothing is worked out only to be
+ * hidden a moment later. Within one stretch everything of one material comes in
+ * a row, because changing materials costs too. The picture is the same.
+ */
+const nearFirst = (a: Drawn, b: Drawn) =>
+  a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || stretch(a.z) - stretch(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
 
 export class Engine {
   private r: THREE.WebGLRenderer;
@@ -108,6 +133,8 @@ export class Engine {
   private cam2 = new THREE.PerspectiveCamera(60, 1, 0.05, 420);
   private slots: Slot[];
   private queue: Job[] = [];
+  /** How often the files of a world got lost on the way. */
+  private missed: number[] = [];
   private gov = new Governor(0.1);
   private css = { w: 0, h: 0 };
   /** Frames to leave out of the judgement: after a resize, a pause or a big upload. */
@@ -122,18 +149,20 @@ export class Engine {
   private recent = new Float32Array(120);
   private seen = 0;
   private uploaded = 0;
-  private canHover = window.matchMedia("(hover: hover)").matches;
+  private canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   private starts: number[] = [];
   private total: number;
   private target = 0;
   private at = 0;
   private world = -1;
+  /** When they came into it. */
+  private came = 0;
   private pointer = new THREE.Vector2();
   /** Set while the visitor steers. */
   private roaming: Stroll | null = null;
   private seated = false;
   /** Set from the moment the flight is asked for. `on`: on foot, through the gate; otherwise it waits for the sky and goes there at once. */
-  private flight: { up: boolean; on: boolean; s: number; from: Pose; said: Flown; home: boolean } | null = null;
+  private flight: { up: boolean; on: boolean; s: number; from: Pose; said: Flown; home: boolean; skip?: boolean } | null = null;
   /** How many worlds lie on the scroll track, and which one is the sky (-1: none). */
   private track: number;
   private sky: number;
@@ -162,6 +191,8 @@ export class Engine {
   /** Built and waiting behind the entrance. */
   private held = false;
   private gone = false;
+  /** Frames in a row that ended in an error. */
+  private failed = 0;
   private live = false;
   private tone?: Grade;
   private dpr = 1;
@@ -170,6 +201,8 @@ export class Engine {
   private busy = 0;
   /** Pixels drawn then per pixel shown, and the frame times that is judged by. */
   private rest = 0;
+  /** Pixels drawn while anything moves. */
+  private move = 0;
   private restMs: number[] = [];
   private ray = new THREE.Raycaster();
   private entered = 0;
@@ -190,13 +223,17 @@ export class Engine {
     this.r.shadowMap.type = THREE.PCFShadowMap;
     this.r.shadowMap.autoUpdate = false;
     this.r.info.autoReset = false;
+    this.r.setOpaqueSort(nearFirst);
     // Asking for compile logs makes the page wait for every single shader.
     this.r.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
     screenOptions.small = !q.fullScreens || this.r.capabilities.maxTextureSize < 8192;
     screenOptions.tiny = !!q.lite;
     screenOptions.close = !q.lite &&  this.r.capabilities.maxTextureSize >= 8192 && window.innerWidth * Math.min(2, window.devicePixelRatio || 1) > 1000;
     el.addEventListener("webglcontextlost", this.lost);
-    this.post = new Post(this.r, q);
+    // Everything is drawn into a picture with more range than the screen has. A chip that cannot do that would show nothing at all.
+    const gl = this.r.getContext() as WebGL2RenderingContext, able = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) as Int32Array | null;
+    if (!able) throw new Error("Journey: this chip cannot draw the walk");
+    this.post = new Post(this.r, { ...q, samples: Math.min(q.samples, able[0] ?? 0) });
     if (q.lite) { this.gov.level = Governor.LEVELS; this.gov.scale = 0.8; this.post.effects = { ao: false, rays: false, bloom: false }; }
     this.cam.layers.enable(1);
     this.cam2.layers.enable(1);
@@ -281,7 +318,7 @@ export class Engine {
       yield;
     }
     holder.children = [];
-    for (const l of lights) if (l.castShadow && l.shadow) l.shadow.needsUpdate = true;
+    for (const l of lights) if (l.castShadow && l.shadow) { lightMap(l.shadow); l.shadow.needsUpdate = true; }
     this.r.shadowMap.needsUpdate = true;
     this.post.warm(w.scene, eye);
     yield;
@@ -308,6 +345,13 @@ export class Engine {
       try {
         step = j.steps.next();
       } catch (err) {
+        // The aeroplane is an extra: without it the walk goes on, and later it is tried again.
+        if (this.running && j.i === this.sky) {
+          console.warn("Journey: the last world could not be built", err);
+          this.queue = this.queue.filter((q) => q !== j);
+          setTimeout(() => { if (this.slots[j.i].job === j) this.drop(j.i); }, 10_000);
+          break;
+        }
         this.queue = [];
         if (!this.running) throw err;
         this.ev.onFail(err);
@@ -319,12 +363,17 @@ export class Engine {
         if (j.i < 0) continue;
         this.slots[j.i].job = undefined;
         this.slots[j.i].ready = true;
+        this.ev.onBuilt(this.slots[j.i].world!.screens.map((s) => s.slug));
       } else if (value) {
         j.waiting = true;
         value.then(
           () => (j.waiting = false),
-          // Most likely a dropped connection: forget the attempt, and let plan() ask again in a while.
-          () => setTimeout(() => { if (this.slots[j.i].job === j) { this.queue = this.queue.filter((q) => q !== j); this.slots[j.i] = { ready: false }; } }, 3000),
+          // Most likely a dropped connection: forget the attempt, and let plan() ask again in a while; in a longer one each time.
+          () => {
+            j.steps.return();
+            const n = (this.missed[j.i] = (this.missed[j.i] ?? 0) + 1);
+            setTimeout(() => { if (this.slots[j.i]?.job === j) { this.queue = this.queue.filter((q) => q !== j); this.slots[j.i] = { ready: false }; } }, [3, 3, 6, 12][n - 1] * 1000 || 30_000);
+          },
         );
       }
       spent = performance.now() - t0;
@@ -334,6 +383,9 @@ export class Engine {
 
   /** Which worlds should be in memory. Phones hold two: this one and the one the visitor is heading for. */
   private plan(i: number, t: number) {
+    // Somebody is waiting for this one: asked for again when its files got lost on the way.
+    const due = this.hopTo ?? (this.flight && !this.flight.up ? this.sky : null);
+    if (due !== null && !this.slots[due].job) this.want(due, true);
     if (i === this.sky) {
       // Up here only the way back is kept, and nothing is built before the flight is over.
       const back = this.indexAt(this.at);
@@ -349,14 +401,19 @@ export class Engine {
       this.slots.forEach((_, k) => k !== i && k !== other && k !== this.hopTo && (k !== this.sky || (!last && !this.flight)) && this.drop(k));
       this.want(other);
     } else for (const k of [i + 1, i - 1, i + 2, i - 2]) if (k < this.track) this.want(k);
-    // It is small, and comes last.
-    if (last && t > 0.5 && this.sky > 0) this.want(this.sky);
+    // It comes last, after everything the visitor has before them.
+    if (this.sky > 0 && (this.flight || (last && t > 0.5 && this.later()))) this.want(this.sky);
   }
+
+  /** The pictures of the place itself are here. They are asked for in the first moments, one per frame. */
+  private later() { const s = this.time - this.came; return (s > 2 && allHere()) || s > 25; }
 
   private drop(i: number) {
     const slot = this.slots[i];
     if (!slot.job && !slot.world) return;
     this.queue = this.queue.filter((j) => j !== slot.job);
+    // Half built: what it has borrowed or asked for goes back.
+    if (slot.job && !slot.world) slot.job.steps.return();
     this.slots[i] = { ready: false };
     // First in the queue: its memory is wanted for the next world.
     if (slot.world) this.queue.unshift({ i: -1, steps: this.clear(slot.world, slot.env), waiting: false });
@@ -378,15 +435,20 @@ export class Engine {
     this.jump();
     this.resize();
     const first = this.indexAt(this.at);
-    this.want(first, true);
-    while (!this.slots[first].ready) {
+    for (let asked = 0; !this.slots[first].ready; ) {
+      // Forgotten because one of its files got lost: it is asked for again, a few times.
+      if (!this.slots[first].job) {
+        if (++asked > 4) throw Object.assign(new Error("Journey: the first world does not arrive"), { name: "ChunkLoadError" });
+        this.want(first, true);
+      }
       this.pump(40);
       await breathe(this.queue[0]?.waiting ? 8 : 0);
       if (this.gone) return;
     }
     let until = performance.now() + 700;
     let last = 0, calm = 0;
-    for (let n = 0; performance.now() < until && calm < 6; n++) {
+    // Six frames at least: with fewer there is no verdict on the very devices this is for.
+    for (let n = 0; (n < 6 || performance.now() < until) && calm < 6; n++) {
       const now = await new Promise<number>(requestAnimationFrame);
       if (this.gone) return;
       if (document.hidden) break;
@@ -429,7 +491,10 @@ export class Engine {
 
   /** The canvas size on the page; only layout changes call for a new measurement. */
   measure() {
+    const was = this.css.w / this.css.h < NARROW;
     this.css = { w: this.el.clientWidth, h: this.el.clientHeight };
+    // The aeroplane has one cut of its pictures for upright phones and one for all other windows.
+    if (was !== this.css.w / this.css.h < NARROW && this.sky > 0 && !this.flight) this.drop(this.sky);
     this.resize();
   }
   private resize() {
@@ -445,7 +510,8 @@ export class Engine {
     const full = Math.min(this.q.maxPixels, W * H);
     // In a small window even the least still leaves something to give.
     this.gov.floor = Math.min(1, Math.min(w * h * 0.75, Math.max(this.q.minPixels, w * h * 0.4)) / full);
-    const pixels = Math.max(full * Math.max(this.gov.floor, this.gov.scale), this.still ? Math.min(this.q.maxPixels * 1.2, W * H * this.rest) : 0);
+    this.move = full * Math.max(this.gov.floor, this.gov.scale);
+    const pixels = Math.max(this.move, this.still ? Math.min(this.q.maxPixels * 1.2, W * H * this.rest) : 0);
     this.dpr = Math.sqrt(pixels / (w * h));
     this.post.size(Math.round(w * this.dpr), Math.round(h * this.dpr), W, H);
     this.cam.aspect = w / h;
@@ -463,7 +529,14 @@ export class Engine {
     this.post.flash = this.o.still ? 0 : 1;
     this.tone = undefined;
   }
-  listen(ev: EngineEvents) { this.ev = ev; }
+  /** The page has changed hands, after Back for instance: the new one is told where the visitor stands. */
+  listen(ev: EngineEvents) {
+    this.ev = ev;
+    if (this.world < 0) return;
+    ev.onWorld(this.world);
+    ev.onRoam(!!this.roaming);
+    ev.onSeat(this.seated);
+  }
   /** What it was built for; another language needs another walk. */
   get key() { return this.o.key ?? ""; }
   private lost = (e: Event) => {
@@ -473,7 +546,7 @@ export class Engine {
     this.ev.onLost();
   };
   setPaused(p: boolean) {
-    if (p === !this.running) return;
+    if (this.gone || p === !this.running) return;
     this.running = !p;
     if (this.running) { this.last = performance.now(); this.settle = 3; this.gov.reset(); this.raf = requestAnimationFrame(this.tick); }
     else cancelAnimationFrame(this.raf);
@@ -484,6 +557,9 @@ export class Engine {
   fly() {
     if (this.sky < 0 || this.flight) return;
     this.close();
+    // Where they were just going no longer matters.
+    this.roaming?.halt();
+    this.hopTo = null;
     const on = !this.o.still && !!this.roaming && !!this.slots[this.world]?.world?.depart;
     const from = { pos: this.cam.position.clone(), look: this.cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(5).add(this.cam.position) };
     this.flight = { up: false, on, s: 0, from, said: "no", home: false };
@@ -497,10 +573,18 @@ export class Engine {
     const f = this.flight;
     if (!f) return;
     if (f.up) { f.s = Math.max(f.s, FLIGHT * ARRIVED); this.post.flash = this.o.still ? 0 : 0.7; }
-    else f.on = false;
+    else { f.on = false; f.skip = true; }
   }
   /** Down again, to wherever the page is scrolled to. Stays up until that world is ready. */
-  land() { if (this.flight) { this.flight.home = true; this.jump(); } }
+  land() {
+    if (!this.flight) return;
+    if (this.flight.up) { this.flight.home = true; return this.jump(); }
+    // Thought better of it on the way to the gate: nobody has left yet.
+    this.slots.forEach((s) => s.world?.home?.());
+    this.flight = null;
+    this.ev.onFly("no");
+    this.warp();
+  }
   get flying() { return !!this.flight; }
   private say(stage: Flown) { if (this.flight && this.flight.said !== stage) { this.flight.said = stage; this.ev.onFly(stage); } }
   private pass(dt: number) {
@@ -508,12 +592,14 @@ export class Engine {
     if (!f) return;
     const back = this.indexAt(this.at);
     if (f.home && this.slots[back].ready) {
-      this.slots[back].world?.home?.();
+      // All of them: whoever walks on from the first world must not find the gate still open.
+      this.slots.forEach((s) => s.world?.home?.());
       this.flight = null;
       sound.ride(null);
       this.post.flash = this.o.still ? 0 : 1;
       this.tone = undefined;
-      cue("cross");
+      // Coming down from the clouds is a change of worlds, which has this sound already.
+      if (this.world !== this.sky) cue("cross");
       return this.ev.onFly("no");
     }
     if (f.up) {
@@ -524,13 +610,13 @@ export class Engine {
     const ready = this.slots[this.sky].ready, was = f.s;
     if (f.on) {
       // The door stays shut until there is something behind it.
-      f.s = Math.min(f.s + dt, ready ? Infinity : TAKEOFF.hold);
+      f.s = Math.min(f.s + dt, ready ? Infinity : BEFORE);
       for (const [at, name] of GATE) if (was < at && f.s >= at) cue(name);
       if (f.s < TAKEOFF.out) return;
     } else if (!ready) return;
     if (!f.on) this.post.flash = this.o.still ? 0 : 1;
     f.up = true;
-    f.s = this.o.still ? FLIGHT : 0;
+    f.s = this.o.still ? FLIGHT : f.skip ? FLIGHT * ARRIVED : 0;
     this.say(this.o.still ? "there" : "up");
   }
 
@@ -541,7 +627,7 @@ export class Engine {
   /** One tap on a project: crack it, or open it once it is out. */
   hit(slug: string, sample = 0) {
     const s = this.handle(slug);
-    if (!s) return;
+    if (!s || this.flight) return;
     const touch = () => {
       if (s.found) return this.open(slug, sample);
       const done = s.hit(), says = this.slots[this.world]?.world?.sounds;
@@ -559,12 +645,16 @@ export class Engine {
     const s = this.handle(slug);
     if (!s) return;
     if (!s.found) { s.reveal(); this.found(slug); }
-    if (this.focused && this.focused !== s) {
-      this.focused.engage?.(false);
+    // Also while the last one is still being left: from wherever the eyes are by now.
+    if (this.focused !== s && (this.focused || this.focusK > 0.002)) {
+      this.focused?.engage?.(false);
       this.from = { pos: this.focusPose.pos.clone(), look: this.focusPose.look.clone(), fov: this.focusPose.fov };
       this.swap = this.o.still ? 1 : 0;
     } else this.swap = 1;
     this.focused = s;
+    // Whatever they were on the way to, and whatever is held to walk: it ends here.
+    this.roaming?.halt();
+    this.roaming?.letGo();
     cue(s.sound ?? "open");
     s.engage?.(true);
     s.show?.(sample);
@@ -579,7 +669,16 @@ export class Engine {
     return (this.starts[i] + lerp(a, b, 0.5) * this.stops[i].length) / this.total;
   }
   /** Turn the open thing to its i-th sample. */
-  show(i: number) { this.focused?.show?.(i); cue(this.focused?.sound === "paper" ? "paper" : "type"); }
+  show(i: number) {
+    const s = this.focused;
+    if (!s) return;
+    const from = { pos: this.focusPose.pos.clone(), look: this.focusPose.look.clone(), fov: this.focusPose.fov };
+    s.show?.(i);
+    // The next poster hangs beside this one: the eyes go over to it.
+    s.focus(this.focusPose, this.cam.aspect);
+    if (!this.o.still && this.focusPose.pos.distanceTo(from.pos) > 0.05) { this.from = from; this.swap = 0; }
+    cue(s.sound === "paper" ? "paper" : "type");
+  }
   close() {
     if (this.focused) cue("close");
     // Back on the way, still turned to what they were looking at.
@@ -595,7 +694,8 @@ export class Engine {
     this.ray.setFromCamera(this.pointer, this.cam);
     this.ray.far = 60;
     const t = this.local(this.world);
-    const list = w.screens.filter((s) => t > s.window[0] && t < s.window[1] + 0.08).map((s) => s.target);
+    // What one sits on is out of reach (`near` is 0): its hit box would catch every tap on the floor.
+    const list = w.screens.filter((s) => s.near !== 0 && t > s.window[0] && t < s.window[1] + 0.08).map((s) => s.target);
     const hit = this.ray.intersectObjects(list, true)[0];
     let o: THREE.Object3D | null = hit?.object ?? null;
     this.sample = (o?.userData.sample as number) ?? 0;
@@ -608,11 +708,14 @@ export class Engine {
     if (slug) this.hit(slug, this.sample);
     else if (this.roaming) {
       const p = this.ground();
-      if (p) this.roaming.go(p);
+      if (p && this.o.still) this.roaming.place(p);
+      else if (p) this.roaming.go(p);
     } else if (!this.focused) {
       const p = this.ground();
       if (p) this.slots[this.world]?.world?.poke?.(p.x, p.z);
     }
+    // A finger leaves no pointer behind for the head to lean after.
+    if (!this.canHover) this.pointer.set(0, 0);
     return slug;
   }
 
@@ -669,12 +772,12 @@ export class Engine {
   }
   /** Wheel in CSS pixels. True when it was a step in the room, so the page must not scroll. */
   wheel(dy: number) { return !!this.roaming && !this.focused && this.roaming.wheel(clamp(dy, -240, 240) * 0.0045); }
-  walkKey(code: string, down: boolean) { return !!this.roaming && !this.focused && this.roaming.key(code, down); }
+  walkKey(code: string, down: boolean) { return !!this.roaming && (!this.focused || !down) && this.roaming.key(code, down); }
   /** Scroll the site on the open screen, in screenfuls. */
   browse(by: number) { this.focused?.browse?.(by); }
   /** Out of the chair. */
   rise() { this.roaming?.rise(); }
-  stick(x: number, y: number) { if (!this.focused) this.roaming?.stick(x, y); }
+  stick(x: number, y: number) { if (!this.focused || (!x && !y)) this.roaming?.stick(x, y); }
   letGo() { this.roaming?.letGo(); this.endDrag(); }
 
   private local(i: number) { return clamp((this.at - this.starts[i]) / this.stops[i].length); }
@@ -683,8 +786,14 @@ export class Engine {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.tick);
     if (this.q.gap && now - this.last < this.q.gap) return;
-    if (!this.held) this.frame(now);
-    else this.last = now;
+    if (this.held) this.last = now;
+    else try { this.frame(now); this.failed = 0; } catch (err) {
+      // One bad frame may pass; a picture that never comes back must not stay frozen.
+      if (++this.failed < 60) throw err;
+      return this.ev.onFail(err);
+    }
+    // The page may have taken it down in answer to that frame.
+    if (this.gone) return;
     // Pictures first, one at a time; then whatever is left of the frame goes to the next world.
     if (++this.uploaded > 3) {
       const t = nextTexture();
@@ -700,10 +809,11 @@ export class Engine {
    * stands a few steps before the closed gate; the page itself never stops.
    */
   private reach(goal: number) {
-    const i = Math.max(0, this.world);
+    const i = this.indexAt(this.at);
     const next = this.starts[i + 1], from = this.starts[i];
-    if (goal >= next && !this.slots[i + 1].ready) { this.want(i + 1, true); return Math.max(this.at, next - 0.05 * this.stops[i].length); }
-    if (goal < from && !this.slots[i - 1].ready) { this.want(i - 1, true); return from; }
+    // Past the last world on the way there is only the aeroplane, and nobody has to wait for that.
+    if (i + 1 < this.track && goal >= next && !this.slots[i + 1].ready) { this.want(i + 1, true); return Math.max(this.at, next - 0.05 * this.stops[i].length); }
+    if (i > 0 && goal < from && !this.slots[i - 1].ready) { this.want(i - 1, true); return from; }
     return goal;
   }
 
@@ -722,7 +832,9 @@ export class Engine {
         if (this.restMs.push(raw * 1000) >= 10) {
           const m = this.restMs.sort((a, b) => a - b)[5];
           this.restMs = [];
-          if (m > 45 && this.rest > this.gov.scale) { this.rest = m > 120 ? Math.min(1, this.rest * 0.4) : this.rest * 0.72; this.settle = 2; this.resize(); }
+          // By what is really drawn: on a large canvas the budget may be less than the share asked for.
+          const all = this.el.width * this.el.height, drawn = (this.dpr * this.dpr * this.css.w * this.css.h) / all;
+          if (m > 45 && drawn > (this.move / all) * 1.02) { this.rest = drawn * (m > 120 ? 0.4 : 0.72); this.settle = 2; this.resize(); }
         }
       } else {
         const v = this.gov.sample(raw * 1000);
@@ -742,13 +854,16 @@ export class Engine {
     const goal = this.hopTo !== null || air ? this.at : this.reach(this.target);
     if (!this.focused) this.at = damp(this.at, goal, 4.2, dt);
     if (this.hopTo !== null && this.slots[this.hopTo].ready) this.warp();
-    const held = this.hopTo !== null || (!!air && (air.home || (!air.up && !this.slots[this.sky].ready && (!air.on || air.s >= TAKEOFF.hold)))) || (!air && goal !== this.target && Math.abs(goal - this.at) < 0.02);
+    const held = this.hopTo !== null || (!!air && (air.home || (!air.up && !this.slots[this.sky].ready && (!air.on || air.s >= BEFORE)))) || (!air && goal !== this.target && Math.abs(goal - this.at) < 0.02);
     if (held !== this.waiting) this.ev.onWait((this.waiting = held));
     this.walk += Math.abs(this.at - before) * 46;
     const i = air?.up ? this.sky : this.indexAt(this.at);
     if (i !== this.world) {
       this.world = i;
+      this.came = this.time;
       this.pan = this.panTo = 0;
+      // What was being looked at stays behind in the other world.
+      if (!this.focused) this.focusK = 0;
       this.rest = this.q.over;
       this.gov.newScene();
       this.ev.onWorld(i);
@@ -758,6 +873,7 @@ export class Engine {
     const roam = !air && w.stroll && t > 0.97 && this.target > this.total - 0.004 ? w.stroll : null;
     if (roam !== this.roaming) {
       this.letGo();
+      this.roaming?.stop();
       this.roaming = roam;
       this.el.style.touchAction = roam ? "none" : "";
       this.ev.onRoam(!!roam);
@@ -828,9 +944,8 @@ export class Engine {
     }
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(pose.look);
-    if (!w.stroll && !air) this.cam.rotateOnWorldAxis(UP, this.pan * calm);
-    const portrait = this.cam.aspect < 0.9 ? 1.12 : 1;
-    const usual = 60 * portrait, fov = lerp(usual, this.focusPose.fov ?? usual, k);
+    if (!w.stroll && !air?.up) this.cam.rotateOnWorldAxis(UP, this.pan * calm);
+    const usual = lens(this.cam.aspect), fov = lerp(usual, this.focusPose.fov ?? usual, k);
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     const sh = this.o.still ? 0 : (w.shake?.() ?? 0) * 0.014;
     this.cam.rotateY(-this.look.x * 0.2 * lean - this.look.x * 0.03 * k + Math.sin(this.time * 61) * sh);
@@ -855,8 +970,12 @@ export class Engine {
     const still = !fixed && this.time - this.busy > 0.3;
     if (still !== this.still) {
       this.still = still;
+      // A picture that is quick enough while moving may be twice as fine at rest without a stop; more would be one on a slow device.
+      if (still) this.rest = Math.min(this.rest, (2 * this.move) / (this.el.width * this.el.height));
       this.restMs = [];
-      if (this.rest > this.gov.scale) { this.settle = Math.max(this.settle, 2); this.resize(); }
+      const was = this.dpr;
+      this.resize();
+      if (this.dpr !== was) this.settle = Math.max(this.settle, 2);
     }
     // Nobody misses the work: anything left closed opens as the visitor walks on.
     for (const s of w.screens) if (!s.found && t > s.window[1] - 0.035) { s.reveal(); this.found(s.slug); if (w.sounds) cue(w.sounds.done, { gain: 0.5 }); }
@@ -939,9 +1058,9 @@ export class Engine {
         v.copy(s.anchor).project(this.cam);
         const [from, to] = s.window, hover = s.slug === this.hoverSlug;
         const close = s.near === undefined || hover || s.anchor.distanceTo(this.cam.position) < s.near;
-        const show = !this.focused && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1 && t > from && t < to && close;
+        const show = !this.focused && !this.flight && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1 && t > from && t < to && close;
         // In reach, but out of the picture: which way to turn.
-        const aside = !this.focused && !show && v.z < 1 && t > from && t < to && Math.abs(v.x) >= 1.05 && Math.abs(v.x) < 9 ? Math.sign(v.x) : 0;
+        const aside = !this.focused && !this.flight && !show && v.z < 1 && t > from && t < to && Math.abs(v.x) >= 1.05 && Math.abs(v.x) < 9 ? Math.sign(v.x) : 0;
         return { aside, slug: s.slug, x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, show, found: s.found, hover };
       }),
     );
