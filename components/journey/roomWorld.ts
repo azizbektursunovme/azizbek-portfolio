@@ -769,7 +769,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
       light.uLamp.value = damp(light.uLamp.value, evening ? 1 : 0, evening ? 3 : 5, f.dt);
       sun.intensity = 9 * light.uDay.value;
       photos.update(light.uDay.value);
-      views.load(light.uDay.value);
+      views.load(light.uDay.value, f.dt);
       const u = (dust.material as THREE.ShaderMaterial).uniforms;
       u.uTime.value = f.time;
       u.uCam.value.copy(f.camera.position);

@@ -65,7 +65,7 @@ function* city(src: [ScreenSource, ScreenSource, ScreenSource], name: string, qu
   const sky = cloudSky(DAY, sunDir, quality.tier === "low" ? 1024 : quality.tier === "mid" ? 2048 : 4096, { heap: 0.485, horizon: range.horizon, photo: photos });
   later(() => sky.dispose());
   // How finely the scene is being drawn is known best while it is.
-  sky.dome.onBeforeRender = (r) => { const to = r.getRenderTarget(); if (to) photos.sharp(to.height / r.domElement.height); };
+  scene.onBeforeRender = (r) => { const to = r.getRenderTarget(); if (to) photos.sharp(to.height / r.domElement.height); };
   scene.add(sky.dome);
   const skin = prepareSurfaces(quality.tier === "low" ? 512 : 1024, quality.tier === "high" ? 4 : 1, { up: new THREE.Color(0.46, 0.58, 0.72), side: new THREE.Color(0.46, 0.51, 0.53) });
   scene.add(new THREE.HemisphereLight("#dcebf8", "#8b8c66", 1.7));
@@ -824,8 +824,9 @@ function* city(src: [ScreenSource, ScreenSource, ScreenSource], name: string, qu
     grade,
     prepass(rd, eye) {
       const z = eye.position.z;
-      // In a photograph the puddles already hold their reflections.
-      if (light || photos.ready || !POOLS.some((p) => p[1] < z + 4 && p[1] > z - 34)) return;
+      const pool = (behind: number, ahead: number) => POOLS.some((p) => p[1] < z + behind && p[1] > z - ahead);
+      // In a photograph the puddles already hold their reflections; only what lies at one's feet is in none.
+      if (light || !pool(4, 34) || (photos.ready && !pool(1.5, 6))) return;
       road.visible = false;
       mirror.render(rd, scene, eye);
       road.visible = true;

@@ -87,7 +87,7 @@ export function* keyboard(rows: number, cols: number, unit: number, z0: number, 
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         { vec2 c=instanceMatrix[3].xz; vK=uv; vL=legend; float d=distance(c,uFoot.xz);
           float dip=.3*exp(-d*d*.42); float w=.5+.5*sin(uTime*1.1-length(c-vec2(3.,-30.))*.55); dip+=.11*w*w*smoothstep(3.,9.,d);
-          float pr=distance(c,uPulse.xy); float ring=uPulse.w*exp(-pow((pr-uPulse.z)*.75,2.)); dip+=.42*ring; for(int i=0;i<${uniforms.uPress.value.length};i++) dip+=.36*uPress[i].z*step(distance(c,uPress[i].xy),.05); transformed.y-=dip; }`);
+          float pr=distance(c,uPulse.xy); float pd=(pr-uPulse.z)*.75, ring=uPulse.w*exp(-pd*pd); dip+=.42*ring; for(int i=0;i<${uniforms.uPress.value.length};i++) dip+=.36*uPress[i].z*step(distance(c,uPress[i].xy),.05); transformed.y-=dip; }`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vK; varying float vL; uniform sampler2D uSheet;")
       .replace("#include <map_fragment>", `

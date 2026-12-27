@@ -662,6 +662,9 @@ export class Engine {
     // Whatever they were on the way to, and whatever is held to walk: it ends here.
     this.roaming?.halt();
     this.roaming?.letGo();
+    // The page has let go of a finger that was still turning the head, so nobody else would end the drag.
+    this.dragging = false;
+    this.trail = [];
     cue(s.sound ?? "open");
     s.engage?.(true);
     s.show?.(sample);
@@ -861,7 +864,8 @@ export class Engine {
     const before = this.at;
     const goal = this.hopTo !== null || air ? this.at : this.reach(this.target);
     if (!this.focused) this.at = damp(this.at, goal, 4.2, dt);
-    if (this.hopTo !== null && this.slots[this.hopTo].ready) this.warp();
+    // Not from under the site they have opened in the meantime: once it is closed.
+    if (this.hopTo !== null && !this.focused && this.slots[this.hopTo].ready) this.warp();
     const held = this.hopTo !== null || (!!air && (air.home || (!air.up && !this.slots[this.sky].ready && (!air.on || air.s >= BEFORE)))) || (!air && goal !== this.target && Math.abs(goal - this.at) < 0.02);
     if (held !== this.waiting) this.ev.onWait((this.waiting = held));
     this.walk += Math.abs(this.at - before) * 46;

@@ -34,7 +34,7 @@ export const screenOptions = {
  * decoded on the browser's image threads, then waits here until the engine has
  * a frame to spare for it.
  */
-const arrived: { owner: object; show(): THREE.Texture; drop(): void }[] = [];
+const arrived: { owner: object; show(): THREE.Texture | undefined; drop(): void }[] = [];
 export function nextTexture() { return arrived.shift()?.show(); }
 
 /**
@@ -66,7 +66,8 @@ async function fetched(owner: object, url: string, signal: AbortSignal, show: (t
           t.anisotropy = 8;
           t.needsUpdate = true;
           show(t, w, h);
-          return t;
+          // Nobody had a use for it any more: what was let go of must not go to the graphics chip.
+          return bmp.width ? t : undefined;
         },
         drop: () => bmp.close(),
       });

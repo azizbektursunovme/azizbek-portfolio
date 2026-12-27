@@ -120,6 +120,8 @@ export class Display {
    * for again when it is turned to. Kept, it all would come to a gigabyte on a phone.
    */
   private keep() {
+    // A film still on its way to a sample they have turned from would be fetched a second time when they come back to it.
+    this.coming.forEach((v, k) => { if (k !== this.index) { unload(v); this.coming.delete(k); this.asked.delete(`v${k}`); } });
     this.held.forEach((h, k) => {
       if (!h || this.samples[k].draw || (this.open ? Math.abs(k - this.index) <= 1 : k === this.index)) return;
       h.map.dispose();
@@ -170,7 +172,8 @@ export class Display {
     const e = 1 - Math.pow(1 - clamp(this.slide), 3), a = this.held[this.from], b = this.held[this.index];
     u.uSlide.value = this.slide >= 1 ? 1 : e;
     u.uOn.value = Math.max(this.on, a && this.slide < 1 ? 1 : 0);
-    u.uA.value = a?.map ?? this.none;
+    // Once it has slid in only the new one is on the screen, and the old one may be let go of below.
+    u.uA.value = (this.slide < 1 ? a : b)?.map ?? this.none;
     u.uB.value = b?.map ?? this.none;
     u.uFlip.value.set(a?.flip ?? 0, b?.flip ?? 0);
     u.uFilm.value.set(a?.film ? 1 : 0, b?.film ? 1 : 0);
