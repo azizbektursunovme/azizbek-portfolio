@@ -577,11 +577,17 @@ test("the name in the header leads straight back to the first world, not through
   const worlds = page.getByRole("navigation", { name: "Worlds" });
   await worlds.getByRole("button", { name: "The Workshop" }).click();
   await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 100_000 });
-  await page.evaluate(() => performance.clearMarks());
+  // Every world one is in from here on.
+  await page.evaluate(() => {
+    const keys = document.querySelector("nav[aria-label=Worlds]")!, been: string[] = ((window as unknown as { been: string[] }).been = []);
+    new MutationObserver(() => { const now = keys.querySelector("[aria-current]")?.getAttribute("aria-label"); if (now && now !== been[been.length - 1]) been.push(now); }).observe(keys, { attributes: true, subtree: true });
+  });
   await page.locator("header [data-wordmark] a").click();
-  await expect(worlds.getByRole("button", { name: "Lantern Valley" })).toHaveAttribute("aria-current", "step", { timeout: 100_000 });
-  await expect(worlds.getByRole("button", { name: "Lantern Valley" })).not.toHaveAttribute("aria-busy", { timeout: 100_000 });
-  expect(await page.evaluate(() => performance.getEntriesByType("mark").map((m) => m.name).filter((n) => n.startsWith("journey:raise:"))[0])).toBe("journey:raise:0");
+  const valley = worlds.getByRole("button", { name: "Lantern Valley" });
+  await expect(valley).toHaveAttribute("aria-current", "step", { timeout: 100_000 });
+  await expect(valley).not.toHaveAttribute("aria-busy", { timeout: 100_000 });
+  await expect(stage(page)).not.toHaveAttribute("data-roam");
+  expect((await page.evaluate(() => (window as unknown as { been: string[] }).been)).filter((n) => !/Workshop|Valley/.test(n))).toEqual([]);
 });
 
 test("the menu can be closed when a card has opened under it", async ({ page }) => {
