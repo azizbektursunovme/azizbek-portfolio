@@ -287,7 +287,8 @@ test("in the first worlds one looks aside by dragging, and goes from site to sit
   await expect.poll(async () => (await shown()).some(Boolean), { timeout: 40_000 }).toBe(true);
   // A narrow window does not hold all three: turning to either side brings the outer ones in.
   const sweep = async (dx: number) => {
-    const x = dx > 0 ? 60 : 330;
+    // Beside the world keys, which are buttons of their own.
+    const x = dx > 0 ? 40 : 290;
     await page.mouse.move(x, 520);
     await page.mouse.down();
     await page.mouse.move(x + dx, 520, { steps: 5 });
