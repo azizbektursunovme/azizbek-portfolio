@@ -332,7 +332,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         }
         // The world keys are buttons too: no label may lie under them.
         const boxes = [keys, board, stick].map((ref, i) => {
-          if (taken.current[i]?.el !== ref.current) taken.current[i] = { el: ref.current, box: ref.current?.getBoundingClientRect() };
+          // The keys are hidden above the clouds on phones, and have no box there.
+          if (taken.current[i]?.el !== ref.current || (!i && !taken.current[i]?.box?.width)) taken.current[i] = { el: ref.current, box: ref.current?.getBoundingClientRect() };
           return taken.current[i]?.box;
         });
         const k = boxes[0], side = k && k.left < window.innerWidth / 2;
@@ -354,7 +355,9 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           // Keep the whole label on screen, below the site header.
           const half = size.w / 2 + 8;
           let y = Math.max(l.y, 76 + size.h);
-          const beside = k && y > k.top - 6 && y - size.h < k.bottom + 6, x = Math.min(Math.max(l.x, beside && side ? k.right + 4 + half : half), beside && !side ? k.left - 4 - half : window.innerWidth - half);
+          // Held beside the keys as well, and let go of little by little as it rises past them: it may not leap from under a pointer.
+          const by = k?.width ? Math.min(1, Math.max(0, (Math.min(y - k.top, k.bottom - y + size.h) + 46) / 40)) : 0;
+          const x = Math.min(Math.max(l.x, half + (k && side ? by * (k.right + 4) : 0)), window.innerWidth - half - (k && !side ? by * (window.innerWidth - k.left + 4) : 0));
           // Where they would lie on one another the later one stands above: a tap has to hit what it is meant for.
           for (const o of spots) if (x - half < o[2] && x + half > o[0] && y - size.h < o[3] && y > o[1]) y = Math.max(o[1] - 4, 76 + size.h);
           spots.push([x - half, y - size.h, x + half, y]);

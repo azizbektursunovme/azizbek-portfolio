@@ -97,7 +97,8 @@
 .scrollGone { opacity: 0; }
 @keyframes wheel { 0% { opacity: 0; transform: none; } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(0.55rem); } }
 
-.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(251 243 226 / 0.18); }
+/* Not quite opaque: behind a line that hides three rows of it, Chromium leaves out the picture's topmost three instead. */
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(251 243 226 / 0.18); opacity: 0.99; }
 .bar::after { content: ""; position: absolute; inset: 0; background: #f2c14e; transform-origin: left; transform: scaleX(var(--walk, 0)); }
 .skip { position: absolute; z-index: 4; right: clamp(1rem, 3.4vw, 3.5rem); bottom: 1.35rem; pointer-events: auto; padding: 0.5rem 0; font-size: 0.9375rem; color: #fbf3e2; text-decoration: underline; text-decoration-color: rgb(251 243 226 / 0.45); text-underline-offset: 0.3em; text-shadow: 0 1px 0.8rem rgb(12 9 6 / 0.9); }
 .skip:hover { text-decoration-color: currentColor; }
@@ -156,10 +157,11 @@
 .track[data-fly] .place { display: none; }
 .track[data-fly] .hud::before { display: none; }
 /* Above the clouds it is as bright as the letters: the shade comes back in the colours of the evening. */
-.track[data-fly="there"] .hud::before { display: block; height: 82%; background: radial-gradient(66% 100% at 0% 100%, rgb(52 22 30 / 0.84), rgb(52 22 30 / 0.58) 52%, transparent 92%); }
+.track[data-fly="there"] .hud::before { display: block; right: auto; width: max(66%, min(68rem, 170vh)); height: 82%; background: radial-gradient(100% 100% at 0% 100%, rgb(52 22 30 / 0.84), rgb(52 22 30 / 0.58) 74%, transparent); animation: dusk 0.9s ease both; }
+@keyframes dusk { from { opacity: 0; } }
 button.skip { border: 0; padding: 0.6rem 1rem; border-radius: 0.5rem; background: rgb(20 17 14 / 0.78); font-family: inherit; text-decoration: none; cursor: pointer; }
 button.skip:hover { background: rgb(20 17 14 / 0.95); }
-.letter { position: absolute; z-index: 4; left: clamp(7rem, 9vw, 10rem); bottom: clamp(2rem, 7vh, 4.5rem); width: min(39rem, calc(100% - 9rem)); color: #fff6e6; outline: none; text-shadow: 0 1px 1.4rem rgb(52 22 30 / 0.75); }
+.letter { position: absolute; z-index: 4; left: clamp(7rem, 9vw, 10rem); bottom: clamp(2rem, 7vh, 4.5rem); width: min(39rem, calc(100% - 9rem)); color: #fff6e6; outline: none; text-shadow: 0 1px 3px rgb(52 22 30 / 0.6), 0 0 0.5rem rgb(52 22 30 / 0.7), 0 1px 1.4rem rgb(52 22 30 / 0.75); }
 .letter h2 { font-family: var(--font-serif); font-size: clamp(2.4rem, 4.2vw, 3.9rem); line-height: 1; letter-spacing: -0.012em; text-wrap: balance; animation: letter 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .letter > p { margin: 0.7rem 0 1.4rem; font-size: 1.0625rem; font-weight: 500; animation: letter 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both; }
 .ticket { display: flex; overflow: hidden; border-radius: 0.9rem; background: #fbf3e2; color: #1b1714; text-shadow: none; box-shadow: 0 1.4rem 3rem rgb(52 22 30 / 0.4); animation: letter 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both; }
@@ -304,7 +306,7 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
   /* As wide as the opened site leaves room for, and no taller than what is in it. */
   .stage .card, .stage .card.sheet { left: auto; right: 1rem; width: min(25rem, 35vw); top: 4.25rem; bottom: auto; max-height: calc(100vh - 5rem); max-height: calc(100svh - 5rem); overflow: auto; transform: none; padding: 1rem; animation-name: arrive3; }
   /* Behind the name and the line of the world; in the workshop those are gone once one walks about. */
-  .track:not([data-roam]) .hud::before { height: 76%; background: radial-gradient(56% 104% at 15% 100%, rgb(8 13 18 / 0.84), rgb(8 13 18 / 0.6) 50%, transparent 88%); }
+  .track:not([data-roam]):not([data-fly]) .hud::before { height: 76%; background: radial-gradient(56% 104% at 15% 100%, rgb(8 13 18 / 0.84), rgb(8 13 18 / 0.6) 50%, transparent 88%); }
 }
 /* Hints: one under the other below the header, where a row of three would lie on the walking stick and the yellow button. */
 @media (max-width: 1100px) {

@@ -241,6 +241,9 @@ html[data-journey] {
   background-color: #12100d;
   color-scheme: dark;
 }
+html[data-journey] body {
+  background-color: #12100d;
+}
 html[data-journey] a[href="#main"] {
   display: none;
 }
