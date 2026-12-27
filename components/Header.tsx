@@ -101,7 +101,7 @@ export default function Header({ lang }: { lang: Locale }) {
             <Link
               href={`/${lang}`}
               onClick={() => setOpen(false)}
-              className="group/name flex min-w-0 items-center gap-2.5 text-[clamp(0.8rem,8vw-0.8rem,1.25rem)] leading-[1.15] text-ink"
+              className="group/name flex min-w-0 items-center gap-2.5 max-[359px]:gap-1.5 text-[clamp(0.8rem,8vw-0.8rem,1.25rem)] leading-[1.15] text-ink"
             >
               <Mark className="h-7 w-auto shrink-0 transition-transform duration-300 ease-out-quint group-hover/name:-translate-x-0.5 group-hover/name:-translate-y-0.5 md:h-[1.9rem]" />
               <span className="truncate font-heavy !tracking-[-0.03em]">{profile.name}</span>
@@ -158,7 +158,7 @@ export default function Header({ lang }: { lang: Locale }) {
               aria-controls={open ? "mobile-menu" : undefined}
               aria-label={menuLabel}
               onClick={() => setOpen((v) => !v)}
-              className="inline-flex h-10 items-center gap-3 border border-ink/30 pl-4 pr-3.5 text-sm font-medium text-ink transition-colors hover:border-ink lg:hidden"
+              className="inline-flex h-10 items-center gap-3 border border-ink/30 pl-4 pr-3.5 max-[359px]:gap-2 max-[359px]:pl-3 max-[359px]:pr-2.5 text-sm font-medium text-ink transition-colors hover:border-ink lg:hidden"
             >
               <span aria-hidden="true">{tr(open ? shellCopy.close : shellCopy.menu, lang)}</span>
               <span aria-hidden="true" className="relative block h-2.5 w-4">

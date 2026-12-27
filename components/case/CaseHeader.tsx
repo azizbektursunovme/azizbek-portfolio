@@ -127,10 +127,10 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
         ))}
       </ul>
 
-      <h1 id="case-title" className="relative -mb-[0.4em] mt-5 overflow-hidden pb-[0.5em]">
+      <h1 id="case-title" className="relative mt-5 overflow-hidden">
         <span
           className={cn(
-            "block max-w-[16ch] text-balance font-heavy text-ink motion-safe:animate-hero-rise",
+            "block max-w-[16ch] text-balance pb-[0.18em] font-heavy text-ink motion-safe:animate-hero-rise",
             long ? "text-display" : "text-display-xl",
           )}
           style={delay(60)}
