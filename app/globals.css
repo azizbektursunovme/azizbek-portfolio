@@ -149,9 +149,15 @@
   @media (prefers-reduced-motion: no-preference) {
     /* Only for the way back to the top. As a rule for the whole page it would also make the browser's own return to a
        place, after Back, a ride through everything that lies above it: on the walk, through all its worlds. */
-    html:has(#top:focus) {
+    html:has(a[href="#top"]:focus, #top:focus) {
       scroll-behavior: smooth;
     }
+  }
+
+  /* What stands in the sticky bar is always in view; for the browser it lies in the padding above, and it would scroll the page to it. */
+  header.sticky a,
+  header.sticky button {
+    scroll-margin-top: -5.5rem;
   }
 
   body {
@@ -279,6 +285,6 @@ html[data-journey="end"] header {
   :where(html[data-theme="dark"]) .decoration-ink\/25 { text-decoration-color: rgb(236 231 220 / 0.25); }
   :where(html[data-theme="dark"]) .ring-ink\/10,
   :where(html[data-theme="dark"]) .after\:ring-ink\/10::after { --tw-ring-color: rgb(236 231 220 / 0.1); }
-  html[data-journey] header .text-ink\/80 { color: rgb(251 243 226 / 0.8); }
-  html[data-journey] header .border-ink\/20 { border-color: rgb(251 243 226 / 0.2); }
+  :where(html[data-journey] header) .text-ink\/80 { color: rgb(251 243 226 / 0.8); }
+  :where(html[data-journey] header) .border-ink\/20 { border-color: rgb(251 243 226 / 0.2); }
 }

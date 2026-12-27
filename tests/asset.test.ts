@@ -43,5 +43,9 @@ describe("files under public/", () => {
       expect(size).toBe(plain(file).length);
       expect(headers.find((h) => h.source === `${file}.br`)?.headers).toContainEqual({ key: "Content-Encoding", value: "br" });
     }
+    // What may be kept for good must be asked for with a fingerprint, or an old file would stay with visitors for a year.
+    const lasting = headers.filter((h) => h.headers.some((x) => x.value.includes("immutable")));
+    expect(lasting.length).toBeGreaterThan(0);
+    for (const h of lasting) expect(h.has, h.source).toEqual([{ type: "query", key: "v" }]);
   });
 });

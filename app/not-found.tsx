@@ -3,6 +3,7 @@ import Link from "next/link";
 import { fontVariables } from "@/app/fonts";
 import Container from "@/components/ui/Container";
 import NotFoundView from "@/components/NotFoundView";
+import ThemeToggle from "@/components/ThemeToggle";
 import { profile } from "@/data/profile";
 import { DEFAULT_THEME, THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 
@@ -24,10 +25,11 @@ export default function RootNotFound() {
       </head>
       <body className="bg-paper font-sans text-ink">
         <header className="border-b border-rule">
-          <Container className="flex h-16 items-center">
+          <Container className="flex h-16 items-center justify-between gap-4">
             <Link href="/en" className="font-serif text-[1.375rem] leading-none text-ink">
               {profile.name}
             </Link>
+            <ThemeToggle lang="en" />
           </Container>
         </header>
         <main id="main">

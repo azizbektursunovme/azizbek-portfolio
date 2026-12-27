@@ -364,12 +364,12 @@ export const projects: Project[] = [
               "Creative A2, 9:16: Seedance clip with end card",
             ),
           ),
-          ...[1, 4, 5].map((n, i) =>
+          ...[1, 4, 5].map((n) =>
             img(
               `/work/good-idea-cargo-ads/o1-slide${n}.webp`,
               1080,
               1350,
-              L(`Creative O1, carousel, picture ${i + 1} of 3`),
+              L(`Creative O1, carousel, picture ${n} of 5`),
             ),
           ),
         ],

@@ -368,6 +368,7 @@ export class Engine {
         if (j.i < 0) continue;
         this.slots[j.i].job = undefined;
         this.slots[j.i].ready = true;
+        this.missed[j.i] = 0;
         this.ev.onBuilt(this.slots[j.i].world!.screens.map((s) => s.slug));
       } else if (value) {
         j.waiting = true;
@@ -409,7 +410,7 @@ export class Engine {
       this.want(other);
     } else for (const k of [i + 1, i - 1, i + 2, i - 2]) if (k < this.track) this.want(k);
     // The aeroplane has one cut of its pictures for upright phones and one for all other windows.
-    if (this.sky > 0 && !this.flight && this.cut !== this.upright) this.drop(this.sky);
+    if (this.sky > 0 && this.cut !== this.upright && (!this.flight || (!this.flight.up && !this.slots[this.sky].ready))) this.drop(this.sky);
     // It comes last, after everything the visitor has before them.
     if (this.sky > 0 && (this.flight || (last && t > 0.5 && this.later()))) this.want(this.sky);
   }
@@ -562,6 +563,8 @@ export class Engine {
 
   /** To the gate, out and on board. From anywhere but the workshop it goes straight up. */
   fly() {
+    // On the way down, and changed their mind.
+    if (this.flight?.up) this.flight.home = false;
     if (this.sky < 0 || this.flight) return;
     this.close();
     // Where they were just going no longer matters.
