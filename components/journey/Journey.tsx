@@ -120,6 +120,9 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const engine = useRef<Engine | null>(null);
   const tags = useRef(new Map<string, HTMLButtonElement>());
   const bar = useRef<HTMLSpanElement>(null);
+  /** What no label may lie under, and where it is: measured when it comes and when the window changes. */
+  const keys = useRef<HTMLElement>(null), board = useRef<HTMLButtonElement>(null), stick = useRef<HTMLDivElement>(null);
+  const taken = useRef<{ el: HTMLElement | null; box?: DOMRect }[]>([]);
   const card = useRef<HTMLDivElement>(null);
   /** Lost graphics contexts close together, and when the last one was. */
   const lost = useRef(0), lostAt = useRef(0);
@@ -327,6 +330,12 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           const here = new Set(list.map((l) => l.slug));
           for (const [slug, b] of tags.current) if (!here.has(slug)) { b.dataset.show = "false"; b.tabIndex = -1; }
         }
+        // The world keys are buttons too: no label may lie under them.
+        const boxes = [keys, board, stick].map((ref, i) => {
+          if (taken.current[i]?.el !== ref.current) taken.current[i] = { el: ref.current, box: ref.current?.getBoundingClientRect() };
+          return taken.current[i]?.box;
+        });
+        const k = boxes[0], side = k && k.left < window.innerWidth / 2;
         spots.length = 0;
         for (const l of list) {
           const b = tags.current.get(l.slug);
@@ -344,8 +353,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           if (inRoom(l.slug)) continue;
           // Keep the whole label on screen, below the site header.
           const half = size.w / 2 + 8;
-          const x = Math.min(Math.max(l.x, half), window.innerWidth - half);
           let y = Math.max(l.y, 76 + size.h);
+          const beside = k && y > k.top - 6 && y - size.h < k.bottom + 6, x = Math.min(Math.max(l.x, beside && side ? k.right + 4 + half : half), beside && !side ? k.left - 4 - half : window.innerWidth - half);
           // Where they would lie on one another the later one stands above: a tap has to hit what it is meant for.
           for (const o of spots) if (x - half < o[2] && x + half > o[0] && y - size.h < o[3] && y > o[1]) y = Math.max(o[1] - 4, 76 + size.h);
           spots.push([x - half, y - size.h, x + half, y]);
@@ -359,6 +368,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           if (b && b.dataset.show !== show) { b.dataset.show = show; b.tabIndex = near ? 0 : -1; }
         }
         spots.length = 0;
+        for (const o of boxes) if (o?.width) spots.push([o.left - 6, o.top - 6, o.right + 6, o.bottom + 6]);
         const W = window.innerWidth;
         const seen = list.filter((l) => l.show && inRoom(l.slug)).sort((a, b) => Number(b.hover) - Number(a.hover) || Math.abs(a.x - W / 2) - Math.abs(b.x - W / 2));
         for (const l of seen) {
@@ -623,6 +633,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     };
     const size = () => {
       if (el.offsetHeight !== tall) { tall = el.offsetHeight; turned.current = performance.now() + 500; }
+      taken.current.length = 0;
       e.measure();
       read();
     };
@@ -975,7 +986,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             <ul className={css.guide}><li><span className={css.byMouse}>{copy.sweepMouse}</span><span className={css.byTouch}>{copy.sweepTouch}</span></li></ul>
           ) : null}
 
-          <nav aria-label={copy.worlds} className={css.keys}>
+          <nav ref={keys} aria-label={copy.worlds} className={css.keys}>
             {stops.map((s, i) => (
               <button key={s.id} type="button" className={css.key} aria-label={s.name} aria-current={i === (waiting ?? world) ? "step" : undefined} aria-busy={waiting === i || undefined} onClick={() => hop(i)}>
                 <b aria-hidden="true">{i + 1}</b>
@@ -1004,12 +1015,12 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             </button>
           ) : null}
           {roam && !open ? (
-            <button type="button" className={css.fly} onClick={depart}>
+            <button ref={board} type="button" className={css.fly} onClick={depart}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" /></svg>
               <span><b>{copy.fly}</b> <em>{copy.flyHint}</em></span>
             </button>
           ) : null}
-          {roam && !open ? <Stick label={copy.stick} onPush={(x, y) => { engine.current?.stick(x, y); if (x || y) setTried((t) => (t.walk ? t : { ...t, walk: true })); }} /> : null}
+          {roam && !open ? <Stick box={stick} label={copy.stick} onPush={(x, y) => { engine.current?.stick(x, y); if (x || y) setTried((t) => (t.walk ? t : { ...t, walk: true })); }} /> : null}
           <p className={cn(css.scroll, walked && css.scrollGone)} aria-hidden={walked}>
             <i aria-hidden="true" />
             <span className={css.byMouse}>{copy.scroll}</span><span className={css.byTouch}>{copy.swipe}</span>
@@ -1114,7 +1125,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
 }
 
 /** For thumbs: held and pushed, it walks; the other hand is free to look around. Shown on touch screens only (stylesheet). */
-function Stick({ label, onPush }: { label: string; onPush: (x: number, y: number) => void }) {
+function Stick({ box, label, onPush }: { box: React.RefObject<HTMLDivElement | null>; label: string; onPush: (x: number, y: number) => void }) {
   const knob = useRef<HTMLElement>(null), id = useRef(-1), push = useRef(onPush);
   useEffect(() => { push.current = onPush; });
   // It may vanish under the thumb, when something opens.
@@ -1136,6 +1147,7 @@ function Stick({ label, onPush }: { label: string; onPush: (x: number, y: number
   };
   return (
     <div
+      ref={box}
       className={css.stick}
       data-stick
       role="img"

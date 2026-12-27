@@ -56,6 +56,7 @@ export function landmarks() {
   // Fog would bleach it until the mountains showed through, so its haze is in the paint.
   const steel = weathered({ color: "#8f989c", color2: "#6f7a80", rough: 0.85, bump: 0.2, streak: 0.8 });
   steel.fog = false;
+  steel.userData.bare = true;
   const spire = new THREE.Mesh(mast().translate(-7, 0, -300), steel);
   out.add(spire);
   for (const o of [houses, spire]) o.receiveShadow = false;

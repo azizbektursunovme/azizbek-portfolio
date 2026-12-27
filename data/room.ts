@@ -161,7 +161,8 @@ export function roomFor(locale: Locale): RoomData {
     guides: [...guide("cleanpro", "cleanpro", [2, 3, 7, 9, 11]), ...guide("davr-group", "davr", [1, 2, 4, 7])],
     sketchbook: [{ title: t(own.concepts), text: [t(own.conceptsText)], links: redesignLinks.map((r) => ({ label: r.name, href: r.url, kind: "out" })), show: {} }],
     clients: [{
-      title: t(heroCopy.marksLabel), text: [profile.clientMarks.map((m) => m.name).join(", ")],
+      // With a word joiner behind the hyphen, or "T-Logistics" is broken over two lines.
+      title: t(heroCopy.marksLabel), text: [profile.clientMarks.map((m) => m.name.replace("-", "-\u2060")).join(", ")],
       links: ["davr-group", "fragrise", "cleanpro", "8iz"].map((slug) => ({ label: getProject(slug)!.client, href: `/${locale}/work/${slug}`, kind: "case" })),
       show: { image: "/journey/room/clients.webp", small: lesser("clients") },
     }],

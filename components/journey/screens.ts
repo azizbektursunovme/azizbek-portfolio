@@ -228,8 +228,9 @@ export class LiveScreen {
     if (!open) this.looks = 0;
     u.uClear.value += ((open ? 1 : 0) - u.uClear.value) * (1 - Math.exp(-4 * dt));
     // Leaves, ivy or a passer-by between the visitor and an opened site would hide what they came to see.
-    const front = u.uClear.value > 0.5, m = this.mesh;
-    if (m.material.depthTest === front) { m.material.depthTest = !front; m.renderOrder = front ? 60 : 0; }
+    // It covers them in the depth as well, or their contact shadows would lie on the page.
+    const front = u.uClear.value > 0.5, m = this.mesh, depth = front ? THREE.AlwaysDepth : THREE.LessEqualDepth;
+    if (m.material.depthFunc !== depth) { m.material.depthFunc = depth; m.renderOrder = front ? 60 : 0; }
     // It is read only while it can be: on, tuned in and near. Whoever comes back finds the first page again.
     const seen = open || (visible && this.on > 0.9 && this.noise < 0.3);
     this.away = seen ? 0 : this.away + dt;

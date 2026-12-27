@@ -62,7 +62,7 @@ function Card({ project: p, locale }: { project: Project; locale: Locale }) {
       {p.caseStudy ? <Link href={`/${locale}/work/${p.slug}`} className={more}>{tr(journeyCopy.caseStudy, locale)}<span className="sr-only">: {name}</span></Link> : null}
     </>
   );
-  if (p.caseStudy) return <Link href={`/${locale}/work/${p.slug}`} className="group block">{body}</Link>;
+  if (p.caseStudy) return <Link href={`/${locale}/work/${p.slug}`} className="group block">{body}<span className={more}>{tr(journeyCopy.caseStudy, locale)}</span></Link>;
   // Behind a password: the walk shows a film of it, so this does too.
   return <a href={`/work/${p.slug}/tour.mp4`} {...out} className="group block">{body}<span className={more}>{tr(caseCopy.film, locale)}</span>{away}</a>;
 }

@@ -52,7 +52,7 @@ export const profile: {
     { name: "Russian", level: "A2" },
   ],
   education: [
-    { school: "Renessans Ta'lim Universiteti", detail: "", years: "2024 – present" },
+    { school: "Renessans Ta'lim Universiteti", detail: "", years: "2024 – Present" },
     {
       school: "PDP University Foundation",
       detail: "Pearson BTEC L3–4",

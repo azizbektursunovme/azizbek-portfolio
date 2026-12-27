@@ -51,9 +51,29 @@ function gaze(v: View, aspect: number, free: (x: number, z: number) => { x: numb
   const f = foot ?? free(v.p.x + (n.x / flat) * off, v.p.z + (n.z / flat) * off);
   const dx = v.p.x - f.x, dz = v.p.z - f.z, d = Math.hypot(dx, dz) || 1, bend = clamp(d - off, 0, 0.36);
   const eye = V(f.x + (dx / d) * bend, clamp(lerp(EYES, v.p.y, 0.6), 1.08, EYES), f.z + (dz / d) * bend);
-  const far = eye.distanceTo(v.p), half = clamp(need / far, 0.15, wide ? 0.62 : 0.76);
-  const look = v.p.clone();
-  if (wide) look.add(V(-dz / d, 0, dx / d).multiplyScalar(0.34 * half * aspect * far)); else look.y -= 0.38 * half * far;
+  const far = eye.distanceTo(v.p), look = v.p.clone();
+  let half = clamp(need / far, 0.15, wide ? 0.62 : 0.76);
+  // Seen at a slant the nearer edge reaches further out than the one behind: the gaze opens and turns until all four
+  // corners are in; in a wide window in the part that the card leaves free, from 3 to 63 hundredths of the width.
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => V((x * v.w) / 2, (y * v.h) / 2, 0).applyQuaternion(v.q).add(v.p).sub(eye));
+  const spread = () => {
+    const to = look.clone().sub(eye), l = to.length();
+    to.divideScalar(l);
+    const r = V(0, 0, 0).crossVectors(to, V(0, 1, 0)).normalize(), u = V(0, 0, 0).crossVectors(r, to), xs = corners.map((c) => c.dot(r) / c.dot(to));
+    return { l, to, r, u, left: Math.min(...xs), right: Math.max(...xs) };
+  };
+  if (!wide) {
+    look.y -= 0.38 * half * far;
+    const { left, right } = spread();
+    half = clamp(Math.max(half, Math.max(-left, right) / (0.98 * aspect)), 0.15, 0.8);
+  } else {
+    look.add(V(-dz / d, 0, dx / d).multiplyScalar(0.34 * half * aspect * far));
+    for (let n = 0; n < 5; n++) {
+      const { l, to, r, u, left, right } = spread();
+      half = clamp(Math.max((right - left) / (1.2 * aspect), Math.max(...corners.map((c) => Math.abs(c.dot(u) / c.dot(to)))) / 0.8), 0.15, 0.76);
+      look.addScaledVector(r, ((left + right) / 2 + 0.34 * half * aspect) * l);
+    }
+  }
   const spot: Spot = { ...f, yaw: Math.atan2(-dx, -dz), pitch: clamp(Math.atan2(v.p.y - EYES, d) * 0.8, -0.8, 0.5) };
   return { eye, look, fov: (Math.atan(half) * 360) / Math.PI, spot };
 }
@@ -530,7 +550,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     add(new THREE.PlaneGeometry(w, h).applyMatrix4(pm), ad);
     const puff = steam(spot(at.clone().multiply(M4(0, 0.1, 0.06))).p, 0.12, 0.3);
     thing({
-      id: "coffee", anchor: spot(on(west, -0.62, 1.29, 0.25)).p, hits: [{ s: [0.36, 0.42, 0.62], at: spot(on(west, -0.58, 1.05, 0.25)).p }, { s: [0.44, 0.82, 1.34], at: spot(on(west, -0.68, 0.41, 0.24)).p }], views: [view(on(west, -0.55, 1.03, 0.4), 0.62, 0.44)],
+      id: "coffee", anchor: spot(on(west, -0.62, 1.29, 0.25)).p, hits: [{ s: [0.36, 0.42, 0.62], at: spot(on(west, -0.58, 1.05, 0.25)).p }, { s: [0.44, 0.82, 1.34], at: spot(on(west, -0.68, 0.41, 0.24)).p }], views: [view(on(west, -0.45, 1.0, 0.32), 0.38, 0.35)],
       show: (i) => p.show(i), update: (f, k, n) => { p.update(f.dt, n, k); puff.value = 0.25 + 0.6 * k; lampM.color.setRGB(0.4 + 3 * k, 0.12 + 1.1 * k, 0.04 + 0.2 * k); }, dispose: () => p.dispose(),
     });
   }

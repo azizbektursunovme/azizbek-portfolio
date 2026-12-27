@@ -3,6 +3,7 @@ import Image from "next/image";
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowUpRight } from "lucide-react";
 import Tag from "@/components/ui/Tag";
+import Whole from "@/components/ui/Whole";
 import DevicePair from "@/components/case/DevicePair";
 import { caseCopy as copy, disciplineLabel } from "@/data/sections";
 import { shellCopy } from "@/data/nav";
@@ -132,7 +133,7 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
           )}
           style={delay(60)}
         >
-          {title}
+          <Whole text={title} />
         </span>
       </h1>
 

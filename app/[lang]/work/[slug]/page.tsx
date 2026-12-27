@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import Whole from "@/components/ui/Whole";
 import Container from "@/components/ui/Container";
 import CaseHeader, { heroFor, heroSources } from "@/components/case/CaseHeader";
 import { CaseRow } from "@/components/case/CaseBlock";
@@ -59,7 +60,7 @@ function Neighbour({ project, dir, locale }: { project: Project; dir: "prev" | "
     <Link
       href={`/${locale}/work/${project.slug}`}
       rel={dir}
-      className={`group/nb flex min-h-36 flex-col justify-between gap-6 py-7 md:py-9 ${next ? "md:items-end md:pl-10 md:text-right" : "md:pr-10"}`}
+      className={`group/nb flex h-full min-h-36 flex-col justify-between gap-6 py-7 md:py-9 ${next ? "md:items-end md:pl-10 md:text-right" : "md:pr-10"}`}
     >
       <span className={`flex items-center gap-2 font-mono text-label text-muted ${next ? "md:flex-row-reverse" : ""}`}>
         <Arrow
@@ -70,7 +71,7 @@ function Neighbour({ project, dir, locale }: { project: Project; dir: "prev" | "
         {tr(next ? copy.next : copy.previous, locale)}
       </span>
       <span className="max-w-[18ch] text-balance font-serif text-[clamp(1.875rem,1.4rem+1.6vw,2.75rem)]/[1.04] tracking-[-0.01em] text-ink decoration-1 underline-offset-[0.12em] group-hover/nb:underline">
-        {projectTitle(project, locale)}
+        <Whole text={projectTitle(project, locale)} />
       </span>
     </Link>
   );

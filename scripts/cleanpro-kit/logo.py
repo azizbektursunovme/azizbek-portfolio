@@ -10,9 +10,11 @@ BOX='180 191 645 112'
 def logo(ink,line): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{BOX}" width="645" height="112" fill="none">{word(ink,line)}</svg>'
 # the A with its spark, for small places: the line is a little heavier there
 def sym(line,spark=None,w=2.4,bg=None,r=0,pad=0):
-    b=f'<rect x="{383-pad}" y="{180-pad}" width="{130+2*pad}" height="{130+2*pad}" rx="{r}" fill="{bg}"/>' if bg else ''
+    # without a ground of its own the box is just wide enough for the whole spark
+    x,y,s=(383-pad,180-pad,130+2*pad) if pad else (387,176.5,142)
+    b=f'<rect x="{x}" y="{y}" width="{s}" height="{s}" rx="{r}" fill="{bg}"/>' if bg else ''
     # nothing stretched: the spark keeps its size and place relation, moved to the shoulder of the A
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{383-pad} {180-pad} {130+2*pad} {130+2*pad}" width="{260}" height="{260}" fill="none">{b}<path fill="{line}" stroke="{line}" stroke-width="{w}" stroke-linejoin="round" d="{A}"/><path transform="translate(-303 -7)" fill="{spark or line}" d="{SP}"/></svg>'
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {s} {s}" width="{260}" height="{260}" fill="none">{b}<path fill="{line}" stroke="{line}" stroke-width="{w}" stroke-linejoin="round" d="{A}"/><path transform="translate(-303 -7)" fill="{spark or line}" d="{SP}"/></svg>'
 T,G,W='#1DC9A5','#313131','#FFFFFF'
 files={'logo-primary':logo(G,T),'logo-reversed':logo(W,T),'logo-graphite':logo(G,G),'logo-white':logo(W,W),'logo-symbol':sym(T),'app-icon':sym(T,W,3,'#000000',44,30)}
 if __name__=='__main__':

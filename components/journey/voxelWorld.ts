@@ -359,7 +359,8 @@ function* valley(src: [ScreenSource, ScreenSource, ScreenSource], ores: [string,
     const px: THREE.BufferGeometry[] = [];
     PICK.forEach((row, y) => [...row].forEach((ch, x) => {
       if (ch === ".") return;
-      const b = new THREE.BoxGeometry(1, 1, 1.15).translate(x, -y, 0);
+      // A hair larger than their places, or what lies behind shines through the seams.
+      const b = new THREE.BoxGeometry(1.012, 1.012, 1.15).translate(x, -y, 0);
       const c = new THREE.Color(ch === "#" ? "#2c6f78" : ch === "+" ? "#e6b04a" : "#7a4a30");
       b.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: 24 }, () => [c.r, c.g, c.b]).flat(), 3));
       px.push(b);
