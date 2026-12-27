@@ -886,12 +886,15 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         ) : null}
 
         {project ? (
-          <div ref={card} role="dialog" aria-modal="true" aria-labelledby="journey-card-title" tabIndex={-1} className={css.card}>
+          <div ref={card} role="dialog" aria-modal="true" aria-labelledby="journey-card-title" tabIndex={-1} className={cn(css.card, css.sheet)}>
+            {/* Only the text scrolls when it is long; the ways on and out are always in view. */}
+            <div className={css.held} key={project.slug}>
             <p className={css.role}>{project.role}</p>
             <h2 id="journey-card-title">{project.title}</h2>
             <p className={css.summary}>{project.summary}</p>
             <p className={css.read}><span className={css.byMouse}>{copy.asideMouse}</span><span className={css.byTouch}>{copy.asideTouch}</span></p>
             {project.soon ? <p className={css.soon}>{copy.soon}</p> : null}
+            </div>
             <div className={css.actions}>
               {project.caseHref ? <Link href={project.caseHref} className={css.solid}>{copy.caseStudy}</Link> : null}
               {project.liveHref ? (

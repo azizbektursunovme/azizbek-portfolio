@@ -323,6 +323,32 @@ test("in the first worlds one looks aside by dragging, and goes from site to sit
   await expect(card).toHaveAccessibleName("T-Logistics");
 });
 
+test("the way out of an opened site is in view on small screens, for every site of a world", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/en?3d=low");
+  await enter(page);
+  const hop = page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "Behind the Glass" });
+  await hop.click();
+  await expect(hop).toHaveAttribute("aria-current", "step", { timeout: 40_000 });
+  await expect(hop).not.toHaveAttribute("aria-busy", { timeout: 40_000 });
+  const set = page.locator("[data-testid=journey] button[data-show]:not([data-aside]):not([data-thing])").nth(6);
+  for (let i = 0; i < 4; i++) await set.dispatchEvent("click");
+  const card = page.getByRole("dialog"), out = card.getByRole("button", { name: "Keep walking" });
+  for (const name of ["Resepio", "AI Agent Laboratory", "Xarajat"]) {
+    await expect(card).toHaveAccessibleName(name, { timeout: 30_000 });
+    for (const [width, height] of [[360, 640], [320, 568], [412, 700]]) {
+      await page.setViewportSize({ width, height });
+      await expect(out).toBeInViewport({ ratio: 1 });
+      await expect(card.getByRole("link", { name: "Open the live site" })).toBeInViewport({ ratio: 1 });
+      // In the window is not enough: it must not be cut off by the card either.
+      expect(await out.evaluate((b) => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.bottom - 3); return b.contains(t); }), `${name} ${width}x${height}`).toBe(true);
+    }
+    await card.getByRole("button", { name: "Next" }).click();
+  }
+  await out.click();
+  await expect(card).toHaveCount(0);
+});
+
 test("one can sit down in the chair, turn round in it and stand up again", async ({ page }) => {
   await page.goto("/en?3d=low");
   await enter(page);

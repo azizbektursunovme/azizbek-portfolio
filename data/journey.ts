@@ -122,7 +122,7 @@ export const journeyCopy = {
   readTouch: { en: "Swipe up to look through the site" },
   /** The same, where there is another site beside it. */
   asideMouse: { en: "Scroll to look through the site, drag sideways for the next one" },
-  asideTouch: { en: "Swipe up to look through the site, sideways for the next one" },
+  asideTouch: { en: "Swipe the picture: up to read, sideways for the next site" },
   /** The button that ends the scrolling in the workshop. */
   steer: { en: "Take control" },
   steerMouse: { en: "Walk with W A S D or the mouse" },

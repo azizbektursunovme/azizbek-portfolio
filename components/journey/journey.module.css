@@ -216,7 +216,10 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
 
 @media (max-width: 767px), (max-aspect-ratio: 1/1) {
   .card { left: 1rem; right: 1rem; top: auto; bottom: 1rem; width: auto; max-height: 48svh; overflow: auto; transform: none; padding: 1.25rem; animation-name: arrive3; }
-  .card.sheet { max-height: 52svh; }
+  .card.sheet { max-height: 50svh; }
+  .sheet > .actions { flex: none; gap: 0.5rem; margin-top: 0.9rem; }
+  .sheet > .actions a { padding-inline: 0.8rem; font-size: 0.875rem; white-space: nowrap; }
+  .sheet > .pager { margin-top: 0.9rem; padding-top: 0.9rem; }
   .sheet h2 { font-size: 1.75rem; }
   @keyframes arrive3 { from { opacity: 0; transform: translateY(1.5rem); } }
   .hud::before { height: 38%; background: linear-gradient(to top, rgb(8 13 18 / 0.8), rgb(8 13 18 / 0.5) 48%, transparent); }
@@ -270,7 +273,12 @@ button.skip:hover { background: rgb(20 17 14 / 0.95); }
 @media (max-height: 560px) and (min-width: 768px) and (min-aspect-ratio: 1/1) { .hud .stick { left: 6.5rem; } }
 /* In a low window the card starts under the site's header and scrolls. */
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
-  .stage .card, .stage .card.sheet { top: 4.25rem; bottom: 0.75rem; max-height: none; overflow: auto; transform: none; padding-block: 1rem; animation-name: arrive3; }
+  .sheet > .actions { flex: none; gap: 0.5rem; margin-top: 0.7rem; }
+  .sheet > .actions a { padding-inline: 0.8rem; font-size: 0.8125rem; white-space: nowrap; }
+  .sheet > .pager { gap: 0.5rem; margin-top: 0.7rem; padding-top: 0.7rem; }
+  .pager .line { padding-inline: 0.7rem; font-size: 0.875rem; }
+  .stage .card, .stage .card.sheet { width: min(25rem, 38vw); top: 4.25rem; bottom: 0.75rem; max-height: none; overflow: auto; transform: none; padding-block: 1rem; animation-name: arrive3; }
 }
-.pager span { white-space: nowrap; }
+.pager span, .pager .line { white-space: nowrap; }
 @media (max-width: 360px) { .pager { gap: 0.5rem; } .pager .line { padding-inline: 0.7rem; font-size: 0.875rem; } }
+@media (max-width: 345px) { .sheet > .actions a { padding-inline: 0.6rem; font-size: 0.8125rem; } }
