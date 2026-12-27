@@ -62,7 +62,8 @@ export default function Header({ lang }: { lang: Locale }) {
       if (e.key !== "Escape") return;
       e.stopImmediatePropagation();
       setOpen(false);
-      buttonRef.current?.focus();
+      // The button counts as hidden behind the bar it is in, and the page would be scrolled for it.
+      buttonRef.current?.focus({ preventScroll: true });
     };
     const release = holdPage();
     window.addEventListener("keydown", onKey, true);
@@ -87,7 +88,7 @@ export default function Header({ lang }: { lang: Locale }) {
   return (
     <>
       {/* Anchor for "Back to top"; the sticky header itself cannot be a scroll target. */}
-      <span id="top" aria-hidden="true" className="absolute left-0 top-0" />
+      <span id="top" tabIndex={-1} className="absolute left-0 top-0 outline-none" />
       <header
         className={cn(
           "sticky top-0 z-50 border-b transition-[background-color,border-color] duration-300",
@@ -98,6 +99,7 @@ export default function Header({ lang }: { lang: Locale }) {
           <div data-wordmark className="flex min-w-0 items-center gap-4">
             <Link
               href={`/${lang}`}
+              onClick={() => setOpen(false)}
               className="min-w-0 truncate font-serif text-[clamp(1.25rem,6.6vw,1.625rem)] leading-[1.15] tracking-[-0.01em] text-ink transition-colors hover:text-accent-ink"
             >
               {profile.name}
@@ -124,7 +126,7 @@ export default function Header({ lang }: { lang: Locale }) {
                     {item.external ? <span className="sr-only">{tr(shellCopy.newTab, lang)}</span> : null}
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-2.5 bottom-1.5 xl:inset-x-3 h-px origin-left scale-x-0 bg-accent transition-transform duration-300 ease-out-quint group-hover:scale-x-100"
+                      className="absolute inset-x-2.5 bottom-1.5 xl:inset-x-3 h-px origin-left bg-accent transition-transform duration-300 ease-out-quint [transform:scaleX(0)] group-hover:[transform:scaleX(1)]"
                     />
                   </a>
                 </li>
@@ -161,13 +163,13 @@ export default function Header({ lang }: { lang: Locale }) {
                 <span
                   className={cn(
                     "absolute left-0 top-0 h-[1.5px] w-4 bg-current transition-transform duration-300 ease-out-quint",
-                    open && "translate-y-[4.25px] rotate-45",
+                    open && "[transform:translateY(4.25px)_rotate(45deg)]",
                   )}
                 />
                 <span
                   className={cn(
                     "absolute bottom-0 left-0 h-[1.5px] w-4 bg-current transition-transform duration-300 ease-out-quint",
-                    open && "-translate-y-[4.25px] -rotate-45",
+                    open && "[transform:translateY(-4.25px)_rotate(-45deg)]",
                   )}
                 />
               </span>

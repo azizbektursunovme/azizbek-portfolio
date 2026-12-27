@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Moon, Sun } from "lucide-react";
 import { shellCopy } from "@/data/nav";
 import type { Locale } from "@/data/types";
 import { tr } from "@/lib/localize";
 import { cn } from "@/lib/cn";
-import { DEFAULT_THEME, THEME_COLOR, applyTheme, readTheme, type Theme } from "@/lib/theme";
+import { DEFAULT_THEME, THEME_COLOR, THEME_STORAGE_KEY, applyTheme, readTheme, type Theme } from "@/lib/theme";
 
 // The theme lives on <html data-theme>; watch the attribute so every reader stays in sync.
 const subscribe = (cb: () => void) => {
@@ -29,8 +29,13 @@ export default function ThemeToggle({ lang, className }: { lang: Locale; classNa
   const next: Theme = theme === "dark" ? "light" : "dark";
   const label = tr(next === "light" ? shellCopy.themeToLight : shellCopy.themeToDark, lang);
 
-  // A stored light choice was applied by the head script; bring the browser UI colour along. Every page writes it anew.
-  useEffect(() => {
+  // A stored light choice was applied by the head script, but coming from /cv or a page that does not exist React writes
+  // <html> anew, and the script does not run. The browser's own colour is written anew on every page.
+  useLayoutEffect(() => {
+    try {
+      const chosen = localStorage.getItem(THEME_STORAGE_KEY);
+      if (chosen === "light" || chosen === "dark") document.documentElement.setAttribute("data-theme", chosen);
+    } catch {}
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[readTheme()]);
   }, [page]);
 

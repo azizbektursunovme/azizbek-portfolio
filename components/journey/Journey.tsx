@@ -64,7 +64,12 @@ const gaveUp = () => { try { return sessionStorage.getItem("walk") === "off"; } 
  * way sets it right again.
  */
 const falls = {
-  get() { try { return Number(sessionStorage.getItem("walk-up")) || 0; } catch { return 0; } },
+  get() {
+    // A duplicated tab brings the number along although the first one is alive.
+    const from = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (from?.type === "back_forward" && !(document as Document & { wasDiscarded?: boolean }).wasDiscarded) return 0;
+    try { return Number(sessionStorage.getItem("walk-up")) || 0; } catch { return 0; }
+  },
   set(n: number) { try { if (n) sessionStorage.setItem("walk-up", String(n)); else sessionStorage.removeItem("walk-up"); } catch {} },
 };
 
@@ -253,9 +258,9 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     let tier: Tier = want.tier ?? pickTier({ renderer: renderer() ?? "", touch: window.matchMedia("(pointer: coarse)").matches, width: window.innerWidth, cores: nav.hardwareConcurrency, memory: nav.deviceMemory });
     // A lost context usually means the graphics memory ran out: come back lighter.
     if (lost.current) tier = tier === "lite" ? "lite" : "low";
-    // What this device could not carry before it need not try again. A computer goes down one step: it may have had a bad day.
+    // What this device could not carry before it need not try again. One step down is enough: it may have had a bad day.
     if (!want.tier && lite.current) tier = "lite";
-    else if (!want.tier && lighter.get()) tier = tier === "low" || tier === "lite" ? "lite" : "low";
+    else if (!want.tier && lighter.get()) tier = tier === "high" ? "mid" : tier === "mid" ? "low" : "lite";
     // The browser killed the tab over this walk: one step lighter each time, and the third time none at all.
     const before = want.on ? 0 : (fell.current ??= falls.get());
     if (before > 2) { giveUp(); return off(); }
@@ -533,15 +538,18 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       sound.set(!sound.get());
     };
     // Coming back from another page there is no entrance to press.
-    const first = () => { if (inside) sound.wake(); };
+    const first = () => { if (inside && root.current) sound.wake(); };
     seen();
     document.addEventListener("visibilitychange", seen);
     window.addEventListener("keydown", key);
     window.addEventListener("pointerdown", first);
+    // For a finger only this one counts as a press that may begin to sound.
+    window.addEventListener("click", first);
     return () => {
       document.removeEventListener("visibilitychange", seen);
       window.removeEventListener("keydown", key);
       window.removeEventListener("pointerdown", first);
+      window.removeEventListener("click", first);
       sound.leave();
     };
   }, []);
@@ -580,7 +588,12 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
       high = window.innerHeight;
       if (bar || el.offsetHeight !== tall || performance.now() < kept) {
         if (Math.abs(p - place) > 0.0004) { put(place); turned.current = kept; }
-      } else e.setProgress((place = p));
+      } else {
+        // From far down the way to its very top in one go, say by the name in the header: nobody wants to see it all again backwards.
+        const home = p < 0.0005 && place > 0.2;
+        e.setProgress((place = p));
+        if (home) { if (e.flying) e.land(); else e.warp(); }
+      }
       if (p > 0.012) setWalked(true);
       e.setPaused(document.hidden);
     };
@@ -761,7 +774,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     const release = holdPage();
     // The card is all there is until it is closed.
     const header = document.querySelector("header");
-    header?.setAttribute("inert", "");
+    // A card may open under the menu, if the visitor was on the way to it. The button that closes the menu is up there.
+    if (!header?.querySelector("[aria-expanded=true]")) header?.setAttribute("inert", "");
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
       const page = { ArrowDown: 0.25, ArrowUp: -0.25, PageDown: 0.9, PageUp: -0.9 }[e.key];
@@ -795,7 +809,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   }, [gate, flight]);
 
   // Pressed before the page was awake (JourneySection.tsx).
-  useEffect(() => { if ("yes" in document.documentElement.dataset) { delete document.documentElement.dataset.yes; yes(); } }, [yes]);
+  useEffect(() => { if ("yes" in document.documentElement.dataset) { delete document.documentElement.dataset.yes; yes(); music.begin(); } }, [yes]);
 
   if (phase === "off") return null;
 

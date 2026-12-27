@@ -50,6 +50,33 @@ test("menu button opens and closes a menu with every way to get in touch", async
   await expect(menu).toBeHidden();
 });
 
+test("the menu leaves the page where it was, and closes when the name is pressed", async ({ page }) => {
+  await page.goto("/en");
+  const button = page.getByRole("button", { name: /menu/i }), at = () => page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
+  // By the mouse itself: click() would scroll the page for a button in a sticky bar.
+  const box = (await button.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator("#mobile-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#mobile-menu")).toBeHidden();
+  expect(await at()).toBe(900);
+  await button.click();
+  await page.locator("header [data-wordmark] a").click();
+  await expect(page.locator("#mobile-menu")).toBeHidden();
+});
+
+test("back to the top is a ride, not a jump", async ({ page }) => {
+  await page.goto("/en");
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  const from = await page.evaluate(() => window.scrollY);
+  await page.getByRole("link", { name: "Back to top" }).click();
+  const soon = await page.evaluate(() => new Promise<number>((r) => setTimeout(() => r(window.scrollY), 60)));
+  expect(soon).toBeGreaterThan(0);
+  expect(soon).toBeLessThanOrEqual(from);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test("desktop nav lists items in order with CV and no language switch", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/en");

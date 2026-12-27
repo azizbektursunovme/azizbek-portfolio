@@ -74,7 +74,7 @@ export default function AdsBlockView({ ads, locale }: { ads: AdsBlock; locale: L
           ) : null}
 
           {stills.length > 0 ? (
-            <ul role="list" className="mt-10 flex snap-x snap-mandatory gap-3 overflow-x-auto sm:grid sm:grid-cols-3 sm:overflow-visible md:gap-4">
+            <ul role="list" tabIndex={0} aria-label={tr(copy.creatives, locale)} className="mt-10 flex snap-x snap-mandatory gap-3 overflow-x-auto sm:grid sm:grid-cols-3 sm:overflow-visible md:gap-4">
               {stills.map((m) => (
                 <li key={m.src} className="w-[78%] shrink-0 snap-start sm:w-auto sm:min-w-0">
                   <figure>

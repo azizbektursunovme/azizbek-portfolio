@@ -563,8 +563,9 @@ test("changing one's mind before the aeroplane is there leads to the other world
   await expect(stage(page)).toHaveAttribute("data-fly", "gate");
   await worlds.getByRole("button", { name: "The Workshop" }).click();
   await expect(stage(page)).not.toHaveAttribute("data-fly");
-  await expect(worlds.getByRole("button", { name: "The Workshop" })).toHaveAttribute("aria-current", "step", { timeout: 60_000 });
-  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 20_000 });
+  // The workshop is marked at once; there one is when it has been built.
+  await expect(worlds.getByRole("button", { name: "The Workshop" })).toHaveAttribute("aria-current", "step");
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 70_000 });
   expect(errors).toEqual([]);
 });
 
@@ -587,6 +588,7 @@ test("WebGL without the page's scripts still shows the page", async ({ page }) =
   await page.goto("/en?3d=1");
   await expect(page.locator("#still-name")).toBeInViewport({ timeout: 15_000 });
   await expect(page.getByTestId("still").getByRole("link", { name: "Telegram" }).first()).toBeVisible();
+  await expect(page.locator("header")).toBeVisible();
 });
 
 test.describe("coming back from a case", () => {

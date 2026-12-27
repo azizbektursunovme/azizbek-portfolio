@@ -102,14 +102,13 @@ describe("walking like a person", () => {
     expect(Math.hypot(s.x - 0.95, s.z + 4.3)).toBeLessThan(0.1);
   });
   it("gives up on a spot it cannot reach instead of pushing on for ever", () => {
-    // The chair stands in the only gap, against the desk.
-    const c: Roller = { x: -2.3, z: -5.3, r: 0.33, yaw: 0, vx: 0, vz: 0, spin: 0 }, s = make([c]);
+    // Shut in by three chairs, and asked to look somewhere once there.
+    const shut = [[-2.88, -5.69], [-1.94, -4.86], [-1.93, -5.67]].map(([x, z]) => ({ ...chair(), x, z })), s = make(shut);
     let there = false;
-    s.go({ x: -2.6, z: -6 }, () => (there = true));
+    s.go({ x: -1.06, z: -6.01, yaw: 2.32 }, () => (there = true));
     run(s, 15);
     expect(there).toBe(true);
     expect(s.goal).toBeNull();
-    clear(s);
   });
   it("drops everything when told to stop: way, keys and what was to happen there", () => {
     const s = make();

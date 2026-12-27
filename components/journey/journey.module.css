@@ -84,7 +84,8 @@
 }
 .key span { position: absolute; left: calc(100% + 0.9rem); top: 50%; margin-top: -0.95rem; padding: 0.3rem 0.7rem; border-radius: 0.4rem; background: rgb(20 17 14 / 0.82); font-size: 0.875rem; white-space: nowrap; opacity: 0; transform: translateX(-0.5rem); transition: opacity 0.2s, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
 .key:hover b { transform: translateY(-0.1rem); }
-.key:hover span, .key:focus-visible span { opacity: 1; transform: none; }
+.key:hover span { opacity: 1; transform: none; }
+.key:focus-visible span { opacity: 1; transform: none; }
 .key:active b, .key[aria-current] b { transform: translateY(0.26rem); box-shadow: inset 0 0.09rem 0 rgb(255 255 255 / 0.28), 0 0 0 0.22rem #2a2430, 0 0.18rem 0 0.16rem #17131b; }
 .key[aria-current] b { color: #1b140c; background: radial-gradient(75% 65% at 50% 38%, #ffd873, #eeb63a 72%); }
 .key:focus-visible { outline: none; }
@@ -109,7 +110,9 @@
 .spot > i::after { content: ""; position: absolute; inset: -0.95rem; }
 .spot:hover > i { transform: scale(1.3); }
 .spotName { display: grid; justify-items: center; gap: 0.1rem; padding: 0.42rem 0.75rem 0.5rem; white-space: nowrap; background: rgb(20 17 14 / 0.8); border-radius: 0.5rem; box-shadow: 0 0 0 1px rgb(251 243 226 / 0.14); opacity: 0; transform: translateY(0.4rem) scale(0.95); transition: opacity 0.22s ease, transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); pointer-events: none; }
-.spot[data-name="true"] .spotName, .spot:focus-visible .spotName { opacity: 1; transform: none; pointer-events: auto; }
+/* Each on its own: a browser that does not know :focus-visible drops the whole list it stands in. */
+.spot[data-name="true"] .spotName { opacity: 1; transform: none; pointer-events: auto; }
+.spot:focus-visible .spotName { opacity: 1; transform: none; pointer-events: auto; }
 .spot b { font-weight: 600; font-size: 0.875rem; line-height: 1.2; }
 .spot em { font-style: normal; font-size: 0.75rem; line-height: 1.3; color: var(--glow); }
 .spot:focus-visible { outline: none; z-index: 1; }

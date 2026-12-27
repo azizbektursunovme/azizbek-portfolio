@@ -43,7 +43,7 @@ for (const mode of modes) {
       await expectShown(page.getByRole("link", { name: /Download CV/ }).first());
       const footer = page.locator("footer");
       await footer.scrollIntoViewIfNeeded();
-      await expectShown(footer.getByText("© 2026 Azizbek Tursunov"));
+      await expectShown(footer.getByText(/^© \d{4} Azizbek Tursunov$/));
     });
 
     test("the work and the contacts are visible", async ({ page }) => {

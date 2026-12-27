@@ -75,6 +75,16 @@ test.describe("theme", () => {
     expect(errors.filter((e) => /hydrat/i.test(e))).toEqual([]);
   });
 
+  test("a light choice lasts when one leaves the CV or a page that does not exist", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("theme", "light"));
+    for (const from of ["/en/nothing-here", "/cv"]) {
+      await page.goto(from);
+      await page.locator('a[href="/en"]').last().click();
+      await expect(page.getByTestId("still")).toBeVisible();
+      await expect(page.locator("html"), from).toHaveAttribute("data-theme", "light");
+    }
+  });
+
   test("toggle is in the bar at a 375px mobile viewport, keyboard operable, 44px target", async ({ browser }) => {
     const context = await ctx(browser, { viewport: { width: 375, height: 812 } });
     const page = await context.newPage();

@@ -44,7 +44,8 @@ const EVENING = /* glsl */ `
   vec3 evening(vec3 d){ float y=max(d.y,0.), s=max(dot(d,uSun),0.); vec3 c=mix(LOW,HIGH,1.-exp(-y*3.6)); c=mix(c,vec3(.40,.15,.21),smoothstep(.02,.22,y)*smoothstep(.6,.2,y)*.42);
     return c+GLOW*(pow(s,5.)*.26+pow(s,48.)*.75+pow(s,900.)*1.6); }
   // Colours from 50 degrees below the horizon to 14 above, and under them how solid the clouds are along the horizon.
-  vec4 clouds(vec3 d){ float el=clamp(degrees(asin(clamp(d.y,-1.,1.))),-49.8,13.8), x=clamp(degrees(atan(d.x,-d.z))/uSpan+.5,.002,.998);
+  // Past its edges the picture goes on mirrored: a phone may be turned on its side up there.
+  vec4 clouds(vec3 d){ float el=clamp(degrees(asin(clamp(d.y,-1.,1.))),-49.8,13.8), x=clamp(abs(mod(degrees(atan(d.x,-d.z))/uSpan+1.5,2.)-1.),.002,.998);
     vec3 c=textureLod(uClouds,vec2(x,(14.-el)/64.*${CUT}),0.).rgb; float a=el<-2.8?1.:textureLod(uClouds,vec2(x,${CUT}+(14.-el)/17.*${REST}),0.).g; return vec4(pow(c,vec3(2.35))*1.55,a); }
   vec3 above(vec3 d){ vec3 c=evening(d)+GLOW*smoothstep(.9991,.9998,dot(d,uSun))*9.;
     // The clouds' top is all but flat: this point of it lay elsewhere when the picture was taken.

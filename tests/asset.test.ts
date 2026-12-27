@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
+import config from "../next.config";
 
 const plain = (f: string) => readFileSync(`public${f}`);
 
@@ -31,5 +32,16 @@ describe("files under public/", () => {
     expect((await numbers("/a.bin", server(false))).byteLength).toBe(8);
     expect(asked).toEqual(["/a.bin.br", "/a.bin"]);
     vi.unstubAllEnvs();
+  });
+
+  it("are told of by the configuration: a fingerprint for every folder, and what the packed ones are", async () => {
+    const env = config.env as Record<string, string>, headers = await config.headers!();
+    for (const dir of ["/journey/city", "/journey/room/s", "/work/8iz"]) expect(JSON.parse(env.ASSET_PRINTS)[dir], dir).toMatch(/^[\da-f]{8}$/);
+    const packed = Object.entries(JSON.parse(env.ASSET_SIZES) as Record<string, number>);
+    expect(packed.length).toBeGreaterThan(0);
+    for (const [file, size] of packed) {
+      expect(size).toBe(plain(file).length);
+      expect(headers.find((h) => h.source === `${file}.br`)?.headers).toContainEqual({ key: "Content-Encoding", value: "br" });
+    }
   });
 });

@@ -6,15 +6,19 @@ const PAGES = [
   "/en/work/davr-group",
   "/en/work/cleanpro",
   "/en/work/fragrise",
+  "/en/work/good-idea-cargo-ads",
   "/cv",
 ];
+/** A computer and a phone: some rows are swiped sideways there. */
+const WIDTHS = [1280, 390];
 
 // Dark is the default; the light pass stores the visitor's choice before load. /cv is always light.
 const THEMES = ["dark", "light"] as const;
 
-for (const theme of THEMES) {
+for (const theme of THEMES) for (const width of WIDTHS) {
   for (const path of PAGES) {
-    test(`axe (${theme}): no serious or critical violations on ${path}`, async ({ page }) => {
+    test(`axe (${theme}, ${width}px): no serious or critical violations on ${path}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
       if (theme === "light") {
         await page.addInitScript(() => localStorage.setItem("theme", "light"));
       }

@@ -113,7 +113,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** How far one may look aside from the way, radians. */
 const ASIDE = 1.15;
 /** Width to height below which a window counts as an upright phone. */
-export const NARROW = 0.8;
+const NARROW = 0.8;
 
 interface Drawn { id: number; groupOrder: number; renderOrder: number; z: number; material: THREE.Material }
 /** How far away something is, in five stretches, metres. */
@@ -166,6 +166,8 @@ export class Engine {
   /** How many worlds lie on the scroll track, and which one is the sky (-1: none). */
   private track: number;
   private sky: number;
+  /** Whether the sky was built for an upright phone. */
+  private cut = false;
   private dragging = false;
   private trail: { t: number; x: number }[] = [];
   private look = new THREE.Vector2();
@@ -330,7 +332,10 @@ export class Engine {
   private want(i: number, soon = false) {
     const slot = this.slots[i];
     if (!slot || slot.ready) return;
-    if (!slot.job) this.queue.push((slot.job = { i, steps: this.raise(i), waiting: false }));
+    if (!slot.job) {
+      if (i === this.sky) this.cut = this.upright;
+      this.queue.push((slot.job = { i, steps: this.raise(i), waiting: false }));
+    }
     if (soon && this.queue[0] !== slot.job) this.queue = [slot.job, ...this.queue.filter((j) => j !== slot.job)];
   }
 
@@ -370,6 +375,8 @@ export class Engine {
           () => (j.waiting = false),
           // Most likely a dropped connection: forget the attempt, and let plan() ask again in a while; in a longer one each time.
           () => {
+            // Called off by the visitor turning round: nothing was lost.
+            if (this.slots[j.i]?.job !== j) return;
             j.steps.return();
             const n = (this.missed[j.i] = (this.missed[j.i] ?? 0) + 1);
             setTimeout(() => { if (this.slots[j.i]?.job === j) { this.queue = this.queue.filter((q) => q !== j); this.slots[j.i] = { ready: false }; } }, [3, 3, 6, 12][n - 1] * 1000 || 30_000);
@@ -401,6 +408,8 @@ export class Engine {
       this.slots.forEach((_, k) => k !== i && k !== other && k !== this.hopTo && (k !== this.sky || (!last && !this.flight)) && this.drop(k));
       this.want(other);
     } else for (const k of [i + 1, i - 1, i + 2, i - 2]) if (k < this.track) this.want(k);
+    // The aeroplane has one cut of its pictures for upright phones and one for all other windows.
+    if (this.sky > 0 && !this.flight && this.cut !== this.upright) this.drop(this.sky);
     // It comes last, after everything the visitor has before them.
     if (this.sky > 0 && (this.flight || (last && t > 0.5 && this.later()))) this.want(this.sky);
   }
@@ -491,10 +500,7 @@ export class Engine {
 
   /** The canvas size on the page; only layout changes call for a new measurement. */
   measure() {
-    const was = this.css.w / this.css.h < NARROW;
     this.css = { w: this.el.clientWidth, h: this.el.clientHeight };
-    // The aeroplane has one cut of its pictures for upright phones and one for all other windows.
-    if (was !== this.css.w / this.css.h < NARROW && this.sky > 0 && !this.flight) this.drop(this.sky);
     this.resize();
   }
   private resize() {
@@ -511,7 +517,8 @@ export class Engine {
     // In a small window even the least still leaves something to give.
     this.gov.floor = Math.min(1, Math.min(w * h * 0.75, Math.max(this.q.minPixels, w * h * 0.4)) / full);
     this.move = full * Math.max(this.gov.floor, this.gov.scale);
-    const pixels = Math.max(this.move, this.still ? Math.min(this.q.maxPixels * 1.2, W * H * this.rest) : 0);
+    // A picture that is quick enough while moving may be twice as fine at rest without a halt; more would be one on a slow device.
+    const pixels = Math.max(this.move, this.still ? Math.min(this.q.maxPixels * 1.2, W * H * this.rest, 2 * this.move) : 0);
     this.dpr = Math.sqrt(pixels / (w * h));
     this.post.size(Math.round(w * this.dpr), Math.round(h * this.dpr), W, H);
     this.cam.aspect = w / h;
@@ -780,6 +787,7 @@ export class Engine {
   stick(x: number, y: number) { if (!this.focused || (!x && !y)) this.roaming?.stick(x, y); }
   letGo() { this.roaming?.letGo(); this.endDrag(); }
 
+  private get upright() { return this.css.w / this.css.h < NARROW; }
   private local(i: number) { return clamp((this.at - this.starts[i]) / this.stops[i].length); }
 
   private tick = (now: number) => {
@@ -970,8 +978,6 @@ export class Engine {
     const still = !fixed && this.time - this.busy > 0.3;
     if (still !== this.still) {
       this.still = still;
-      // A picture that is quick enough while moving may be twice as fine at rest without a stop; more would be one on a slow device.
-      if (still) this.rest = Math.min(this.rest, (2 * this.move) / (this.el.width * this.el.height));
       this.restMs = [];
       const was = this.dpr;
       this.resize();
