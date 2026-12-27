@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./standin.css";
 
 /*
  * `dark:` variant: matches when <html data-theme="dark">. Dark is the default
@@ -146,7 +147,9 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    html {
+    /* Only for the way back to the top. As a rule for the whole page it would also make the browser's own return to a
+       place, after Back, a ride through everything that lies above it: on the walk, through all its worlds. */
+    html:has(a[href="#top"]:focus) {
       scroll-behavior: smooth;
     }
   }
@@ -179,14 +182,35 @@
   }
 }
 
+/* The menu on narrow screens rolls down under the header and up again (components/Header.tsx). */
+@keyframes sheet-in {
+  from { opacity: 0; clip-path: inset(0 0 100% 0); }
+  to { opacity: 1; clip-path: inset(0 0 0% 0); }
+}
+@keyframes sheet-out {
+  from { opacity: 1; clip-path: inset(0 0 0% 0); }
+  to { opacity: 0; clip-path: inset(0 0 100% 0); }
+}
+@keyframes sheet-row {
+  from { opacity: 0; transform: translateY(12px); }
+}
+.sheet { animation: sheet-in 0.45s var(--ease-out-quint) both; }
+.sheet[data-state="closed"] { animation: sheet-out 0.42s var(--ease-out-quint) both; }
+.sheet-row { animation: sheet-row 0.5s var(--ease-out-quint) both; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet[data-state="closed"], .sheet-row { animation: none; }
+}
+
 /* Over the 3D walk the site header turns into cream type on the scene. */
 /* The name is introduced after the walk, so the wordmark waits for it. */
 header [data-wordmark] {
   transition: opacity 0.5s ease, visibility 0s;
 }
 /* While the walk is the page, nothing follows it. Same conditions as the walk's own track, so one of the two always shows. */
-html.webgl.js[data-journey] :is([data-light], #site-footer),
-html.webgl[data-hydrated][data-journey] :is([data-light], #site-footer) {
+html.webgl.js[data-journey] [data-light],
+html.webgl.js[data-journey] #site-footer,
+html.webgl[data-hydrated][data-journey] [data-light],
+html.webgl[data-hydrated][data-journey] #site-footer {
   display: none;
 }
 /* A narrow bar has room for the theme or the speaker, not for both; on the pages the speaker is in the menu. */
@@ -195,11 +219,20 @@ html.webgl[data-hydrated][data-journey] :is([data-light], #site-footer) {
     display: none;
   }
 }
-/* The walk looks the same in both themes; a narrow bar gives the place to the speaker. */
-@media (max-width: 479px) {
-  html[data-journey] .page-only {
-    display: none;
-  }
+/* The walk looks the same in both themes. */
+html[data-journey] .page-only {
+  display: none;
+}
+/*
+ * A swipe to the side looks around; on a Mac it would otherwise leave the site. The place of the scrollbar is kept, so
+ * that nothing jumps when an opened project holds the page still. There is nothing to skip to: the walk is the page.
+ */
+html[data-journey] {
+  overscroll-behavior-x: none;
+  scrollbar-gutter: stable;
+}
+html[data-journey] a[href="#main"] {
+  display: none;
 }
 /* At the entrance there is only the question. */
 html[data-journey="gate"] header {
@@ -210,7 +243,8 @@ html[data-journey=""] header {
   transition: opacity 0.6s ease 0.5s;
 }
 /* The name is held back until the far end of the last world. */
-html:is([data-journey=""], [data-journey="gate"]) header [data-wordmark] {
+html[data-journey=""] header [data-wordmark],
+html[data-journey="gate"] header [data-wordmark] {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.3s ease, visibility 0s 0.3s;
@@ -229,4 +263,21 @@ html[data-journey] header {
 /* The walk ends facing a bright window. */
 html[data-journey="end"] header {
   background: linear-gradient(rgb(18 16 13 / 0.78), rgb(18 16 13 / 0.5) 55%, rgb(18 16 13 / 0)) no-repeat padding-box;
+}
+
+/*
+ * Browsers without color-mix() (Safari before 16.2, Chrome before 111) take the
+ * half-transparent colours from the light palette whatever the theme is: cream
+ * letters on a cream bar. These are the same ones, worked out for the dark page.
+ */
+@supports not (color: color-mix(in lab, red, red)) {
+  html[data-theme="dark"] .bg-paper\/90 { background-color: rgb(18 17 16 / 0.9); }
+  html[data-theme="dark"] .text-ink\/80 { color: rgb(236 231 220 / 0.8); }
+  html[data-theme="dark"] .border-ink\/20 { border-color: rgb(236 231 220 / 0.2); }
+  html[data-theme="dark"] .bg-green\/40 { background-color: rgb(141 184 162 / 0.4); }
+  html[data-theme="dark"] .decoration-ink\/25 { text-decoration-color: rgb(236 231 220 / 0.25); }
+  html[data-theme="dark"] .ring-ink\/10,
+  html[data-theme="dark"] .after\:ring-ink\/10::after { --tw-ring-color: rgb(236 231 220 / 0.1); }
+  html[data-journey] header .text-ink\/80 { color: rgb(251 243 226 / 0.8); }
+  html[data-journey] header .border-ink\/20 { border-color: rgb(251 243 226 / 0.2); }
 }

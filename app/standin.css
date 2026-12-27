@@ -1,0 +1,20 @@
+/*
+ * What stands in for Satoshi until it has arrived: Arial on computers and iPhones, Roboto on Android, as tall as Satoshi
+ * and as wide as moves the fewest lines of this site's own text (tried on every page at five widths).
+ */
+@font-face {
+  font-family: "Satoshi Arial";
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 100%;
+  ascent-override: 101%;
+  descent-override: 24%;
+  line-gap-override: 10%;
+}
+@font-face {
+  font-family: "Satoshi Roboto";
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 101%;
+  ascent-override: 100%;
+  descent-override: 23.76%;
+  line-gap-override: 9.9%;
+}

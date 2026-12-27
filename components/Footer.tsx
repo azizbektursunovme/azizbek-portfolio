@@ -5,7 +5,8 @@ import { profile } from "@/data/profile";
 import type { Locale } from "@/data/types";
 import { tr } from "@/lib/localize";
 
-const YEAR = 2026;
+/** Of the release: the pages are written out when the site is built. */
+const YEAR = new Date().getFullYear();
 
 function ColumnTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-4 font-mono text-label text-muted-inverse">{children}</h2>;

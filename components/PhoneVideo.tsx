@@ -46,7 +46,9 @@ export default function PhoneVideo({ media, locale = "en", className }: PhoneVid
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || reduced || userPaused || typeof IntersectionObserver === "undefined") return;
+    // On a metered line only the poster is loaded until the visitor asks for more.
+    const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (!el || reduced || userPaused || saving || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
@@ -101,7 +103,6 @@ export default function PhoneVideo({ media, locale = "en", className }: PhoneVid
       <button
         type="button"
         onClick={toggle}
-        aria-pressed={playing}
         aria-label={`${verb}: ${label}`}
         className={cn(
           "absolute right-3 bottom-3 flex h-10 w-10 items-center justify-center rounded-full bg-paper text-ink shadow-sm transition-opacity duration-200 ease-out-quint focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",

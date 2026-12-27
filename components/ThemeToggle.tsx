@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { Moon, Sun } from "lucide-react";
 import { shellCopy } from "@/data/nav";
 import type { Locale } from "@/data/types";
@@ -24,14 +25,14 @@ const getServerTheme = (): Theme => DEFAULT_THEME;
  * React reads the stored choice.
  */
 export default function ThemeToggle({ lang, className }: { lang: Locale; className?: string }) {
-  const theme = useSyncExternalStore(subscribe, readTheme, getServerTheme);
+  const theme = useSyncExternalStore(subscribe, readTheme, getServerTheme), page = usePathname();
   const next: Theme = theme === "dark" ? "light" : "dark";
   const label = tr(next === "light" ? shellCopy.themeToLight : shellCopy.themeToDark, lang);
 
-  // A stored light choice was applied by the head script; bring the browser UI colour along.
+  // A stored light choice was applied by the head script; bring the browser UI colour along. Every page writes it anew.
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[readTheme()]);
-  }, []);
+  }, [page]);
 
   const icon =
     "absolute h-[1.125rem] w-[1.125rem] motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out-quint";

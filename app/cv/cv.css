@@ -263,6 +263,8 @@
 .cv-project {
   display: grid;
   grid-column: 1 / -1;
+  /* For browsers without subgrid (Chrome before 117). */
+  grid-template-columns: 31mm 1fr auto;
   grid-template-columns: subgrid;
   align-items: baseline;
   padding: 0.75mm 0;

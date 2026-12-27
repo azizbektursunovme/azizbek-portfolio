@@ -27,7 +27,8 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   authors: [{ name: profile.name }],
   alternates: { canonical: "/cv" },
-  openGraph: { type: "profile", url: `${SITE_URL}/cv`, title: TITLE, description: DESCRIPTION, siteName: profile.name },
+  openGraph: { type: "profile", url: `${SITE_URL}/cv`, title: TITLE, description: DESCRIPTION, siteName: profile.name, images: ["/en/opengraph-image/card"] },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/en/opengraph-image/card"] },
 };
 
 const SELECTED = ["t-logistics", "gfs-group", "davr-group", "hirara", "8iz", "resepio"];
@@ -109,7 +110,7 @@ export default async function CvPage() {
     <html lang="en" className={`${fontVariables} cv-html`}>
       <body className="cv-root">
         <nav className="cv-toolbar" aria-label="CV">
-          <Link href="/en">Portfolio</Link>
+          <Link prefetch={false} href="/en">Portfolio</Link>
           <a href={profile.cvPath} download>
             Download PDF
           </a>

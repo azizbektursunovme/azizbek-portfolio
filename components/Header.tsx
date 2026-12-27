@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown } from "lucide-react";
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
@@ -14,16 +13,20 @@ import { profile } from "@/data/profile";
 import type { Locale } from "@/data/types";
 import { tr } from "@/lib/localize";
 import { cn } from "@/lib/cn";
+import { holdPage } from "@/lib/hold";
 
 const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-const EASE = [0.22, 1, 0.36, 1] as const;
+/** How long the menu takes to roll up, ms; the same as in app/globals.css. */
+const AWAY = 420;
 
 const cvIcon = <ArrowDown className="h-4 w-4" strokeWidth={1.8} />;
 
 export default function Header({ lang }: { lang: Locale }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  /** The sheet stays in the page for the length of its way out. */
+  const [shown, setShown] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -38,6 +41,13 @@ export default function Header({ lang }: { lang: Locale }) {
   // Close on route change.
   useEffect(() => setOpen(false), [pathname]);
 
+  useEffect(() => {
+    if (open) return setShown(true);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const id = setTimeout(() => setShown(false), still ? 0 : AWAY);
+    return () => clearTimeout(id);
+  }, [open]);
+
   // While open: focus moves into the sheet, the page behind is inert and does
   // not scroll, and Escape closes the sheet and returns focus to the button.
   useEffect(() => {
@@ -47,21 +57,20 @@ export default function Header({ lang }: { lang: Locale }) {
     const frame = requestAnimationFrame(() => {
       sheetRef.current?.querySelector<HTMLElement>("a[href]")?.focus({ preventScroll: true });
     });
+    // Before anyone else: the same key would also close a card, or end the flight, behind the menu.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setOpen(false);
+      buttonRef.current?.focus();
     };
-    const root = document.documentElement;
-    const previous = root.style.overflow;
-    root.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
+    const release = holdPage();
+    window.addEventListener("keydown", onKey, true);
     return () => {
       cancelAnimationFrame(frame);
       behind.forEach((el) => el?.removeAttribute("inert"));
-      root.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
+      release();
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
@@ -86,10 +95,10 @@ export default function Header({ lang }: { lang: Locale }) {
         )}
       >
         <Container className="flex h-16 items-center justify-between gap-3 sm:gap-6 md:h-[4.5rem] lg:gap-4 xl:gap-6">
-          <div data-wordmark className="flex items-center gap-4">
+          <div data-wordmark className="flex min-w-0 items-center gap-4">
             <Link
               href={`/${lang}`}
-              className="whitespace-nowrap font-serif text-[clamp(1.25rem,6.6vw,1.625rem)] leading-none tracking-[-0.01em] text-ink transition-colors hover:text-accent-ink"
+              className="min-w-0 truncate font-serif text-[clamp(1.25rem,6.6vw,1.625rem)] leading-[1.15] tracking-[-0.01em] text-ink transition-colors hover:text-accent-ink"
             >
               {profile.name}
             </Link>
@@ -124,7 +133,7 @@ export default function Header({ lang }: { lang: Locale }) {
           </nav>
 
           {/* Theme toggle sits in the bar at every width: beside the CV on desktop, beside Menu on mobile. */}
-          <div className="flex items-center gap-2 lg:gap-3">
+          <div className="flex shrink-0 items-center gap-2 lg:gap-3">
             {/* On narrow pages outside the walk it is in the menu instead (app/globals.css). */}
             <SoundToggle lang={lang} className="speaker" />
             <ThemeToggle lang={lang} className="page-only" />
@@ -134,7 +143,7 @@ export default function Header({ lang }: { lang: Locale }) {
               size="sm"
               icon={cvIcon}
               download
-              className="hidden whitespace-nowrap lg:inline-flex"
+              className="max-lg:hidden"
             >
               {tr(shellCopy.downloadCvShort, lang)}
             </Button>
@@ -167,29 +176,19 @@ export default function Header({ lang }: { lang: Locale }) {
         </Container>
       </header>
 
-      <AnimatePresence>
-        {open ? (
-          <motion.div
+      {open || shown ? (
+          <div
             ref={sheetRef}
             id="mobile-menu"
-            key="mobile-menu"
-            initial={{ opacity: 0, clipPath: "inset(0 0 100% 0)" }}
-            animate={{ opacity: 1, clipPath: "inset(0 0 0% 0)" }}
-            exit={{ opacity: 0, clipPath: "inset(0 0 100% 0)" }}
-            transition={{ duration: 0.45, ease: EASE }}
-            className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto bg-paper md:top-[4.5rem] lg:hidden"
+            data-state={open ? "open" : "closed"}
+            inert={!open}
+            className="sheet fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto bg-paper md:top-[4.5rem] lg:hidden"
           >
             <Container className="flex min-h-full flex-col pb-8 pt-2">
               <nav aria-label={tr(shellCopy.mainNav, lang)}>
                 <ul>
                   {navItems.map((item, i) => (
-                    <motion.li
-                      key={item.id}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.5, delay: 0.06 + i * 0.04, ease: EASE }}
-                      className="border-b border-rule"
-                    >
+                    <li key={item.id} style={{ animationDelay: `${60 + i * 40}ms` }} className="sheet-row border-b border-rule">
                       <a
                         href={item.href}
                         {...(item.external ? EXTERNAL : {})}
@@ -201,7 +200,7 @@ export default function Header({ lang }: { lang: Locale }) {
                           {item.external ? <span className="sr-only">{tr(shellCopy.newTab, lang)}</span> : null}
                         </span>
                       </a>
-                    </motion.li>
+                    </li>
                   ))}
                 </ul>
               </nav>
@@ -227,9 +226,8 @@ export default function Header({ lang }: { lang: Locale }) {
                 </a>
               </div>
             </Container>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+          </div>
+      ) : null}
     </>
   );
 }

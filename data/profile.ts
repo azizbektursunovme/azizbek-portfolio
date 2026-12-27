@@ -72,6 +72,7 @@ export const profile: {
     // No 8iz logo exists on disk: the UI renders the name as text.
     { name: "8iz" },
     { name: "CleanPro", src: "/work/cleanpro/logo-graphite.svg", width: 645, height: 112 },
+    { name: "T-Logistics" },
     { name: "GFS Group", src: "/work/gfs-group/mark-mono.png", width: 480, height: 183 },
   ],
 };

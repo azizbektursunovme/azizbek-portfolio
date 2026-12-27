@@ -6,10 +6,8 @@ import path from "node:path";
 type Target = { slug: string; url: string };
 
 const DEFAULTS: Target[] = [
-  { slug: "jjr-transportation", url: "https://jjr-transportation-website.vercel.app" },
   { slug: "convertboost-ai", url: "https://convertboost-ai.vercel.app" },
   { slug: "workers", url: "https://wrkrs.uz" },
-  { slug: "motionforge", url: "https://motionforge-dun.vercel.app" },
   { slug: "fragrise", url: "https://fragrise.uz" },
 ];
 

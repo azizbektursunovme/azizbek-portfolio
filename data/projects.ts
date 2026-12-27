@@ -160,24 +160,14 @@ export const projects: Project[] = [
         ],
       },
       result: L(
-        "In progress. The product is being connected to hirara.uz.",
+        "Live at hirara.uz.",
       ),
       web: {
-        desktop: [1, 2, 3, 4, 5].map((n) =>
-          img(
-            `/work/hirara/desktop-${n}.webp`,
-            1440,
-            900,
-            L(`Hirara, desktop view ${n}`),
-          ),
+        desktop: ["home page", "the seller's list of products", "a demo shop", "the Ilgich template, clothes on a rail", "a bio page"].map((what, i) =>
+          img(`/work/hirara/desktop-${i + 1}.webp`, 1440, 900, L(`Hirara, ${what}`)),
         ),
-        mobile: [1, 2, 3].map((n) =>
-          img(
-            `/work/hirara/mobile-${n}.webp`,
-            390,
-            844,
-            L(`Hirara, mobile view ${n}`),
-          ),
+        mobile: ["home page", "a demo shop", "the Ilgich template"].map((what, i) =>
+          img(`/work/hirara/mobile-${i + 1}.webp`, 390, 844, L(`Hirara on a phone, ${what}`)),
         ),
       },
     },
@@ -285,12 +275,12 @@ export const projects: Project[] = [
       web: {
         desktop: [
           img("/work/8iz/desktop-1.webp", 1440, 900, L("8iz store, home")),
-          img("/work/8iz/desktop-2.webp", 1440, 900, L("8iz store, desktop view 2")),
-          img("/work/8iz/desktop-3.webp", 1440, 900, L("8iz store, desktop view 3")),
+          img("/work/8iz/desktop-2.webp", 1440, 900, L("8iz store, the catalogue")),
+          img("/work/8iz/desktop-3.webp", 1440, 900, L("8iz store, putting an outfit together")),
         ],
         mobile: [
           img("/work/8iz/mobile-1.webp", 390, 844, L("8iz store, mobile")),
-          img("/work/8iz/mobile-2.webp", 390, 844, L("8iz store, mobile, further down")),
+          img("/work/8iz/mobile-2.webp", 390, 844, L("8iz store, mobile, colours and catalogue")),
         ],
       },
     },
@@ -374,12 +364,12 @@ export const projects: Project[] = [
               "Creative A2, 9:16: Seedance clip with end card",
             ),
           ),
-          ...[1, 4, 5].map((n) =>
+          ...[1, 4, 5].map((n, i) =>
             img(
               `/work/good-idea-cargo-ads/o1-slide${n}.webp`,
               1080,
               1350,
-              L(`Creative O1, carousel slide ${n}`),
+              L(`Creative O1, carousel, picture ${i + 1} of 3`),
             ),
           ),
         ],

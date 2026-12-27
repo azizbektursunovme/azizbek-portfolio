@@ -43,7 +43,7 @@ export default function AdsBlockView({ ads, locale }: { ads: AdsBlock; locale: L
               <ul role="list" className="mt-3 flex flex-wrap gap-1.5">
                 {ads.tools.map((t) => (
                   <li key={t}>
-                    <Tag className="text-ink">{t}</Tag>
+                    <Tag strong>{t}</Tag>
                   </li>
                 ))}
               </ul>
@@ -74,9 +74,9 @@ export default function AdsBlockView({ ads, locale }: { ads: AdsBlock; locale: L
           ) : null}
 
           {stills.length > 0 ? (
-            <ul role="list" className="mt-10 grid grid-cols-3 gap-3 md:gap-4">
+            <ul role="list" className="mt-10 flex snap-x snap-mandatory gap-3 overflow-x-auto sm:grid sm:grid-cols-3 sm:overflow-visible md:gap-4">
               {stills.map((m) => (
-                <li key={m.src} className="min-w-0">
+                <li key={m.src} className="w-[78%] shrink-0 snap-start sm:w-auto sm:min-w-0">
                   <figure>
                     <div className="overflow-hidden rounded-tile border border-rule">
                       <Image quality={92}
@@ -84,7 +84,7 @@ export default function AdsBlockView({ ads, locale }: { ads: AdsBlock; locale: L
                         alt={tr(m.alt, locale)}
                         width={m.width}
                         height={m.height}
-                        sizes="(min-width: 1024px) 18vw, (min-width: 640px) 30vw, 45vw"
+                        sizes="(min-width: 1024px) 18vw, (min-width: 640px) 30vw, 78vw"
                         className="h-auto w-full"
                       />
                     </div>

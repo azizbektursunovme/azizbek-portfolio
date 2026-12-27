@@ -5,7 +5,7 @@ import { resolveLocale } from "@/i18n/dictionaries";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Music from "@/components/Music";
-import MotionProvider from "@/components/ui/MotionProvider";
+import Hydrated from "@/components/Hydrated";
 import { profile } from "@/data/profile";
 import { shellCopy } from "@/data/nav";
 import { tr } from "@/lib/localize";
@@ -15,7 +15,7 @@ import { DEFAULT_THEME, THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 
 /**
  * Only en exists. /ru, /uz and other language-like codes (/de, /fr-CA) are
- * sent to /en by next.config.ts; any other first segment is a 404 (app/not-found.tsx).
+ * sent to /en by next.config.ts; any other path is a 404 (app/not-found.tsx).
  */
 export const dynamicParams = false;
 
@@ -60,12 +60,12 @@ export async function generateMetadata(props: { params: Promise<{ lang: string }
 }
 
 /*
- * `js` on <html> lets CSS pre-hide [data-reveal] (see Reveal). It is only set
- * when IntersectionObserver exists (whileInView needs it), and it is taken
- * back after 3s if the app never hydrated (MotionProvider sets
- * data-hydrated), so pre-hidden content can never stay hidden.
+ * `js` on <html> lets the walk take the page before React is running
+ * (app/globals.css). It is taken back if the app never hydrated (Hydrated sets
+ * data-hydrated), so nothing can stay hidden behind it. The clock starts when
+ * everything has arrived or failed: on a slow line the scripts take their time.
  */
-const JS_FLAG = `(function(){var d=document.documentElement;if(!("IntersectionObserver" in window))return;d.classList.add("js");setTimeout(function(){if(!d.hasAttribute("data-hydrated"))d.classList.remove("js")},3000)})()`;
+const JS_FLAG = `(function(){var d=document.documentElement;if(!("IntersectionObserver" in window))return;d.classList.add("js");function off(){if(d.hasAttribute("data-hydrated"))return;d.classList.remove("js","webgl");d.removeAttribute("data-journey")}addEventListener("load",function(){setTimeout(off,4000)});setTimeout(off,20000)})()`;
 
 export default async function RootLayout(props: LayoutProps) {
   const { lang } = await props.params;
@@ -90,13 +90,12 @@ export default async function RootLayout(props: LayoutProps) {
         >
           {tr(shellCopy.skipToContent, locale)}
         </a>
-        <MotionProvider>
-          <Header lang={locale} />
-          <main id="main" className="relative w-full">
-            {props.children}
-          </main>
-          <Footer lang={locale} />
-        </MotionProvider>
+        <Header lang={locale} />
+        <main id="main" className="relative w-full">
+          {props.children}
+        </main>
+        <Footer lang={locale} />
+        <Hydrated />
         <Music />
       </body>
     </html>

@@ -81,7 +81,7 @@ async function main() {
       await page.emulateMedia({ media: "print" });
       await page.goto(url, { waitUntil: "networkidle" });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
+      const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, tagged: true, outline: true });
       // Chromium leaves author and subject empty; fill the document info.
       const doc = await PDFDocument.load(pdf);
       doc.setTitle(`${profile.name} — CV`);

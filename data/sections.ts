@@ -35,6 +35,7 @@ export const caseCopy = {
   whatIDid: { en: "What I did" } as Localized,
   decisions: { en: "Key decisions" } as Localized,
   result: { en: "Result" } as Localized,
+  film: { en: "Watch the tour" } as Localized,
   webBlock: { en: "Website" } as Localized,
   webTitle: { en: "Desktop and mobile" } as Localized,
   mobile: { en: "Mobile" } as Localized,

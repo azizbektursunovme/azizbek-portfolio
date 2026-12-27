@@ -19,7 +19,7 @@ import { SITE_URL, languageAlternates, ogLocale } from "@/lib/site";
 /*
  * Case study page: /{lang}/work/{slug}. One template, optional blocks.
  * Only projects with a caseStudy get a page; any other slug is a 404
- * (app/[lang]/not-found.tsx), because dynamicParams is off.
+ * (app/not-found.tsx), because dynamicParams is off.
  */
 
 export const dynamicParams = false;

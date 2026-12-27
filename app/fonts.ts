@@ -5,7 +5,7 @@ import localFont from "next/font/local";
 export const serif = Instrument_Serif({
   subsets: ["latin"],
   weight: "400",
-  style: ["normal", "italic"],
+  style: "normal",
   display: "swap",
   variable: "--font-instrument-serif",
 });
@@ -15,7 +15,10 @@ export const sans = localFont({
   src: [{ path: "./fonts/Satoshi-Variable.woff2", weight: "300 900", style: "normal" }],
   display: "swap",
   variable: "--font-satoshi",
-  fallback: ["ui-sans-serif", "system-ui", "Segoe UI", "Arial", "sans-serif"],
+  // The stand-in next/font works out for this one is a tenth too wide: lines broke elsewhere once the letters arrived.
+  adjustFontFallback: false,
+  // The first two are in app/standin.css.
+  fallback: ["Satoshi Arial", "Satoshi Roboto", "ui-sans-serif", "system-ui", "Segoe UI", "Arial", "sans-serif"],
 });
 
 /** Labels, meta and small data. */

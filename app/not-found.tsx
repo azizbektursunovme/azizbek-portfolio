@@ -7,7 +7,8 @@ import { profile } from "@/data/profile";
 import { DEFAULT_THEME, THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 
 /*
- * 404 for paths outside /en (/anything, /favicon.ico ...).
+ * 404 for every path there is nothing at, below /en as well. It is written out
+ * when the site is built, so it arrives complete, also without JavaScript.
  * The root layout only passes children through, so this page brings its
  * own <html> and <body>.
  */
