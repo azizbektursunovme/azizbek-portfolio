@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Post } from "./post";
 import { Governor } from "./governor";
 import type { Quality } from "./quality";
-import { lens, nextTexture, screenOptions } from "./screens";
+import { lens, nextTexture, roomLens, screenOptions } from "./screens";
 import { clamp, damp, lerp, smooth, type Building, type Frame, type Grade, type Pose, type ScreenHandle, type World } from "./util";
 import { ARRIVED, FLIGHT, TAKEOFF } from "./flight";
 import { cue, sound, type Cue } from "./sound";
@@ -131,6 +131,8 @@ export class Engine {
   private post: Post;
   private cam = new THREE.PerspectiveCamera(60, 1, 0.05, 420);
   private cam2 = new THREE.PerspectiveCamera(60, 1, 0.05, 420);
+  /** How far the lens has opened for the workshop, 0..1. */
+  private wide = 0;
   private slots: Slot[];
   private queue: Job[] = [];
   /** How often the files of a world got lost on the way. */
@@ -960,7 +962,10 @@ export class Engine {
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(pose.look);
     if (!w.stroll && !air?.up) this.cam.rotateOnWorldAxis(UP, this.pan * calm);
-    const usual = lens(this.cam.aspect), fov = lerp(usual, this.focusPose.fov ?? usual, k);
+    // It opens on the way in and closes on the way to the aeroplane; after a flash it is as it should be at once.
+    const opened = !w.stroll || air?.on ? 0 : this.roaming ? 1 : smooth(0.05, 0.6, t);
+    this.wide = this.o.still || this.post.flash > 0.9 ? opened : damp(this.wide, opened, 3, dt);
+    const usual = lerp(lens(this.cam.aspect), roomLens(this.cam.aspect), this.wide), fov = lerp(usual, this.focusPose.fov ?? usual, k);
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     const sh = this.o.still ? 0 : (w.shake?.() ?? 0) * 0.014;
     this.cam.rotateY(-this.look.x * 0.2 * lean - this.look.x * 0.03 * k + Math.sin(this.time * 61) * sh);

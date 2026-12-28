@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { asset } from "@/lib/asset";
 import { Browse } from "./browse";
 import { underway } from "./traffic";
-import { handOver, type Pose } from "./util";
+import { handOver, smooth, type Pose } from "./util";
 
 /*
  * A project screen: a plane that plays the project's site. Tall page captures
@@ -87,6 +87,14 @@ export function forget(owner: object) {
 
 /** Field of view while walking, degrees: upright phones see a little more of the way (engine.ts). */
 export const lens = (aspect: number) => (aspect < 0.9 ? 67.2 : 60);
+/**
+ * The same in the workshop. On an upright phone only the desk was to be seen there, so the room is taken as a phone's
+ * camera takes it at 0.6 times; the broader the window, the less of that.
+ */
+export const roomLens = (aspect: number) => {
+  const zoom = aspect < 0.9 ? 0.6 + 0.4 * smooth(0.6, 0.9, aspect) : 1;
+  return (Math.atan(Math.tan((lens(aspect) * Math.PI) / 360) / zoom) * 360) / Math.PI;
+};
 
 /** Something flat to look at: its middle, the way it faces (+z of `q`), and its size. */
 export interface View { p: THREE.Vector3; q: THREE.Quaternion; w: number; h: number }
