@@ -217,6 +217,24 @@ test("the fifth key flies straight up from the first world, and one can walk it 
   await expect(worlds.getByRole("button", { name: "Lantern Valley" })).toHaveAttribute("aria-current", "step", { timeout: 60_000 });
 });
 
+test("a world key takes one tap, also while another finger holds the stick", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await page.goto("/en?3d=1");
+  await enter(page);
+  const worlds = page.getByRole("navigation", { name: "Worlds" });
+  await worlds.getByRole("button", { name: "The Workshop" }).tap();
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 100_000 });
+  const middle = async (l: ReturnType<typeof page.locator>, id: number) => { const b = (await l.boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2, id }; };
+  const stick = await middle(page.locator("[data-stick]"), 1), key = await middle(worlds.getByRole("button", { name: "Behind the Glass" }), 2);
+  const fingers = await context.newCDPSession(page);
+  await fingers.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [stick] });
+  await fingers.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [stick, key] });
+  await fingers.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(worlds.getByRole("button", { name: "Behind the Glass" })).toHaveAttribute("aria-current", "step");
+  await context.close();
+});
+
 test("on a touch screen a stick walks the workshop", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();

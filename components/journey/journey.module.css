@@ -84,7 +84,8 @@
 
 /* Small keycaps, one per world. The name slides out on hover and focus. */
 .keys { position: absolute; left: clamp(1.25rem, 3.4vw, 3.5rem); top: 50%; transform: translateY(-50%); display: grid; justify-items: start; gap: 0.35rem; pointer-events: auto; }
-.key { position: relative; padding: 0; border: 0; background: none; color: #fff; font: inherit; cursor: var(--cur-link, pointer); }
+/* A finger on a key presses it and never drags the page. */
+.key { touch-action: none; position: relative; padding: 0; border: 0; background: none; color: #fff; font: inherit; cursor: var(--cur-link, pointer); }
 .key b {
   --cut: 0rem;
   display: grid; place-items: center; width: 2.75rem; height: 2.75rem; font-size: 0.9375rem; font-weight: 700; background: var(--ink);
@@ -254,7 +255,7 @@ button.skip:hover { background: var(--red); }
   .guide { top: 5.25rem; bottom: auto; left: 0; right: 0; transform: none; animation: none; flex-direction: column; align-items: center; gap: 0.4rem; }
   /* What has been tried makes room, so that the rest stays under the header, off the labels. */
   .guide li[data-done] { position: absolute; }
-  .hud .rise { left: 1.25rem; bottom: 15.1rem; min-width: 0; margin: 0; padding: 0.6rem 1rem 0.65rem; }
+  .hud .rise { left: 1.25rem; bottom: 12.4rem; min-width: 0; margin: 0; padding: 0.6rem 1rem 0.65rem; }
   .hud .rise b { font-size: 0.875rem; }
   .hud .rise span { display: none; }
   .tag b { font-size: 0.875rem; }
@@ -263,7 +264,7 @@ button.skip:hover { background: var(--red); }
   .track[data-fly="there"] .keys { display: none; }
   .track[data-fly="there"] .hud::before { display: none; }
   .track[data-roam] .place { display: none; }
-  .fly { right: auto; left: 1.25rem; bottom: 11.25rem; padding: 0.6rem 0.9rem 0.65rem 0.75rem; gap: 0.55rem; }
+  .fly { right: auto; left: 1.25rem; bottom: 8.6rem; padding: 0.6rem 0.9rem 0.65rem 0.75rem; gap: 0.55rem; }
   .fly svg { width: 1.25rem; height: 1.25rem; }
   .fly b { font-size: 0.875rem; }
   .fly em { display: none; }
@@ -293,9 +294,9 @@ button.skip:hover { background: var(--red); }
   .hud .rise span { display: none; }
 }
 /* --- the walking stick --- */
-.stick { display: none; position: absolute; left: 1.5rem; bottom: 2.25rem; width: 8rem; height: 8rem; border-radius: 50%; background: rgb(13 12 11 / 0.55); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.6); pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.stick::before { content: ""; position: absolute; inset: 0.7rem; background: radial-gradient(circle at 50% 0.2rem, #fff 0.16rem, transparent 0.2rem), radial-gradient(circle at 50% calc(100% - 0.2rem), #fff 0.16rem, transparent 0.2rem), radial-gradient(circle at 0.2rem 50%, #fff 0.16rem, transparent 0.2rem), radial-gradient(circle at calc(100% - 0.2rem) 50%, #fff 0.16rem, transparent 0.2rem); opacity: 0.8; }
-.stick i { position: absolute; left: 50%; top: 50%; width: 3.6rem; height: 3.6rem; margin: -1.8rem; border-radius: 50%; background: var(--red); box-shadow: 0 0.4rem 1.2rem rgb(0 0 0 / 0.45); }
+.stick { display: none; position: absolute; left: 1.25rem; bottom: 1.6rem; width: 6rem; height: 6rem; border-radius: 50%; background: rgb(13 12 11 / 0.55); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.6); pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.stick::before { content: ""; position: absolute; inset: 0.4rem; background: radial-gradient(circle at 50% 0.2rem, #fff 0.16rem, transparent 0.2rem), radial-gradient(circle at 50% calc(100% - 0.2rem), #fff 0.16rem, transparent 0.2rem), radial-gradient(circle at 0.2rem 50%, #fff 0.16rem, transparent 0.2rem), radial-gradient(circle at calc(100% - 0.2rem) 50%, #fff 0.16rem, transparent 0.2rem); opacity: 0.8; }
+.stick i { position: absolute; left: 50%; top: 50%; width: 2.5rem; height: 2.5rem; margin: -1.25rem; border-radius: 50%; background: var(--red); box-shadow: 0 0.4rem 1.2rem rgb(0 0 0 / 0.45); }
 @media (any-pointer: coarse) and (hover: none), (pointer: coarse) { .stick { display: block; } .track[data-roam] .place { display: none; } }
 @media (max-width: 420px) { .scroll { font-size: 0.8125rem; } .skip { font-size: 0.8125rem; } }
 @media (prefers-reduced-motion: reduce) {

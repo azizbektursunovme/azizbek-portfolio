@@ -124,6 +124,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const keys = useRef<HTMLElement>(null), board = useRef<HTMLButtonElement>(null), stick = useRef<HTMLDivElement>(null);
   const taken = useRef<{ el: HTMLElement | null; box?: DOMRect }[]>([]);
   const card = useRef<HTMLDivElement>(null);
+  /** When a finger last pressed one of the walk's buttons. */
+  const lifted = useRef(-1000);
   /** Lost graphics contexts close together, and when the last one was. */
   const lost = useRef(0), lostAt = useRef(0);
   /** What `falls` said when this page began. */
@@ -852,6 +854,21 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const current = stops[world];
   const project = open ? stops.flatMap((s) => s.projects).find((p) => p.slug === open) : undefined;
   const neighbours = project ? stops.find((s) => s.projects.includes(project))!.projects : [];
+  /**
+   * For buttons used while walking. A phone's browser makes no click of a tap that stops a page still gliding, nor of
+   * one beside a finger that holds the stick: it had to be tapped twice. The lifted finger itself counts there.
+   */
+  const button = (act: () => void) => ({
+    onPointerUp: (ev: ReactPointerEvent<HTMLButtonElement>) => {
+      if (ev.pointerType !== "touch") return;
+      const b = ev.currentTarget.getBoundingClientRect(), near = 12;
+      if (ev.clientX < b.left - near || ev.clientX > b.right + near || ev.clientY < b.top - near || ev.clientY > b.bottom + near) return;
+      lifted.current = ev.timeStamp;
+      act();
+    },
+    // The click that follows most taps has been answered already.
+    onClick: (ev: MouseEvent) => { if (ev.timeStamp - lifted.current > 700) act(); },
+  });
   const live = phase === "ready" && !outside;
   const fps = live && /[?&]fps\b/.test(window.location.search);
 
@@ -977,7 +994,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
               data-show="false"
               tabIndex={-1}
               aria-label={says}
-              onClick={() => { const slug = beyond.current[side]; if (slug) { engine.current?.face(slug); setSwept(true); } }}
+              {...button(() => { const slug = beyond.current[side]; if (slug) { engine.current?.face(slug); setSwept(true); } })}
             >
               <span aria-hidden="true">{sign}</span>
             </button>
@@ -988,7 +1005,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
 
           <nav ref={keys} aria-label={copy.worlds} className={css.keys}>
             {stops.map((s, i) => (
-              <button key={s.id} type="button" className={css.key} aria-label={s.name} aria-current={i === (waiting ?? world) ? "step" : undefined} aria-busy={waiting === i || undefined} onClick={() => hop(i)}>
+              <button key={s.id} type="button" className={css.key} aria-label={s.name} aria-current={i === (waiting ?? world) ? "step" : undefined} aria-busy={waiting === i || undefined} {...button(() => hop(i))}>
                 <b aria-hidden="true">{i + 1}</b>
                 <span aria-hidden="true">{s.name}</span>
               </button>
