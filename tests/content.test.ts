@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { archive, byDiscipline, getProject, projects, redesignLinks } from "../data/projects";
 import { profile } from "../data/profile";
 import { experience } from "../data/experience";
+import { roomFor } from "../data/room";
 import { tr } from "../lib/localize";
 import type { Media, Project } from "../data/types";
 
@@ -12,9 +13,8 @@ const root = join(__dirname, "..");
 function collectMedia(p: Project): Media[] {
   const out: Media[] = [p.cover];
   const cs = p.caseStudy;
-  if (cs?.web) out.push(...cs.web.desktop, ...cs.web.mobile, ...(cs.web.video ? [cs.web.video] : []));
+  if (cs?.web) out.push(...cs.web.desktop, ...cs.web.mobile);
   if (cs?.brand) out.push(...cs.brand.logos, ...cs.brand.applications);
-  if (cs?.ads) out.push(...cs.ads.creatives);
   return out;
 }
 
@@ -26,9 +26,9 @@ describe("content model", () => {
 
   test("what was taken out stays out, what was asked for is in", () => {
     const slugs = projects.map((p) => p.slug);
-    for (const s of ["jjr-transportation", "motionforge"]) expect(slugs).not.toContain(s);
+    for (const s of ["jjr-transportation", "motionforge", "good-idea-cargo-ads", "gfs-ads"]) expect(slugs).not.toContain(s);
     for (const s of ["t-logistics", "gfs-group", "zandn", "8iz", "cleanpro", "resepio", "xarajat", "my-ai-studio", "ai-agent-laboratory"]) expect(slugs).toContain(s);
-    expect(getProject("good-idea-cargo-ads")?.caseStudy?.brand).toBeUndefined();
+    expect(JSON.stringify([projects, redesignLinks, profile, experience, roomFor("en")])).not.toMatch(/good.?idea/i);
   });
 
   test("the studio behind a password is not linked", () => {
@@ -45,7 +45,6 @@ describe("content model", () => {
     for (const p of projects) {
       for (const m of collectMedia(p)) {
         check(m.src);
-        check(m.poster);
       }
       check(p.caseStudy?.brand?.guidePdf);
     }
@@ -88,21 +87,20 @@ describe("content model", () => {
   test("redesign concepts are of companies whose own site is not shown", () => {
     expect(redesignLinks.map((l) => l.name)).toEqual([
       "GFS Express",
-      "Good Idea Cargo",
       "Lion King",
     ]);
     for (const l of redesignLinks) expect(l.url).toMatch(/^https:\/\/azizbektursunovme\.github\.io\//);
   });
 
   test("projects needing case pages have caseStudy", () => {
-    for (const s of ["davr-group", "hirara", "fragrise", "8iz", "good-idea-cargo-ads", "cleanpro"]) {
+    for (const s of ["davr-group", "hirara", "fragrise", "8iz", "t-logistics", "cleanpro"]) {
       expect(getProject(s)?.caseStudy, s).toBeDefined();
     }
   });
 
   test("silk-road has no live link; helpers work", () => {
     expect(getProject("silk-road")?.links.liveStatus).toBe("none");
-    expect(byDiscipline("ads").map((p) => p.slug)).toEqual(["good-idea-cargo-ads", "gfs-ads"]);
+    expect(byDiscipline("brand").map((p) => p.slug)).toEqual(["davr-group", "fragrise", "cleanpro"]);
     expect(getProject("nope")).toBeUndefined();
   });
 
@@ -185,14 +183,6 @@ describe("content model", () => {
 });
 
 describe("ads & archive publishing rules", () => {
-  test("no draft O1 slides (2, 3) are referenced anywhere in data", () => {
-    const srcs: string[] = [];
-    for (const p of projects) for (const m of collectMedia(p)) srcs.push(m.src, m.poster ?? "");
-    for (const a of archive) srcs.push(a.src, a.full?.src ?? "");
-    expect(srcs.filter((s) => /o1-slide[23]\b/.test(s))).toEqual([]);
-    const text = readFileSync(join(root, "data", "projects.ts"), "utf8");
-    expect(text).not.toMatch(/o1-slide[23]/);
-  });
 
   test("archive uses optimised WebP only, thumbs under 300 KB", () => {
     for (const a of archive) {

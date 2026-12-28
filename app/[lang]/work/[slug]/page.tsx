@@ -8,7 +8,6 @@ import CaseHeader, { heroFor, heroSources } from "@/components/case/CaseHeader";
 import { CaseRow } from "@/components/case/CaseBlock";
 import WebBlockView from "@/components/case/WebBlockView";
 import BrandBlockView from "@/components/case/BrandBlockView";
-import AdsBlockView from "@/components/case/AdsBlockView";
 import { locales, resolveLocale } from "@/i18n/dictionaries";
 import { getProject, projects } from "@/data/projects";
 import { profile } from "@/data/profile";
@@ -91,18 +90,13 @@ export default async function CasePage(props: PageProps) {
 
   // Images shown higher up the page are not repeated further down.
   const skip = new Set<string>(heroSources(heroFor(project)));
-  for (const m of cs.ads?.creatives ?? []) {
-    skip.add(m.src);
-    if (m.poster) skip.add(m.poster);
-  }
 
   const blocks: Record<Discipline, React.ReactNode> = {
     web: cs.web ? <WebBlockView key="web" web={cs.web} locale={locale} skip={skip} /> : null,
     brand: cs.brand ? <BrandBlockView key="brand" brand={cs.brand} locale={locale} skip={skip} /> : null,
-    ads: cs.ads ? <AdsBlockView key="ads" ads={cs.ads} locale={locale} /> : null,
   };
-  // Blocks follow the project's own discipline order (an ads project leads with its ads).
-  const order: Discipline[] = [...project.disciplines, ...(["web", "brand", "ads"] as Discipline[])].filter(
+  // Blocks follow the project's own order: what it is first of all leads.
+  const order: Discipline[] = [...project.disciplines, ...(["web", "brand"] as Discipline[])].filter(
     (d, idx, all) => all.indexOf(d) === idx,
   );
   const decisions = cs.decisions ? tr(cs.decisions, locale) : [];

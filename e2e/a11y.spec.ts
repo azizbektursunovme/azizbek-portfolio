@@ -6,7 +6,7 @@ const PAGES = [
   "/en/work/davr-group",
   "/en/work/cleanpro",
   "/en/work/fragrise",
-  "/en/work/good-idea-cargo-ads",
+  "/en/work/t-logistics",
   "/cv",
 ];
 /** A computer and a phone: some rows are swiped sideways there. */

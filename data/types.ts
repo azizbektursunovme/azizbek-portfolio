@@ -1,7 +1,7 @@
 /** The site speaks English only; the shape stays, so another language could be added back per text. */
 export type Locale = "en";
 export type Localized<T = string> = { en: T };
-export type Discipline = "web" | "brand" | "ads";
+export type Discipline = "web" | "brand";
 export type LiveStatus = "live" | "soon" | "none";
 
 export interface Media {
@@ -9,8 +9,7 @@ export interface Media {
   width: number;
   height: number;
   alt: Localized;
-  kind: "image" | "video";
-  poster?: string;
+  kind: "image";
 }
 
 export interface BrandBlock {
@@ -26,14 +25,6 @@ export interface BrandBlock {
 export interface WebBlock {
   desktop: Media[];
   mobile: Media[];
-  video?: Media;
-}
-
-export interface AdsBlock {
-  objective: Localized;
-  creatives: Media[];
-  tools: string[];
-  facts: Localized<string[]>;
 }
 
 export interface CaseStudy {
@@ -43,7 +34,6 @@ export interface CaseStudy {
   result: Localized;
   web?: WebBlock;
   brand?: BrandBlock;
-  ads?: AdsBlock;
 }
 
 export interface Project {

@@ -103,3 +103,15 @@ test("where 3D cannot run the walk comes in pictures: five worlds with their wor
   await expect.poll(() => still.locator("img").evaluateAll((l) => l.filter((i) => !(i as HTMLImageElement).naturalWidth).length)).toBe(0);
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("no page is wider than the phone: a browser would shrink the whole of it to show the rest", async ({ browser }) => {
+  // Only a real phone, or one that is emulated as such, widens its view for what sticks out.
+  const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  for (const path of ["/en?3d=0", "/en/work/t-logistics", "/en/work/davr-group", "/en/work/cleanpro", "/en/nothing-here", "/cv"]) {
+    await page.goto(path);
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => [window.innerWidth, document.documentElement.scrollWidth]), path).toEqual([360, 360]);
+  }
+  await context.close();
+});

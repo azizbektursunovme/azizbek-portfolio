@@ -4,13 +4,6 @@ import type { Discipline, Localized } from "./types";
 export const disciplineLabel: Record<Discipline, Localized> = {
   web: { en: "Websites" },
   brand: { en: "Branding" },
-  ads: { en: "Ads" },
-};
-
-/** UI strings for videos in a phone frame. */
-export const adsCopy = {
-  play: { en: "Play video" } as Localized,
-  pause: { en: "Pause video" } as Localized,
 };
 
 /** UI strings for the case study pages (/[lang]/work/[slug]) and the 404 page. */
@@ -46,11 +39,6 @@ export const caseCopy = {
   palette: { en: "Palette" } as Localized,
   type: { en: "Type" } as Localized,
   applications: { en: "In use" } as Localized,
-  adsBlock: { en: "Ads" } as Localized,
-  adsTitle: { en: "The campaign" } as Localized,
-  objective: { en: "Objective" } as Localized,
-  creatives: { en: "Creatives" } as Localized,
-  tools: { en: "Tools" } as Localized,
   moreProjects: { en: "More projects" } as Localized,
   previous: { en: "Previous project" } as Localized,
   next: { en: "Next project" } as Localized,

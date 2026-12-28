@@ -106,7 +106,10 @@ export default function CaseHeader({ project, locale }: { project: Project; loca
 
   return (
     <header className="relative pt-6 md:pt-10">
-      <MarkDrawing className="absolute -right-9 -top-3 w-44 sm:right-0 sm:w-56 lg:top-2 lg:w-[min(30vw,24.5rem)]" />
+      {/* On a phone it runs off the edge of the screen: cut there, or the phone would make the whole page wider to show it. */}
+      <div className="absolute -right-4 -top-3 overflow-hidden sm:right-0 lg:top-2">
+        <MarkDrawing className="-mr-5 block w-44 sm:mr-0 sm:w-56 lg:w-[min(30vw,24.5rem)]" />
+      </div>
       <Link
         href={`/${locale}`}
         className="group/back relative inline-flex min-h-10 items-center gap-2 text-[0.9375rem] font-medium text-muted transition-colors hover:text-ink"

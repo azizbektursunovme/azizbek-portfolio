@@ -59,62 +59,6 @@
       "kind": "image"
     }
   ],
-  "good-idea-cargo-ads": [
-    {
-      "file": "work/good-idea-cargo-ads/ad-a1-4x5.mp4",
-      "width": 720,
-      "height": 900,
-      "kind": "video",
-      "poster": "work/good-idea-cargo-ads/ad-a1-4x5.jpg"
-    },
-    {
-      "file": "work/good-idea-cargo-ads/ad-a1-9x16.mp4",
-      "width": 720,
-      "height": 1280,
-      "kind": "video",
-      "poster": "work/good-idea-cargo-ads/ad-a1-9x16.jpg"
-    },
-    {
-      "file": "work/good-idea-cargo-ads/ad-a2-9x16.mp4",
-      "width": 720,
-      "height": 1280,
-      "kind": "video",
-      "poster": "work/good-idea-cargo-ads/ad-a2-9x16.jpg"
-    },
-    {
-      "file": "work/good-idea-cargo-ads/logo.svg",
-      "width": 1067,
-      "height": 1067,
-      "kind": "image"
-    },
-    {
-      "file": "work/good-idea-cargo-ads/o1-slide1.webp",
-      "width": 1080,
-      "height": 1350,
-      "kind": "image"
-    },
-    {
-      "file": "work/good-idea-cargo-ads/o1-slide4.webp",
-      "width": 1080,
-      "height": 1350,
-      "kind": "image"
-    },
-    {
-      "file": "work/good-idea-cargo-ads/o1-slide5.webp",
-      "width": 1080,
-      "height": 1350,
-      "kind": "image"
-    }
-  ],
-  "gfs-ads": [
-    {
-      "file": "work/gfs-ads/ad-gfs-9x16.mp4",
-      "width": 720,
-      "height": 1280,
-      "kind": "video",
-      "poster": "work/gfs-ads/ad-gfs-9x16.jpg"
-    }
-  ],
   "cleanpro": [
     {
       "file": "work/cleanpro/CleanPro-logo.svg",

@@ -1,3 +1,4 @@
+import { stories } from "./stories";
 import type { RoomSource, RoomThing, RoomToy } from "@/components/journey/roomWorld";
 import { projectTitle, tr } from "@/lib/localize";
 import { aboutCopy, contactCopy } from "./about";
@@ -38,7 +39,7 @@ const names: Record<RoomThing, [Localized, Localized, string]> = {
   laptop: [L("Laptop"), L("My AI Studio and other products"), "#bfe4ff"],
   tablet: [L("Tablet"), L("Brand identities"), "#ffb48f"],
   phone: [L("Phone"), L("Contacts, mobile sites"), "#f2c14e"],
-  film: [L("Ring light"), L("Creative videos"), "#fff1dc"],
+  film: [L("Ring light"), L("Story posters"), "#fff1dc"],
   cards: [L("Business cards"), L("CleanPro"), "#1dc9a5"],
   truck: [L("Model truck"), L("Trailer livery"), "#ff8a4c"],
   frames: [L("Framed posters"), L("Social media posts"), "#f2c14e"],
@@ -73,6 +74,7 @@ const own = {
   posts: L("Social media posts"),
   stream: L("Stream screen for a break between maps"),
   social: L("Social media post"),
+  story: L("Story poster"),
   flyer: L("Tall flyer"),
   front: L("Front"),
   back: L("Back"),
@@ -104,7 +106,6 @@ export function roomFor(locale: Locale): RoomData {
     const s = work(slug, { image: `/journey/room/guide-${key}-${n}.webp` }, { role: `${t(own.guidePage)} ${n}` });
     return { ...s, links: [{ label: t(caseCopy.guide), href: `/work/${slug}/guide.pdf`, kind: "file" }, ...(s.links ?? []).filter((l) => l.kind === "case")] };
   });
-  const film = (slug: string, file: string, text?: Localized) => work(slug, { image: `/work/${slug}/${file}.jpg`, video: `/work/${slug}/${file}.mp4`, fit: "whole", back: "#0b0b0d" }, { text: text && t(text) });
 
   const cv: RoomLink = { label: t(contactCopy.downloadCv), href: profile.cvPath, kind: "file" };
   const contacts: (RoomLink & { at: string })[] = [
@@ -113,8 +114,6 @@ export function roomFor(locale: Locale): RoomData {
     { label: "LinkedIn", href: profile.linkedin, kind: "out", at: `in/${profile.linkedin.split("/").pop()}` },
     { label: "Email", href: `mailto:${profile.email}`, kind: "out", at: profile.email },
   ].filter((c) => c.href.trim() !== "") as (RoomLink & { at: string })[];
-  const ads = getProject("good-idea-cargo-ads")?.caseStudy?.ads?.creatives ?? [];
-  const adText = (file: string) => ads.find((a) => a.src.endsWith(`${file}.mp4`))?.alt;
 
   const samples: Record<RoomThing, RoomSample[]> = {
     monitor: [
@@ -140,7 +139,11 @@ export function roomFor(locale: Locale): RoomData {
       { title: t(contactCopy.title), text: [t(contactCopy.intro)], links: contacts.map(({ label, href, kind }) => ({ label, href, kind })), show: { fit: "whole" } },
       ...["t-logistics", "gfs-group", "davr-group", "fragrise", "hirara", "zandn", "8iz", "resepio", "xarajat", "ai-agent-laboratory", "convertboost-ai", "workers"].map(mobile),
     ],
-    film: [film("good-idea-cargo-ads", "ad-a1-9x16", adText("ad-a1-9x16")), film("good-idea-cargo-ads", "ad-a2-9x16", adText("ad-a2-9x16")), film("gfs-ads", "ad-gfs-9x16")],
+    film: stories.map((s) => {
+      const show = { image: `/work/stories/${s.id}.webp`, fit: "whole" as const, back: { red: "#dc2c27", ink: "#0d0c0b", sheet: "#ececea" }[s.look] };
+      if (s.slug) return work(s.slug, show, { role: t(own.story) });
+      return { title: s.line, role: t(own.story), text: [t(profile.tagline)], links: contacts.map(({ label, href, kind }) => ({ label, href, kind })), show };
+    }),
     cards: [work("cleanpro", { image: "/work/cleanpro/card-front.webp", small: lesser("card-front") }, { role: t(own.front) }), work("cleanpro", { image: "/work/cleanpro/card-back.webp", small: lesser("card-back") }, { role: t(own.back) })],
     truck: [work("davr-group", { image: "/journey/room/trailer-davr.webp" }, { role: t(own.trailer) })],
     frames: [

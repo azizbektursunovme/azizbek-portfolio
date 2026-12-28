@@ -11,15 +11,6 @@ const img = (src: string, width: number, height: number, alt: Localized): Media 
   kind: "image",
 });
 
-const video = (src: string, poster: string, width: number, height: number, alt: Localized): Media => ({
-  src,
-  poster,
-  width,
-  height,
-  alt,
-  kind: "video",
-});
-
 /* Alt text patterns that repeat across projects. */
 const siteDesktop = (name: string) =>
   L(`${name} website, desktop`);
@@ -42,10 +33,6 @@ const GFS_CONTEXT = L("Delivered at GFS Group");
 const STARTUP_CONTEXT = L(
   "Two-person startup, built in collaboration",
 );
-const MADE_AT_GFS = L("Made at GFS Group");
-
-const GIC_A1_9x16 = L("Good Idea Cargo ad A1, 9:16");
-
 export const projects: Project[] = [
   {
     slug: "t-logistics",
@@ -61,6 +48,33 @@ export const projects: Project[] = [
     stack: ["JavaScript", "GSAP", "Lenis"],
     links: { live: "https://t-logisticsinc.com", liveStatus: "live" },
     cover: img("/work/t-logistics/desktop-1.webp", 1440, 900, siteDesktop("T-Logistics")),
+    caseStudy: {
+      brief: L(
+        "T-LOGISTICS Inc carries dry van freight across the US. Its website presents the services to shippers and invites drivers to join.",
+      ),
+      whatIDid: {
+        en: [
+          "Built the website from zero, with GSAP and Lenis for the movement.",
+          "Made the truck the guide: it drives along the road while the services pass by below it.",
+          "Showed the company's trucks one by one, with their equipment beside them.",
+          "Laid the reasons to choose the company out as miles on one road, with the truck on its way down.",
+          "Gave phones the same road and the same truck.",
+        ],
+      },
+      result: L("The website is live at t-logisticsinc.com."),
+      web: {
+        desktop: [
+          img("/work/t-logistics/desktop-1.webp", 1440, 900, L("T-Logistics website, first screen with the truck")),
+          img("/work/t-logistics/desktop-2.webp", 1440, 900, L("T-Logistics website, the services pass below the truck")),
+          img("/work/t-logistics/desktop-3.webp", 1440, 900, L("T-Logistics website, a truck of the company")),
+          img("/work/t-logistics/desktop-4.webp", 1440, 900, L("T-Logistics website, the reasons as miles on a road")),
+        ],
+        mobile: [
+          img("/work/t-logistics/mobile-1.webp", 390, 844, siteMobile("T-Logistics")),
+          img("/work/t-logistics/mobile-2.webp", 390, 844, L("T-Logistics website, mobile, a truck of the company")),
+        ],
+      },
+    },
   },
   {
     slug: "gfs-group",
@@ -300,91 +314,6 @@ export const projects: Project[] = [
     cover: img("/work/zandn/desktop-1.webp", 1440, 900, siteDesktop("Z&N")),
   },
   {
-    slug: "good-idea-cargo-ads",
-    title: "Good Idea Cargo: Owner-Operator Recruiting",
-    localTitle: L(
-      "Good Idea Cargo: Owner-Operator Recruiting",
-    ),
-    client: "Good Idea Cargo",
-    context: MADE_AT_GFS,
-    year: "2026",
-    disciplines: ["ads"],
-    summary: L(
-      "Facebook and Instagram lead-form campaign recruiting owner-operators in the US.",
-    ),
-    role: L("Ad creatives + campaign setup"),
-    stack: ["Meta Ads Manager", "Higgsfield", "Seedance"],
-    links: { liveStatus: "none" },
-    cover: img("/work/good-idea-cargo-ads/ad-a1-9x16.jpg", 720, 1280, GIC_A1_9x16),
-    caseStudy: {
-      brief: L(
-        "Recruit owner-operator drivers for Good Idea Cargo with a Facebook and Instagram lead-form campaign in the US, run in the Employment ad category (November 2026).",
-      ),
-      whatIDid: {
-        en: [
-          "Set up the lead-form campaign in Meta Ads Manager.",
-          "Designed creative A1, \"Keep up to 88% of your gross\", in 9:16 and 4:5.",
-          "Made creative A2: a Seedance clip with an end card.",
-          "Made creative O1: a carousel.",
-          "Set up a call-log pipeline for the leads.",
-        ],
-      },
-      result: L(
-        "Campaign launched with three ad videos; the opening hook held 39.9% of viewers.",
-      ),
-      ads: {
-        objective: L(
-          "Owner-operator recruiting through Facebook and Instagram lead forms, US.",
-        ),
-        creatives: [
-          video(
-            "/work/good-idea-cargo-ads/ad-a1-9x16.mp4",
-            "/work/good-idea-cargo-ads/ad-a1-9x16.jpg",
-            720,
-            1280,
-            L(
-              "Creative A1, 9:16: Keep up to 88% of your gross",
-            ),
-          ),
-          video(
-            "/work/good-idea-cargo-ads/ad-a1-4x5.mp4",
-            "/work/good-idea-cargo-ads/ad-a1-4x5.jpg",
-            720,
-            900,
-            L(
-              "Creative A1, 4:5: Keep up to 88% of your gross",
-            ),
-          ),
-          video(
-            "/work/good-idea-cargo-ads/ad-a2-9x16.mp4",
-            "/work/good-idea-cargo-ads/ad-a2-9x16.jpg",
-            720,
-            1280,
-            L(
-              "Creative A2, 9:16: Seedance clip with end card",
-            ),
-          ),
-          ...[1, 4, 5].map((n) =>
-            img(
-              `/work/good-idea-cargo-ads/o1-slide${n}.webp`,
-              1080,
-              1350,
-              L(`Creative O1, carousel, picture ${n} of 5`),
-            ),
-          ),
-        ],
-        tools: ["Meta Ads Manager", "Higgsfield", "Seedance"],
-        facts: {
-          en: [
-            "Facebook and Instagram lead-form campaign",
-            "Audience: US, Employment ad category",
-            "Hook rate: 39.9%",
-          ],
-        },
-      },
-    },
-  },
-  {
     slug: "convertboost-ai",
     title: "ConvertBoost AI",
     client: "Own product",
@@ -547,37 +476,11 @@ export const projects: Project[] = [
       },
     },
   },
-  {
-    slug: "gfs-ads",
-    title: "GFS Group: ad video and motion",
-    localTitle: L(
-      "GFS Group: ad video and motion",
-    ),
-    client: "GFS Group LLC",
-    context: MADE_AT_GFS,
-    year: "2026",
-    disciplines: ["ads"],
-    summary: L(
-      "Owner-operator recruiting ad (9:16).",
-    ),
-    role: L("Ad video"),
-    stack: [],
-    links: { liveStatus: "none" },
-    cover: img(
-      "/work/gfs-ads/ad-gfs-9x16.jpg",
-      720,
-      1280,
-      L(
-        "GFS owner-operator ad video, poster frame",
-      ),
-    ),
-  },
 ];
 
 /** GFS Group redesign concepts. Not deployed on real domains: links only, no case page, no tile. */
 export const redesignLinks: { name: string; url: string }[] = [
   { name: "GFS Express", url: "https://azizbektursunovme.github.io/gfs-xpress-redesign/" },
-  { name: "Good Idea Cargo", url: "https://azizbektursunovme.github.io/goodideacargo-redesign/" },
   { name: "Lion King", url: "https://azizbektursunovme.github.io/lionking-redesign/" },
 ];
 

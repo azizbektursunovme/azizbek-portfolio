@@ -66,7 +66,7 @@ test("unknown slug 404", async ({ page }) => {
 });
 
 test("a project without a case page 404s", async ({ request }) => {
-  const res = await request.get("/en/work/gfs-ads");
+  const res = await request.get("/en/work/gfs-group");
   expect(res.status()).toBe(404);
 });
 
