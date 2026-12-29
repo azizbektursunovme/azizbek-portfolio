@@ -235,6 +235,30 @@ test("a world key takes one tap, also while another finger holds the stick", asy
   await context.close();
 });
 
+test("leafing through a card moves neither its buttons nor its edges", async ({ page }) => {
+  await page.goto("/en?3d=1");
+  await enter(page);
+  await page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" }).click();
+  await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 100_000 });
+  await page.locator("[data-thing=phone]").dispatchEvent("click");
+  const card = page.getByRole("dialog"), next = card.getByRole("button", { name: "Next" });
+  await expect(card).toBeVisible({ timeout: 60_000 });
+  for (const [width, height] of [[1366, 768], [360, 649], [320, 640]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(1200);
+    const place = async () => JSON.stringify([await card.boundingBox(), await next.boundingBox()]);
+    const first = await place(), names = new Set<string>();
+    const edge = (await card.boundingBox())!, back = (await card.getByRole("button", { name: "Back to the room" }).boundingBox())!;
+    expect(back.x + back.width, `the way back is on the card at ${width}`).toBeLessThanOrEqual(edge.x + edge.width - 8);
+    for (let i = 0; i < 13; i++) {
+      names.add((await card.getAttribute("aria-label"))!);
+      expect(await place(), `leaf ${i + 1} at ${width}`).toBe(first);
+      await next.click();
+    }
+    expect(names.size).toBe(13);
+  }
+});
+
 test("on a touch screen a stick walks the workshop", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
@@ -334,7 +358,7 @@ test("in the first worlds one looks aside by dragging, and goes from site to sit
 
   for (let i = 0; i < 4; i++) await tags.nth(0).dispatchEvent("click");
   const card = page.getByRole("dialog");
-  await expect(card).toHaveAccessibleName("T-Logistics", { timeout: 60_000 });
+  await expect(card).toHaveAccessibleName("Workers", { timeout: 60_000 });
   await expect(card).toContainText("1 / 3");
   await card.getByRole("button", { name: "Next" }).click();
   await expect(card).toHaveAccessibleName("Hirara");
@@ -346,12 +370,12 @@ test("in the first worlds one looks aside by dragging, and goes from site to sit
   await expect(card).toHaveAccessibleName("Z&N");
   await expect(card).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(card).toHaveAccessibleName("T-Logistics");
+  await expect(card).toHaveAccessibleName("Workers");
   await page.mouse.move(200, 260);
   await page.mouse.down();
   await page.mouse.move(204, 130, { steps: 5 });
   await page.mouse.up();
-  await expect(card).toHaveAccessibleName("T-Logistics");
+  await expect(card).toHaveAccessibleName("Workers");
 });
 
 test("the way out of an opened site is in view on small screens, for every site of a world", async ({ page }) => {

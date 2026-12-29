@@ -29,7 +29,7 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, 
       en: "Three blocks glow in the clearing. Tap them.",
     },
     projects: [
-      { slug: "t-logistics", image: shot("t-logistics"), small: small("t-logistics"), glow: "#ff6a3d" },
+      { slug: "workers", image: shot("workers"), small: small("workers"), glow: "#ff6a3d" },
       { slug: "hirara", image: strip("hirara"), small: small("hirara"), glow: "#35d0c0" },
       { slug: "zandn", image: shot("zandn"), small: small("zandn"), glow: "#f2c14e" },
     ],

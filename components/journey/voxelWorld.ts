@@ -6,7 +6,7 @@ import { cloudSky, Lamps, leafMaterial, type Glow } from "./nature";
 import { Air, blockMaterial, detailTexture, stream, toolMaterial, turn, valleyLook } from "./voxelNature";
 import { TILE, tileArray, tileCube } from "./voxelTiles";
 import { borrowAtlas, Foliage } from "./weather";
-import { buildTerrain, GLADE_Z, pathX, PORTAL_Z, WATER } from "./voxelTerrain";
+import { boardsInView, buildTerrain, GLADE_Z, pathX, PORTAL_Z, WATER } from "./voxelTerrain";
 import type { Quality } from "./quality";
 import { backOut, canvas, chunked, clamp, damp, lent, lerp, rng, sliced, smooth, type Building, type Frame, type Later, type Pose, type ScreenHandle, type World } from "./util";
 
@@ -113,6 +113,8 @@ function* valley(src: [ScreenSource, ScreenSource, ScreenSource], ores: [string,
       const off = Math.abs(x - pathX(z));
       // Nothing may grow into the visitor's face.
       if (y < 14.5 && Math.abs(x - xAt(z)) < 3.4) continue;
+      // Nor over the boards.
+      if (boardsInView(x, y - (faces[i + 4] < 0 ? 1.6 : 0), z)) continue;
       if (off > 34 || r() > near * (1 - smooth(9, 32, off) * 0.86)) continue;
       const nx = faces[i + 3], ny = faces[i + 4];
       const kind = faces[i + 5] === 9 ? 1 : 0;

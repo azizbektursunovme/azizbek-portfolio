@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Children, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import type { Engine, EngineEvents, Flown, LabelState } from "./engine";
 import type { journeyCopy } from "@/data/journey";
@@ -1095,24 +1095,30 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         ) : null}
 
         {project ? (
-          <div ref={card} role="dialog" aria-modal="true" aria-labelledby="journey-card-title" tabIndex={-1} className={cn(css.card, css.sheet)}>
-            {/* Only the text scrolls when it is long; the ways on and out are always in view. */}
-            <div className={css.held} key={project.slug}>
-            <p className={css.role}>{project.role}</p>
-            <h2 id="journey-card-title">{project.title}</h2>
-            <p className={css.summary}>{project.summary}</p>
-            {project.soon ? <p className={css.soon}>{copy.soon}</p> : null}
-            </div>
-            <p className={css.read}><span className={css.byMouse}>{copy.asideMouse}</span><span className={css.byTouch}>{copy.asideTouch}</span></p>
-            <div className={css.actions}>
-              {project.caseHref ? <Link href={project.caseHref} className={css.solid}>{copy.caseStudy}</Link> : null}
-              {project.liveHref ? (
-                <a href={project.liveHref} target="_blank" rel="noopener noreferrer" className={project.caseHref ? css.line : css.solid}>{copy.live}</a>
-              ) : null}
-            </div>
+          <div ref={card} role="dialog" aria-modal="true" aria-label={project.title} tabIndex={-1} className={cn(css.card, css.sheet)}>
+            {/* Only the text scrolls when it is long; the ways on and out are always in view, and always in the same place. */}
+            <Faces shown={neighbours.findIndex((p) => p.slug === project.slug)}>
+              {neighbours.map((p) => (
+                <Fragment key={p.slug}>
+                  <div className={css.held}>
+                    <p className={css.role}>{p.role}</p>
+                    <h2>{p.title}</h2>
+                    <p className={css.summary}>{p.summary}</p>
+                    {p.soon ? <p className={css.soon}>{copy.soon}</p> : null}
+                  </div>
+                  <p className={css.read}><span className={css.byMouse}>{copy.asideMouse}</span><span className={css.byTouch}>{copy.asideTouch}</span></p>
+                  <div className={css.actions}>
+                    {p.caseHref ? <Link prefetch={false} href={p.caseHref} className={css.solid}>{copy.caseStudy}</Link> : null}
+                    {p.liveHref ? (
+                      <a href={p.liveHref} target="_blank" rel="noopener noreferrer" className={p.caseHref ? css.line : css.solid}>{copy.live}</a>
+                    ) : null}
+                  </div>
+                </Fragment>
+              ))}
+            </Faces>
             <div className={css.pager}>
               <button type="button" className={css.turn} aria-label={copy.prev} onClick={() => beside(-1)}>←</button>
-              <span aria-live="polite">{neighbours.findIndex((p) => p.slug === project.slug) + 1} / {neighbours.length}</span>
+              <Count at={neighbours.findIndex((p) => p.slug === project.slug) + 1} of={neighbours.length} />
               <button type="button" className={css.turn} aria-label={copy.next} onClick={() => beside(1)}>→</button>
               <button type="button" className={css.line} onClick={close}>{copy.close}</button>
             </div>
@@ -1120,15 +1126,19 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         ) : null}
 
         {item ? (
-          <div ref={card} role="dialog" aria-modal="true" aria-labelledby="journey-card-title" tabIndex={-1} className={cn(css.card, css.sheet)}>
-            <Held item={item} sample={item.samples[Math.min(sample, count - 1)]} soon={copy.soon}>
-              {item.samples[Math.min(sample, count - 1)].show.fit === "page" ? <p className={css.read}><span className={css.byMouse}>{copy.readMouse}</span><span className={css.byTouch}>{copy.readTouch}</span></p> : null}
-            </Held>
+          <div ref={card} role="dialog" aria-modal="true" aria-label={item.samples[Math.min(sample, count - 1)].title} tabIndex={-1} className={cn(css.card, css.sheet)}>
+            <Faces shown={Math.min(sample, count - 1)}>
+              {item.samples.map((x, i) => (
+                <Held key={i} item={item} sample={x} soon={copy.soon}>
+                  {x.show.fit === "page" ? <p className={css.read}><span className={css.byMouse}>{copy.readMouse}</span><span className={css.byTouch}>{copy.readTouch}</span></p> : null}
+                </Held>
+              ))}
+            </Faces>
             <div className={css.pager}>
               {count > 1 ? (
                 <>
                   <button type="button" className={css.turn} aria-label={copy.prev} onClick={() => leaf(-1)}>←</button>
-                  <span aria-live="polite">{sample + 1} / {count}</span>
+                  <Count at={sample + 1} of={count} />
                   <button type="button" className={css.turn} aria-label={copy.next} onClick={() => leaf(1)}>→</button>
                 </>
               ) : null}
@@ -1180,18 +1190,35 @@ function Stick({ box, label, onPush }: { box: React.RefObject<HTMLDivElement | n
 }
 
 /** One sample from a thing in the workshop: what it is, the facts, where it leads. Only the text scrolls when it is long; the ways on are always in view. */
+/** "7 / 13", always as wide as its last page needs: the arrow behind it stays where it is. */
+function Count({ at, of }: { at: number; of: number }) {
+  return <span className={css.count}><i aria-hidden="true">{of} / {of}</i><span aria-live="polite">{at} / {of}</span></span>;
+}
+
+/**
+ * Everything that can be leafed through in one card, one behind the other in the same place and only one of them seen: so
+ * the card is as tall as the tallest of them all along, and what one presses next stays under the pointer.
+ */
+function Faces({ shown, children }: { shown: number; children: React.ReactNode }) {
+  return (
+    <div className={css.faces}>
+      {Children.map(children, (face, i) => <div className={css.face} data-on={i === shown || undefined} aria-hidden={i !== shown || undefined} inert={i !== shown || undefined}>{face}</div>)}
+    </div>
+  );
+}
+
 function Held({ item, sample, soon, children }: { item: RoomData["items"][number]; sample: RoomData["items"][number]["samples"][number]; soon: string; children: React.ReactNode }) {
   const link = (l: RoomLink, i: number) => {
     const look = i ? css.line : css.solid;
-    if (l.kind === "case") return <Link key={l.href} href={l.href} className={look}>{l.label}</Link>;
+    if (l.kind === "case") return <Link key={l.href} prefetch={false} href={l.href} className={look}>{l.label}</Link>;
     if (l.kind === "file") return <a key={l.href} href={l.href} download className={look}>{l.label}</a>;
     return <a key={l.href} href={l.href} {...(l.href.startsWith("mailto:") ? {} : { target: "_blank", rel: "noopener noreferrer" })} className={look}>{l.label}</a>;
   };
   return (
     <>
-      <div className={css.held} key={sample.title + (sample.role ?? "")}>
+      <div className={css.held}>
         <p className={css.role}>{item.name}{sample.role ? ` · ${sample.role}` : ""}</p>
-        <h2 id="journey-card-title">{sample.title}</h2>
+        <h2>{sample.title}</h2>
         {sample.text?.map((p) => <p key={p} className={css.summary}>{p}</p>)}
         {sample.facts ? (
           <dl className={css.facts}>

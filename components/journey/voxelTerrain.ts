@@ -14,6 +14,11 @@ export const WATER = 6.62;
 export const pathX = (z: number) => Math.sin(z * 0.043) * 5 * smooth(0, -18, z) * smooth(-128, -104, z);
 /** Where the three blocks stand and where the portal waits. */
 export const GLADE_Z = -62;
+/** Where nothing may grow: round the three boards of the glade, and between them and whoever comes along the path. */
+export const boardsInView = (x: number, y: number, z: number) => {
+  const before = z - GLADE_Z;
+  return y > 9 && y < 17 && before > -5 && before < 26 && Math.abs(x - pathX(GLADE_Z) - 0.5) < 10.8 - Math.max(0, before - 2) * 0.3;
+};
 export const PORTAL_Z = -124;
 const STREAM_Z = -27;
 
@@ -135,10 +140,10 @@ export function* buildTerrain(detail: number, spread: number): Building<Terrain>
       for (let dy = -3; dy <= 3; dy++)
         for (let dz = -4; dz <= 4; dz++)
           for (let dx = -4; dx <= 4; dx++)
-            if (dx * dx + (dy * dy) / (f * f) + dz * dz < rad * rad - r() * 1.6) set(bx + dx, by + dy, bz + dz, leaf, false);
+            if (dx * dx + (dy * dy) / (f * f) + dz * dz < rad * rad - r() * 1.6) { if (!boardsInView(bx + dx, by + dy, bz + dz)) set(bx + dx, by + dy, bz + dz, leaf, false); }
       if (blossom) for (let k = 0; k < 7; k++) {
         const vx = bx + Math.round((r() - 0.5) * 5), vz = bz + Math.round((r() - 0.5) * 5);
-        for (let d = 0; d < 1 + r() * 2; d++) if (at(vx - OX, by - 1 - d, vz - OZ) === 0) set(vx, by - 1 - d, vz, leaf, false);
+        for (let d = 0; d < 1 + r() * 2; d++) if (at(vx - OX, by - 1 - d, vz - OZ) === 0 && !boardsInView(vx, by - 1 - d, vz)) set(vx, by - 1 - d, vz, leaf, false);
       }
     }
   };

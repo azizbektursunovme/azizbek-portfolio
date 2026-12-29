@@ -220,8 +220,19 @@ button.skip:hover { background: var(--red); }
 
 /* A thing from the workshop in hand: the text scrolls, the pager stays. */
 .card.sheet { display: flex; flex-direction: column; max-height: min(40rem, 78vh); max-height: min(40rem, 78svh); overflow: visible; }
+/* What it holds, all of it in one place: the tallest makes the card, so that leafing on never moves the buttons. */
+.faces { flex: 0 1 auto; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+.face { grid-area: 1 / 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; visibility: hidden; }
+.face[data-on] { visibility: visible; }
+.face > .held { flex: 1 1 auto; }
+/* A long story scrolls in its own place and does not make the card tall for all the others. */
+.face:not(:only-child) > .held { max-height: 19rem; }
+.count { flex: none; display: inline-grid; text-align: center; white-space: nowrap; }
+.count > * { grid-area: 1 / 1; font-style: normal; }
+.count > i { visibility: hidden; }
 /* Long text fades out where it goes on. */
-.held { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: 0.75rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent); mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent); animation: held 0.35s ease both; }
+.held { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: 0.75rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent); mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent); }
+.face[data-on] > * { animation: held 0.35s ease both; }
 @keyframes held { from { opacity: 0; transform: translateX(0.6rem); } }
 .held .summary + .summary { margin-top: 0.75rem; }
 .facts { display: grid; gap: 0.75rem; margin: 0; font-size: 0.9375rem; line-height: 1.4; }
@@ -240,8 +251,13 @@ button.skip:hover { background: var(--red); }
   .card { left: 1rem; right: 1rem; top: auto; bottom: 1rem; width: auto; max-height: 48vh; max-height: 48svh; overflow: auto; transform: none; padding: 1.25rem; animation-name: arrive3; }
   /* What stands behind it must not be read through it. */
   .card.sheet { max-height: 50vh; max-height: 50svh; }
-  .sheet > .actions { flex: none; gap: 0.5rem; margin-top: 0.75rem; }
-  .sheet > .actions a { padding-inline: 0.8rem; font-size: 0.875rem; white-space: nowrap; }
+  .face > .actions { flex: none; gap: 0.5rem; margin-top: 0.75rem; }
+  .face > .actions a { padding-inline: 0.8rem; font-size: 0.875rem; white-space: nowrap; }
+  /* Four of them, such as the contacts, in one row: there is little room for the words above. */
+  .face > .actions a:first-child:nth-last-child(4), .face > .actions a:first-child:nth-last-child(4) ~ a { padding-inline: 0.5rem; font-size: 0.8125rem; }
+  .face > .actions { gap: 0.35rem; }
+  .pager { gap: 0.5rem; }
+  .pager .line { margin-right: 0; padding-inline: 0.8rem; }
   .sheet > .pager { margin-top: 0.9rem; padding-top: 0.9rem; }
   .sheet h2 { font-size: 1.6rem; }
   @keyframes arrive3 { from { opacity: 0; transform: translateY(1.5rem); } }
@@ -301,14 +317,14 @@ button.skip:hover { background: var(--red); }
 @media (max-width: 420px) { .scroll { font-size: 0.8125rem; } .skip { font-size: 0.8125rem; } }
 @media (prefers-reduced-motion: reduce) {
   .track[data-phase="idle"] { height: 100vh; height: 100svh; }
-  .cube i, .tagBody, .place, .placeLine::before, .scroll i::after, .card, .held, .guide, .steer, .letter > * { animation: none; }
+  .cube i, .tagBody, .place, .placeLine::before, .scroll i::after, .card, .face[data-on] > *, .guide, .steer, .letter > * { animation: none; }
 }
 /* A phone on its side: the world keys stand on the left there, the walking stick goes beside them. */
 @media (max-height: 35em) and (min-width: 768px) and (min-aspect-ratio: 1/1) { .hud .stick { left: 6.5rem; } }
 /* In a low window the card starts under the site's header and scrolls. */
 @media (max-height: 35em) and (min-aspect-ratio: 1/1) {
-  .sheet > .actions { flex: none; gap: 0.5rem; margin-top: 0.6rem; }
-  .sheet > .actions a { padding-inline: 0.8rem; font-size: 0.8125rem; white-space: nowrap; }
+  .face > .actions { flex: none; gap: 0.5rem; margin-top: 0.6rem; }
+  .face > .actions a { padding-inline: 0.8rem; font-size: 0.8125rem; white-space: nowrap; }
   .sheet > .pager { gap: 0.5rem; margin-top: 0.7rem; padding-top: 0.7rem; }
   .pager .line { padding-inline: 0.7rem; font-size: 0.875rem; }
   .long { display: none; }
@@ -347,8 +363,8 @@ button.skip:hover { background: var(--red); }
   .back { margin-top: 0.2rem; }
 }
 .pager span, .pager .line { white-space: nowrap; }
-@media (max-width: 360px) { .pager { gap: 0.5rem; } .pager .line { padding-inline: 0.7rem; font-size: 0.875rem; } }
-@media (max-width: 345px) { .sheet > .actions a { padding-inline: 0.6rem; font-size: 0.8125rem; } .pager { gap: 0.35rem; } .pager .line { padding-inline: 0.5rem; } .long { display: none; } .short { display: inline; } }
+@media (max-width: 420px) { .pager { gap: 0.3rem; } .pager .line { padding-inline: 0.5rem; font-size: 0.875rem; } }
+@media (max-width: 345px) { .face > .actions a { padding-inline: 0.6rem; font-size: 0.8125rem; } .pager { gap: 0.35rem; } .pager .line { padding-inline: 0.5rem; } .long { display: none; } .short { display: inline; } }
 
 /*
  * On phones the browser's own bars slide away with the first scroll, and the window grows. Buttons and cards keep to
