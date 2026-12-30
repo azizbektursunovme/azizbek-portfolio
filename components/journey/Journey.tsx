@@ -1058,6 +1058,8 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
           <span ref={bar} className={css.bar} aria-hidden="true" />
         </div>
 
+        {/* Before the gate, so that the Tab key goes on into it from the button that ended the intro. */}
+        {intro && gate === "shut" ? <Intro copy={{ question: copy.introAsk, skip: copy.introSkip }} onEnd={introduced} /> : null}
         {gate === "open" ? null : (
           <Gate
             state={gate}
@@ -1070,7 +1072,6 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             onYes={yes}
           />
         )}
-        {intro && gate === "shut" ? <Intro copy={{ question: copy.introAsk, skip: copy.introSkip }} onEnd={introduced} /> : null}
 
         {/* Outside the overlay, so it can be used while the worlds are still loading. */}
         {flight === "gate" || flight === "up" ? <button type="button" className={css.skip} onClick={() => engine.current?.hurry()}>{copy.skipFlight}</button> : null}
