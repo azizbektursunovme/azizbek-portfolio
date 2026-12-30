@@ -88,11 +88,11 @@ test("desktop nav lists items in order with CV and no language switch", async ({
   await expect(page.getByRole("banner").getByRole("link", { name: /Download CV/ })).toHaveAttribute("download", "");
 });
 
-test("where 3D cannot run the walk comes in pictures: five worlds with their work, and the contacts", async ({ page }) => {
+test("where 3D cannot run the walk comes in pictures: six worlds with their work, and the contacts", async ({ page }) => {
   await page.goto("/en");
   const still = page.getByTestId("still");
   await expect(still.getByRole("heading", { level: 1 })).toHaveText(profile.name);
-  await expect(still.locator("[data-world]")).toHaveCount(5);
+  await expect(still.locator("[data-world]")).toHaveCount(6);
   // Whatever can be opened from the walk can be opened from here.
   for (const p of projects.filter((x) => x.links.liveStatus === "live")) await expect(still.locator(`a[href="${p.links.live}"]`), p.slug).toHaveCount(1);
   for (const n of ["Telegram", "Instagram", "LinkedIn", "Email", "Download CV"]) await expect(still.getByRole("link", { name: n }).last()).toBeVisible();

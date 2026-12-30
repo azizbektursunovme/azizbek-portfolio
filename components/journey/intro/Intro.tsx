@@ -17,22 +17,23 @@ export default function Intro({ copy, onEnd }: { copy: { question: string; skip:
   const [state, setState] = useState<"still" | "on" | "leaving">("still");
 
   useEffect(() => {
-    const box = root.current!, html = document.documentElement;
-    if (html.hasAttribute("data-skip") || !window.Worker || !window.OffscreenCanvas || !HTMLCanvasElement.prototype.transferControlToOffscreen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onEnd();
+    if (document.documentElement.hasAttribute("data-skip") || !window.Worker || !window.OffscreenCanvas || !HTMLCanvasElement.prototype.transferControlToOffscreen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onEnd();
     // Made here: a canvas can be handed over only once.
     const canvas = document.createElement("canvas");
-    let w: Worker, watch = 0;
-    try {
+    let watch = 0;
+    const begin = () => {
+      const { clientWidth, clientHeight } = root.current!, off = canvas.transferControlToOffscreen();
       holder.current!.append(canvas);
-      const { clientWidth, clientHeight } = box, off = canvas.transferControlToOffscreen();
-      w = worker.current = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+      const w = (worker.current = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
       w.onmessage = ({ data }) => { clearTimeout(watch); setState((s) => (data === "leaving" || s === "leaving" ? "leaving" : "on")); };
       w.onerror = onEnd;
       w.postMessage({ canvas: off, w: clientWidth, h: clientHeight, dpr: Math.min(2, devicePixelRatio || 1), pictures: CAUGHT.map((p) => new URL(asset(p), location.href).href) }, [off]);
       // Nothing drawn after this long: do without.
       watch = window.setTimeout(onEnd, 5000);
-    } catch { onEnd(); return () => canvas.remove(); }
-    return () => { clearTimeout(watch); w.terminate(); worker.current = null; canvas.remove(); };
+    };
+    // A moment later: where the light version takes over, this is gone again by then (Journey.tsx).
+    const soon = setTimeout(() => { try { begin(); } catch { onEnd(); } });
+    return () => { clearTimeout(soon); clearTimeout(watch); worker.current?.terminate(); worker.current = null; canvas.remove(); };
   }, [onEnd]);
 
   const leave = useCallback(() => { worker.current?.postMessage("leave"); setState("leaving"); }, []);
