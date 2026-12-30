@@ -61,14 +61,15 @@ export function* createCorridorWorld(src: CorridorSource[], quality: Quality, na
     yield;
     const m = new THREE.Mesh(wall, new THREE.ShaderMaterial({
       side: THREE.DoubleSide, uniforms: { ...uni, uWall: { value: f } },
-      vertexShader: `${SHAPE} uniform float uWall; varying vec2 vC; varying float vD, vZ;
-        void main(){ float u=position.x, z=mix(${FROM.toFixed(1)},${TO.toFixed(1)},position.y+.5); vC=vec2(u*3.,z/.8333); vZ=z; vec4 v=viewMatrix*vec4(place(uWall,u,z,0.,0.),1.); vD=-v.z; gl_Position=projectionMatrix*v; }`,
+      vertexShader: `${SHAPE} uniform float uWall; varying vec2 vC; varying float vD, vZ, vF;
+        void main(){ float u=position.x, z=mix(${FROM.toFixed(1)},${TO.toFixed(1)},position.y+.5); vC=vec2(u*3.,z/.8333); vZ=z; vec3 p=place(uWall,u,z,0.,0.), n=normalize(cross(place(uWall,u,z-.2,0.,0.)-p,place(uWall,u+.04,z,0.,0.)-p)); vF=abs(dot(n,normalize(cameraPosition-p))); vec4 v=viewMatrix*vec4(p,1.); vD=-v.z; gl_Position=projectionMatrix*v; }`,
       // Lines one pixel wide however far away, gone where they would run together. Every few seconds a wave runs down them, and one from wherever the wall is touched.
-      fragmentShader: `varying vec2 vC; varying float vD, vZ; uniform float uWall, uTime; uniform vec2 uPing;
+      fragmentShader: `varying vec2 vC; varying float vD, vZ, vF; uniform float uWall, uTime; uniform vec2 uPing;
         float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
         void main(){
           vec2 w=max(fwidth(vC),1e-5), g=abs(fract(vC-.5)-.5)/w, l=(1.-smoothstep(vec2(.4),vec2(1.5),g))*(1.-smoothstep(vec2(.22),vec2(.7),w));
-          float line=max(l.x,l.y), far=exp(-vD*.05), wave=exp(-pow((vD-mod(uTime*13.,72.))*.4,2.)), ping=exp(-pow((abs(vZ-uPing.x)-uPing.y*11.)*.9,2.))*exp(-uPing.y*1.1);
+          // Where a wall is seen edge-on its triangles are smaller than a pixel, and lines would fall apart into dots.
+          float line=max(l.x,l.y)*smoothstep(.015,.07,vF), far=exp(-vD*.05), wave=exp(-pow((vD-mod(uTime*13.,72.))*.4,2.)), ping=exp(-pow((abs(vZ-uPing.x)-uPing.y*11.)*.9,2.))*exp(-uPing.y*1.1);
           float s=h(floor(vC)+uWall*17.), lit=smoothstep(.955,1.,s)*(.5+.5*sin(uTime*2.2+s*400.));
           vec3 c=vec3(.0034,.0022,.0022)+vec3(.86,.03,.022)*line*(.42+1.9*wave+2.6*ping)*far+vec3(.62,.012,.009)*lit*.5*far+vec3(.2,.004,.003)*(wave*.35+ping)*far;
           gl_FragColor=vec4(c,1.); }`,
@@ -147,12 +148,13 @@ export function* createCorridorWorld(src: CorridorSource[], quality: Quality, na
     dispose() { this.screen.dispose(); }
     update(f: Frame, cz: number) {
       const z = zOf(this.i), d = cz - z, close = d < 30 && d > -6;
-      if (close) this.screen.load();
+      if (close || this.held) this.screen.load();
       this.open.value = damp(this.open.value, this.held ? 1 : 0, 4.6, f.dt);
       if (!this.held && this.open.value < 0.002) this.open.value = 0;
-      this.built.value = smooth(near + 10, near + 2.6, d);
-      this.lit.value = damp(this.lit.value, (this.hovered ? 0.75 : 0.4) * this.built.value, 8, f.dt) * (1 - this.open.value);
-      this.screen.update(f.time, f.dt, f.active && close);
+      // Taken off the wall it is whole at once, however far away it hung.
+      this.built.value = Math.max(smooth(near + 10, near + 2.6, d), smooth(0.05, 0.6, this.open.value));
+      this.lit.value = damp(this.lit.value, (this.hovered ? 0.6 : 0.28) * this.built.value, 8, f.dt) * (1 - this.open.value);
+      this.screen.update(f.time, f.dt, f.active && (close || this.held));
       this.screen.mesh.visible = this.halo.visible = d < 34 && (d > -5 || this.open.value > 0);
       if (this.open.value > 0) this.screen.mesh.renderOrder = 60;
       else if (this.screen.mesh.renderOrder !== 2) this.screen.mesh.renderOrder = 2;

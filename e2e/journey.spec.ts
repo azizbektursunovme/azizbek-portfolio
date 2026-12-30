@@ -10,10 +10,17 @@ test.use({ viewport: { width: 640, height: 400 } });
 test.describe.configure({ timeout: 240_000 });
 
 const stage = (page: Page) => page.getByTestId("journey");
-/** Lengths of the four worlds together (LENGTHS in Journey.tsx). */
-const END = 3.75;
+/** Lengths of the worlds before the aeroplane together (LENGTHS in Journey.tsx). */
+const END = 5.2;
+/** The spider before the entrance, unless it has already gone by itself. */
+const past = async (page: Page) => {
+  const skip = page.getByRole("button", { name: "Skip intro" });
+  if (await skip.isVisible()) await skip.click({ timeout: 5_000 }).catch(() => {});
+  await expect(page.getByTestId("intro")).toHaveCount(0, { timeout: 60_000 });
+};
 /** Says yes at the entrance and waits until the walk is there. */
 const enter = async (page: Page) => {
+  await past(page);
   // Drawn on the processor every walk is slow, and the notice that says so would lie over what is to be clicked.
   await page.addStyleTag({ content: "[data-testid=journey] [role=status] { display: none }" });
   await page.getByRole("button", { name: "Yes, let me in" }).click();
@@ -161,7 +168,7 @@ test("one button ends the scrolling in the workshop, and the keys walk at once",
   await page.goto("/en?3d=1");
   await enter(page);
   // Just through the star, as a visitor who scrolls there stands.
-  await walkTo(page, 3.44);
+  await walkTo(page, 4.89);
   const steer = page.getByRole("button", { name: /^Take control/ });
   await expect(steer).toBeInViewport({ timeout: 100_000, ratio: 1 });
   await expect(stage(page)).not.toHaveAttribute("data-roam");
@@ -326,7 +333,7 @@ test("the workshop is walked with the mouse: turn, step, open what is pointed at
   expect(await page.evaluate(() => window.scrollY)).toBe(at);
 
   await thing("door").dispatchEvent("click");
-  await expect(worlds.getByRole("button", { name: "Behind the Glass" })).toHaveAttribute("aria-current", "step", { timeout: 100_000 });
+  await expect(worlds.getByRole("button", { name: "Inside the Wire" })).toHaveAttribute("aria-current", "step", { timeout: 100_000 });
   await expect(stage(page)).not.toHaveAttribute("data-roam");
   expect(errors).toEqual([]);
 });
@@ -426,14 +433,64 @@ test("one can sit down in the chair, turn round in it and stand up again", async
   await expect(stage(page)).toHaveAttribute("data-roam", "true");
 });
 
+test("before the entrance the pointer grows legs, and leaves by itself or at any key", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/en?3d=lite");
+  const intro = page.getByTestId("intro"), gate = page.getByTestId("gate");
+  await expect(intro).toContainText("Just a cursor?");
+  // Really drawn, by the worker.
+  await expect(intro).toHaveAttribute("data-intro", "on", { timeout: 30_000 });
+  await expect(intro.locator("canvas")).toHaveCount(1);
+  // What lies behind it cannot be reached.
+  expect(await gate.evaluate((el: HTMLElement) => el.inert)).toBe(true);
+  await expect(intro).toHaveCount(0, { timeout: 60_000 });
+  expect(await gate.evaluate((el: HTMLElement) => el.inert)).toBe(false);
+
+  await page.reload();
+  await expect(intro).toHaveAttribute("data-intro", "on", { timeout: 30_000 });
+  // The key ends the intro and does not yet answer the question behind it.
+  await page.keyboard.press("y");
+  await expect(intro).toHaveCount(0, { timeout: 5_000 });
+  await expect(stage(page)).toHaveAttribute("data-gate", "shut");
+  expect(errors).toEqual([]);
+});
+
+test("the sites in the corridor open at a tap, one after another", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/en?3d=low");
+  await enter(page);
+  const hop = page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "Inside the Wire" });
+  await hop.click();
+  await expect(hop).toHaveAttribute("aria-current", "step", { timeout: 100_000 });
+  await expect(hop).not.toHaveAttribute("aria-busy", { timeout: 100_000 });
+  await walkTo(page, 3.7);
+  const site = page.locator("[data-testid=journey] button[data-show]:not([data-aside]):not([data-thing])").nth(9);
+  await expect(site).toHaveAttribute("data-show", "true", { timeout: 100_000 });
+  // Nothing to break or to tune first.
+  await expect(site).toHaveAccessibleName(/^DAVR GROUP/i);
+  await site.dispatchEvent("click");
+  const card = page.getByRole("dialog");
+  for (const name of [/^DAVR GROUP/i, /ConvertBoost/i, /CleanPro/i, /Silk Road/i]) {
+    await expect(card).toHaveAccessibleName(name, { timeout: 60_000 });
+    await card.getByRole("button", { name: "Next" }).click();
+  }
+  await expect(card).toHaveAccessibleName(/^DAVR GROUP/i);
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("the entrance asks one question, and Y answers it", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (/hydrat/i.test(m.text())) errors.push(m.text()); });
   await page.goto("/en?3d=1");
+  await past(page);
   const gate = page.getByTestId("gate");
   await expect(gate.getByRole("heading", { name: "Are you ready?" })).toBeVisible();
-  await expect(gate).toContainText("9 projects · 16 things to open");
+  await expect(gate).toContainText("13 projects · 16 things to open");
   await expect(gate).toContainText("640 × 400");
   await expect(gate.getByRole("button", { name: "Turn sound off" })).toBeVisible();
   await expect(page.getByRole("banner")).toBeHidden();
@@ -503,6 +560,7 @@ test("the walk is heard once the visitor is in, keys click when pressed, and the
   expect((await heard()).short).toBe(quiet);
   // Remembered, and M is the same switch.
   await page.reload();
+  await past(page);
   await expect(page.getByTestId("gate").getByRole("button", { name: "Turn sound on" })).toBeVisible();
   await page.keyboard.press("m");
   await expect(page.getByTestId("gate").getByRole("button", { name: "Turn sound off" })).toBeVisible();
@@ -592,7 +650,7 @@ test("the workshop can be walked although the aeroplane never arrives", async ({
   await page.getByRole("navigation", { name: "Worlds" }).getByRole("button", { name: "The Workshop" }).click();
   await expect(stage(page)).toHaveAttribute("data-roam", "true", { timeout: 100_000 });
   // A step back towards the star, and in again.
-  await walkTo(page, 3.44);
+  await walkTo(page, 4.89);
   const steer = page.getByRole("button", { name: /^Take control/ });
   await expect(steer).toBeInViewport({ timeout: 60_000, ratio: 1 });
   await steer.click();
