@@ -1,9 +1,10 @@
+import { corridor } from "./corridor";
 import type { Localized } from "./types";
 
 /* Copy and casting for the 3D walk that opens the home page. */
 
 export interface JourneyStop {
-  id: "valley" | "city" | "signal" | "room" | "sky";
+  id: "valley" | "city" | "signal" | "corridor" | "room" | "sky";
   name: Localized;
   /** What to do with the thing that hides a project. */
   action: Localized;
@@ -20,7 +21,7 @@ const shot = (slug: string) => `/work/${slug}/desktop-full.webp`;
 const strip = (slug: string) => `/journey/${slug}.webp`;
 const small = (slug: string) => `/journey/s/${slug}.webp`;
 
-export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, JourneyStop] = [
+export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, JourneyStop, JourneyStop] = [
   {
     id: "valley",
     name: { en: "Lantern Valley" },
@@ -55,13 +56,26 @@ export const journeyStops: [JourneyStop, JourneyStop, JourneyStop, JourneyStop, 
       en: "Three sets have lost their channel. Tune them in.",
     },
     coda: {
-      en: "The signal comes from my workshop.",
+      en: "The signal comes in by wire. Follow it.",
     },
     projects: [
       { slug: "resepio", image: shot("resepio"), small: small("resepio"), glow: "#ff7a5c" },
       { slug: "ai-agent-laboratory", image: shot("ai-agent-laboratory"), small: small("ai-agent-laboratory"), glow: "#4fd6cc" },
       { slug: "xarajat", image: shot("xarajat"), small: small("xarajat"), glow: "#f2c14e" },
     ],
+  },
+  {
+    // What hangs in it is in corridor.ts.
+    id: "corridor",
+    name: { en: "Inside the Wire" },
+    action: { en: "Look closer" },
+    line: {
+      en: "One quarter turn, one more project. Tap it to open.",
+    },
+    coda: {
+      en: "The far end opens into my workshop.",
+    },
+    projects: corridor,
   },
   {
     // What stands in it is in room.ts.
@@ -102,7 +116,7 @@ export const journeyCopy = {
   skip: { en: "See it in pictures" },
   hits: { en: "taps left" },
   open: { en: "Look closer" },
-  /** Looking aside in the first three worlds. */
+  /** Looking aside in the worlds before the workshop. */
   sweepMouse: { en: "Drag left or right to look around" },
   sweepTouch: { en: "Swipe left or right to look around" },
   left: { en: "Turn left to the next site" },
@@ -144,6 +158,8 @@ export const journeyCopy = {
   /** The way out by aeroplane, and what waits at its end. */
   fly: { en: "Got a project?" },
   flyHint: { en: "Board the plane" },
+  introAsk: { en: "Just a cursor?" },
+  introSkip: { en: "Skip intro" },
   skipFlight: { en: "Skip the flight" },
   openTo: { en: "Got a project? Come aboard." },
   openLine: { en: "I’m open to new work: websites, brand identities and the ads that sell them." },

@@ -12,7 +12,7 @@ import { projectTitle, tr } from "@/lib/localize";
 
 /*
  * The walk in pictures, for devices that cannot draw it: no WebGL, no graphics
- * chip, one far too slow, no JavaScript, a search engine. The same five worlds
+ * chip, one far too slow, no JavaScript, a search engine. The same worlds
  * one below the other, each with the work that is found there. Plain HTML that
  * any browser opens. Every picture is lazy, the first one too: with the walk
  * running this page is hidden, and nothing of it is fetched.
@@ -69,7 +69,9 @@ function Card({ project: p, locale }: { project: Project; locale: Locale }) {
 
 export default function Still({ locale }: { locale: Locale }) {
   const shown = new Set(journeyStops.flatMap((s) => s.projects.map((p) => p.slug)));
-  const rest = projects.filter((p) => !shown.has(p.slug) && (p.caseStudy || p.links.liveStatus === "live" || p.slug === "my-ai-studio"));
+  /** Whatever a card here can lead to. */
+  const leads = (p: Project) => !!p.caseStudy || p.links.liveStatus === "live" || p.slug === "my-ai-studio";
+  const rest = projects.filter((p) => !shown.has(p.slug) && leads(p));
   const ways = (
     <p className="flex flex-wrap gap-x-6 gap-y-1">
       {navItems.map((n) => <a key={n.id} href={n.href} {...(n.external ? out : {})} className={way}>{tr(n.label, locale)}{n.external ? <span className="sr-only">{tr(shellCopy.newTab, locale)}</span> : null}</a>)}
@@ -79,7 +81,7 @@ export default function Still({ locale }: { locale: Locale }) {
   return (
     <div id="intro" data-testid="still" tabIndex={-1} className="text-white outline-none">
       {journeyStops.map((s, i) => {
-        const here = s.id === "room" ? rest : s.projects.map((x) => projects.find((p) => p.slug === x.slug)!);
+        const here = s.id === "room" ? rest : s.projects.map((x) => projects.find((p) => p.slug === x.slug)!).filter(leads);
         return (
           <World key={s.id} id={s.id} first={i === 0}>
             {i === 0 ? (

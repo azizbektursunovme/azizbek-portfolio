@@ -2,7 +2,8 @@
 .track {
   position: relative;
   display: none;
-  height: 2510vh;
+  /* One screen, and so many for every length of the walk (LENGTHS in Journey.tsx). */
+  height: calc(100vh + var(--walk-long) * 643vh);
   margin-top: -4rem;
   /* The logo's own colours. White letters need the red a shade deeper than it is in the logo; red letters on grey deeper still. */
   --ink: #0d0c0b; --red: #dc2c27; --red-ink: #bb211d; --sheet: #ececea;
@@ -14,7 +15,7 @@
 }
 :global(html.webgl.js) .track,
 :global(html.webgl[data-hydrated]) .track { display: block; }
-@media (max-width: 767px) { .track { height: 1935vh; } }
+@media (max-width: 767px) { .track { height: calc(100vh + var(--walk-long) * 489vh); } }
 @media (min-width: 768px) { .track { margin-top: -4.5rem; } }
 
 /* Sideways the finger looks around, up and down it still scrolls the page. */

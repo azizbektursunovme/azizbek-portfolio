@@ -14,10 +14,10 @@ import { readRenderer, SOFTWARE } from "./quality";
  * this is: the walk, or the light version. Machines that draw WebGL on the
  * processor get the light one, as do those where an earlier try was hopeless.
  * Client-side navigation is covered in Journey itself.
- * It also notes a "Yes" that comes before React is up: on a slow line the button is there long before the scripts.
+ * It also notes a "Yes", or a click at the intro, that comes before React is up: on a slow line both are there long before the scripts.
  * And for the light version on an upright phone it asks at once for the picture that fills its first screen (Still.tsx).
  */
-const PROBE = `(function(){var d=document.documentElement,n=(${readRenderer.toString()})(),q=/[?&]3d=(\\w+)/.exec(location.search),s="";d.dataset.gpu=n||"";try{s=sessionStorage.getItem("walk")||""}catch(e){}if(n===null||(q?q[1]==="0":s==="off"||${SOFTWARE}.test(n))){if(innerWidth/innerHeight<=.625){var l=document.createElement("link");l.rel="preload";l.as="image";l.setAttribute("fetchpriority","high");l.href="${asset("/journey/still/valley-p.webp")}";document.head.appendChild(l)}return}d.classList.add("webgl");d.setAttribute("data-journey","gate");addEventListener("click",function(e){if(!d.hasAttribute("data-hydrated")&&e.target.closest&&e.target.closest("[data-yes]"))d.dataset.yes=""})})()`;
+const PROBE = `(function(){var d=document.documentElement,n=(${readRenderer.toString()})(),q=/[?&]3d=(\\w+)/.exec(location.search),s="";d.dataset.gpu=n||"";try{s=sessionStorage.getItem("walk")||""}catch(e){}if(n===null||(q?q[1]==="0":s==="off"||${SOFTWARE}.test(n))){if(innerWidth/innerHeight<=.625){var l=document.createElement("link");l.rel="preload";l.as="image";l.setAttribute("fetchpriority","high");l.href="${asset("/journey/still/valley-p.webp")}";document.head.appendChild(l)}return}d.classList.add("webgl");d.setAttribute("data-journey","gate");addEventListener("click",function(e){if(d.hasAttribute("data-hydrated")||!e.target.closest)return;if(e.target.closest("[data-yes]"))d.dataset.yes="";if(e.target.closest("[data-intro]"))d.dataset.skip=""})})()`;
 
 /** Server side of the 3D walk: resolves copy and project facts, ships no project data beyond these. */
 export default function JourneySection({ locale }: { locale: Locale }) {

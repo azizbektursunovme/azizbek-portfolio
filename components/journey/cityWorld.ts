@@ -820,7 +820,7 @@ function* city(src: [ScreenSource, ScreenSource, ScreenSource], name: string, qu
     sounds: { tap: "tear", done: "tear", step: (x, z) => (POOLS.some((p) => Math.abs(p[1] - z) < 2 && Math.abs(p[0] - x) < 1.6) ? ["grass", 1.3, 0.8] : ["stone", 1]) },
     envFrom: cloudSky(DAY, sunDir, 8).dome, envIntensity: 0.8,
     bake: [skin.bake, sky.bake, ...range.bake, ...photos.measure(scene, (o) => (o === sky.dome || o === birds || o.material === grassMat || o.material === leafMat && !o.userData.crown || o.material === coverMat || o === surface ? "none" : o.userData.crown ? "leaf" : "solid"), atlas)],
-    portal: withPortal ? { origin, surface, from: 0.83 } : undefined,
+    portal: withPortal ? { origin, surface, from: 0.84, star: 1 } : undefined,
     grade,
     prepass(rd, eye) {
       if (light) return;
@@ -867,7 +867,6 @@ function* city(src: [ScreenSource, ScreenSource, ScreenSource], name: string, qu
       birds.instanceMatrix.needsUpdate = true;
       const u = surface.material.uniforms;
       u.uTime.value = statics.uniforms.uTime.value = f.time;
-      u.uOpen.value = withPortal ? smooth(0.84, 0.95, f.t) : 0;
       tvLight.intensity = 46 + 16 * Math.sin(f.time * 17) * Math.sin(f.time * 7.3);
     },
     dispose() { signs.forEach((s) => s.dispose()); end(); mural?.dispose(); },

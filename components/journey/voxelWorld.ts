@@ -16,6 +16,8 @@ export interface PortalInfo {
   surface: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   /** Local progress from which the next world is worth rendering. */
   from: number;
+  /** Half the size of the gate, metres, where a star opens in it (crossing.ts). Without it `surface` itself is the window. */
+  star?: number;
 }
 
 const EYE = 1.72;
@@ -398,8 +400,7 @@ function* valley(src: [ScreenSource, ScreenSource, ScreenSource], ores: [string,
     m.castShadow = true;
     scene.add(m);
   }
-  // The veil starts to open at 0.8; before that the next world would be drawn for nobody.
-  const portal: PortalInfo = { origin, surface, from: 0.79 };
+  const portal: PortalInfo = { origin, surface, from: 0.82, star: 3 };
 
   // ---- walk ----
   const zAt = (t: number) => (t < 0.3 ? lerp(12, -47, t / 0.3) : t < 0.66 ? lerp(-47, -53.5, smooth(0.3, 0.66, t)) : lerp(-53.5, PORTAL_Z, Math.pow((t - 0.66) / 0.34, 1.35)));
@@ -456,7 +457,6 @@ function* valley(src: [ScreenSource, ScreenSource, ScreenSource], ores: [string,
       hand.visible = f.active && f.t < 0.985;
       const u = surface.material.uniforms;
       u.uTime.value = f.time;
-      u.uOpen.value = smooth(0.8, 0.965, f.t) * 1.02;
       gateGlow.intensity = 80 + Math.sin(f.time * 3) * 18;
       lamps.update(c);
     },

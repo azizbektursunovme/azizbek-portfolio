@@ -42,8 +42,11 @@ function hold(el: HTMLDivElement | null) {
   return () => { el.removeEventListener("wheel", stop); el.removeEventListener("touchmove", stop); };
 }
 
-export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: { state: GateState; copy: GateCopy; worlds: string[]; found: string; gpu: () => string | null; tier: Tier | null; onYes: () => void }) {
+export default function Gate({ state, copy, worlds, found, gpu, tier, wait, onYes }: { state: GateState; copy: GateCopy; worlds: string[]; found: string; gpu: () => string | null; tier: Tier | null; wait: boolean; onYes: () => void }) {
   const [screen, setScreen] = useState<{ gpu: string; size: string } | null>(null);
+  /** Only from here on: a visitor quicker than the scripts can still answer (JourneySection.tsx). */
+  const [up, setUp] = useState(false);
+  useEffect(() => setUp(true), []);
   const [steps, setSteps] = useState<Step[]>(() => worlds.map(() => "queued"));
 
   useEffect(() => {
@@ -61,7 +64,7 @@ export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: {
 
   // Y answers as well, as it would in a terminal.
   useEffect(() => {
-    if (state !== "shut" && state !== "asked") return;
+    if (wait || (state !== "shut" && state !== "asked")) return;
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (state === "shut" && (e.code === "KeyY" || (e.key === "Enter" && e.target === document.body))) { e.preventDefault(); onYes(); }
@@ -70,7 +73,7 @@ export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [state, onYes]);
+  }, [state, wait, onYes]);
 
   const rows: [string, string, Step?][] = [
     ["gpu", screen?.gpu ?? "…"],
@@ -82,7 +85,7 @@ export default function Gate({ state, copy, worlds, found, gpu, tier, onYes }: {
   const loud = useSyncExternalStore(sound.subscribe, sound.get, sound.server);
 
   return (
-    <div ref={hold} className={css.gate} data-state={state} data-testid="gate">
+    <div ref={hold} className={css.gate} data-state={state} data-wait={wait || undefined} inert={wait && up} data-testid="gate">
       <i className={cn(css.half, css.top)} aria-hidden="true" />
       <i className={cn(css.half, css.bottom)} aria-hidden="true" />
       <i className={css.seam} aria-hidden="true" />

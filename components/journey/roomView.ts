@@ -5,22 +5,22 @@ import { ungrade } from "./photo";
 import { forget, grab } from "./screens";
 import type { Grade } from "./util";
 
-/** What one sees out of the window and back through the star: pictures, with the drawn views standing in until they are there. */
+/** What one sees out of the window: pictures, with the drawn views standing in until they are there. */
 export class Views {
   private gone = new AbortController();
   private asked = false;
   private night = false;
   private none = Object.assign(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), { needsUpdate: true });
   readonly uniforms = {
-    uStar: { value: this.none as THREE.Texture }, uCityDay: { value: this.none as THREE.Texture }, uCityDusk: { value: this.none as THREE.Texture },
-    /** 1 once the pictures are up: star, city. */
+    uCityDay: { value: this.none as THREE.Texture }, uCityDusk: { value: this.none as THREE.Texture },
+    /** y: 1 once the picture of the city is up. */
     uHave: { value: new THREE.Vector2() },
     /** How much of the evening's own picture has faded in; before it comes, the day's in blue light stands in for it. */
     uEve: { value: 0 },
   };
   readonly glsl: string;
   constructor(g: Grade, private small: boolean) {
-    this.glsl = `${ungrade(g)} uniform sampler2D uStar,uCityDay,uCityDusk; uniform vec2 uHave; uniform float uEve; vec3 shown(vec3 c){ return ungrade(pow(c,vec3(1./2.2))); }`;
+    this.glsl = `${ungrade(g)} uniform sampler2D uCityDay,uCityDusk; uniform vec2 uHave; uniform float uEve; vec3 shown(vec3 c){ return ungrade(pow(c,vec3(1./2.2))); }`;
   }
   /** `day` 0..1: the evening's picture is only fetched once the lamp has been lit. */
   load(day: number, dt: number) {
@@ -30,7 +30,6 @@ export class Views {
     const get = (name: string, put: (t: THREE.Texture) => void) => grab(this, `/journey/room/${name}${this.small ? "-s" : ""}.webp`, this.gone.signal, (t) => { t.generateMipmaps = true; put(t); });
     if (!this.asked) {
       this.asked = true;
-      get("star", (t) => { u.uStar.value = t; u.uHave.value.x = 1; });
       get("city-day", (t) => {
         t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
         u.uCityDay.value = t;
@@ -44,7 +43,7 @@ export class Views {
   dispose() {
     this.gone.abort();
     forget(this);
-    for (const k of ["uStar", "uCityDay", "uCityDusk"] as const) if (this.uniforms[k].value !== this.none) this.uniforms[k].value.dispose();
+    for (const k of ["uCityDay", "uCityDusk"] as const) if (this.uniforms[k].value !== this.none) this.uniforms[k].value.dispose();
     this.none.dispose();
   }
 }
@@ -132,22 +131,22 @@ export function shafts(w: number, y0: number, y1: number, z: number, sun: THREE.
   return m;
 }
 
-/** The star the visitor came through: beyond it glows the world behind the glass, with its floor of keys. */
-export function starDoor(shape: THREE.Shape, uDay: { value: number }, time: { value: number }, views: Views) {
+/** The star the visitor came through: beyond it the corridor of red lines goes back the way they came. */
+export function starDoor(shape: THREE.Shape, time: { value: number }, g: Grade) {
   return new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
     new THREE.ShaderMaterial({
-      uniforms: { uDay, uT: time, ...views.uniforms },
+      uniforms: { uT: time },
       vertexShader: "varying vec3 vP; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }",
-      fragmentShader: `varying vec3 vP; uniform float uDay,uT; ${views.glsl} float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-        void main(){ vec3 d=normalize(vP-cameraPosition); d.z=max(d.z,.05); float y=d.y/length(d.xz);
-          // The hall of televisions, as deep as it was: the picture was taken through a lens 66 degrees high.
-          if(uHave.x>.5){ vec2 k=vec2(-d.x,d.y)/d.z/vec2(1.1545,.6494)*.5; k=clamp(k/(1.+.35*dot(k,k))+vec2(.5,.52),.004,.996); vec3 c=texture2D(uStar,vec2(k.x,1.-k.y)).rgb; gl_FragColor=vec4(shown(c)*(1.+.05*sin(uT*7.)*sin(uT*2.3)),1.); return; }
-          vec3 c=mix(vec3(.3,.085,.085),vec3(.035,.014,.05),smoothstep(-.02,.4,y)); c+=vec3(.5,.2,.09)*exp(-abs(y)*8.)*.5;
-          if(y<0.){ float k=(cameraPosition.y+.9)/max(-d.y,.02); vec2 p=vec2(vP.x,vP.z)+d.xz*k*.55; vec2 g=p*vec2(1.5,1.7); g.x+=step(1.,mod(g.y,2.))*.4; vec2 i=floor(g),f=abs(fract(g)-.5); float r=h(i); float cap=smoothstep(.47,.41,max(f.x,f.y)); float top=smoothstep(.4,.3,max(f.x,f.y));
-            vec3 q=r<.45?vec3(.09,.06,.1):r<.6?vec3(.8,.75,.62):r<.72?vec3(.85,.28,.12):r<.84?vec3(.08,.5,.45):r<.93?vec3(.95,.62,.12):vec3(.75,.16,.38); vec3 keys=q*(.35+.65*top)*cap+vec3(.015,.008,.02); c=mix(keys,c,smoothstep(7.,46.,k)); }
-          float s=step(.9975,h(floor(d.xy*160.)))*step(.12,y); c+=vec3(1.,.8,.6)*s*(.5+.5*sin(uT*2.+d.x*90.));
-          gl_FragColor=vec4(c,1.); }`,
+      fragmentShader: `varying vec3 vP; uniform float uT; ${ungrade(g)} float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+        // Where the look through the star meets the four walls of a corridor that turns as it goes: found in a few steps, each with the walls as they lean there.
+        void main(){ vec3 d=normalize(vP-cameraPosition); d.z=max(d.z,.05); vec2 o=vP.xy-vec2(0.,1.64); float z=6.; vec2 p=o;
+          for(int i=0;i<5;i++){ float a=z*.05, c=cos(a), s=sin(a); mat2 m=mat2(c,-s,s,c); p=m*o; vec2 e=m*(d.xy/d.z)+vec2(1e-4), t=(sign(e)*2.6-p)/e; float n=clamp(min(t.x,t.y),0.,90.); z=mix(z,n,.75); }
+          float a=z*.05, c=cos(a), s=sin(a); vec2 q=mat2(c,-s,s,c)*(o+d.xy/d.z*z); bool side=abs(q.x)>abs(q.y);
+          vec2 g=vec2((side?q.y:q.x)*1.2,z*1.2), w=max(fwidth(g),1e-4); w=min(w,vec2(.5)); vec2 l=(1.-smoothstep(vec2(.4),vec2(1.5),abs(fract(g-.5)-.5)/w))*(1.-smoothstep(vec2(.22),vec2(.5),w));
+          float far=exp(-z*.05), wave=exp(-pow((z-mod(uT*13.,72.))*.4,2.)), r=h(floor(g)+(side?3.:11.)+step(0.,side?q.x:q.y)*7.);
+          vec3 k=vec3(.055,.045,.045)+vec3(.86,.14,.12)*max(l.x,l.y)*(.6+.6*wave)*far+vec3(.55,.08,.07)*smoothstep(.955,1.,r)*far+vec3(.25,.03,.025)*wave*far*.4;
+          gl_FragColor=vec4(ungrade(k),1.); }`,
     }),
   );
 }

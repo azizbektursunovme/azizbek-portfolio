@@ -309,7 +309,7 @@ export function* createRoomWorld(src: RoomSource, fonts: Fonts, quality: Quality
     rim.holes.push(new THREE.Path(star(R)));
     put(gilt, new THREE.ExtrudeGeometry(rim, { depth: 0.025, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 1 }), on(south, 0, Y, 0));
     // A little larger than the opening, so that nothing shows past it from the side.
-    const glass = starDoor(new THREE.Shape(star(R * 1.12)), light.uDay, time, views);
+    const glass = starDoor(new THREE.Shape(star(R * 1.12)), time, grade);
     on(south, 0, Y, -0.13).decompose(glass.position, glass.quaternion, glass.scale);
     glass.name = "glass";
     scene.add(glass);

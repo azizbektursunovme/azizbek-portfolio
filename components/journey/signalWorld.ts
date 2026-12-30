@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { LiveScreen, type ScreenSource } from "./screens";
 import { cue } from "./sound";
-import { makeMotes, makePortalSurface } from "./parts";
+import { makeMotes, makePortalSurface, starShape } from "./parts";
 import { merge } from "./cityParts";
 import { cabinet, keyboard, tapeGeometry, tapeTexture } from "./signalParts";
 import type { Quality } from "./quality";
@@ -11,8 +11,8 @@ import { ROOM_EYE, clamp, damp, lerp, rng, smooth, type Building, type Frame, ty
 /*
  * The third world, behind the glass: a dark studio with a floor of giant keys,
  * towers of televisions strung with printed tape, and a wire globe with one
- * light on it, Tashkent. The star over it opens, and behind it is the room the
- * signal comes from.
+ * light on it, Tashkent. The star over it opens, and behind it is the wire
+ * the signal comes by.
  */
 const EYE = 1.72;
 const FLOOR = 0;
@@ -305,7 +305,6 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
   const STAR_Z = GLOBE.z + R + 0.34;
   const star = new THREE.Group();
   star.position.set(0, GLOBE.y, STAR_Z);
-  const starShape = (s: number) => new THREE.Shape(Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2, q = i % 2 ? s * 0.765 : s; return new THREE.Vector2(Math.cos(a) * q, Math.sin(a) * q); }));
   const surface = makePortalSurface(1, 1, 2);
   surface.geometry.dispose();
   surface.geometry = new THREE.ShapeGeometry(starShape(1.7)) as unknown as THREE.PlaneGeometry;
@@ -375,7 +374,7 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       return true;
     },
     envFrom: studio, envIntensity: 0.85,
-    portal: withPortal ? { origin: V(0, GLOBE.y - ROOM_EYE, STAR_Z), surface, from: WALK + 0.03 } : undefined,
+    portal: withPortal ? { origin: V(0, GLOBE.y - ROOM_EYE, STAR_Z), surface, from: WALK + 0.05, star: 1.7 } : undefined,
     grade: { lift: new THREE.Color(0.012, 0.006, 0.016), gain: new THREE.Color(1.02, 1, 0.98), saturation: 1.08, contrast: 1.08, exposure: 1.1, vignette: 0.24, grain: 0.006, bloom: 0.26, rays: 0, crt: 0.07, ao: 0.6 },
     shake: () => shake,
     setHover: (s) => sets.forEach((x) => (x.hovered = x.slug === s)),
@@ -421,7 +420,6 @@ export function* createSignalWorld(src: [ScreenSource, ScreenSource, ScreenSourc
       star.rotation.z = (1 - grown) * 1.2;
       rimM.color.set("#ffc261").multiplyScalar(1.5 + 0.35 * Math.sin(f.time * 2.6));
       surface.material.uniforms.uTime.value = f.time;
-      surface.material.uniforms.uOpen.value = withPortal ? smooth(WALK + 0.04, WALK + 0.11, f.t) : 0;
       const b = 1 + 0.16 * Math.sin(f.time * 2.6);
       beacon.children.forEach((o, i) => { if (i) { o.scale.setScalar(b + (i - 1) * 0.1); o.rotation.z = f.time * (i === 1 ? 0.3 : -0.2); } });
       shake = damp(shake, 0, 6, f.dt);

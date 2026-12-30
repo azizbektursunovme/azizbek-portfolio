@@ -114,6 +114,8 @@ export interface World {
   bake?: ((r: THREE.WebGLRenderer) => void)[];
   /** Extra pass before the main one (puddle reflections). */
   prepass?(r: THREE.WebGLRenderer, eye: THREE.PerspectiveCamera): void;
+  /** The way itself turns over: aside is then not a matter of left and right. */
+  rolls?: boolean;
   /** What a tap on a hidden project sounds like, the last tap, and a step on this ground. */
   sounds?: { tap: Cue; done: Cue; step(x: number, z: number): [Cue, number, number?] };
   /** A tap on the ground itself; true when something there gave way. */

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Post } from "./post";
+import { Crossing, opening, zoom, type Opening } from "./crossing";
 import { Governor } from "./governor";
 import type { Quality } from "./quality";
 import { lens, nextTexture, roomLens, screenOptions } from "./screens";
@@ -129,6 +130,8 @@ const nearFirst = (a: Drawn, b: Drawn) =>
 export class Engine {
   private r: THREE.WebGLRenderer;
   private post: Post;
+  /** The star that opens from one world into the next. */
+  private star = new Crossing();
   private cam = new THREE.PerspectiveCamera(60, 1, 0.05, 420);
   private cam2 = new THREE.PerspectiveCamera(60, 1, 0.05, 420);
   /** How far the lens has opened for the workshop, 0..1. */
@@ -177,7 +180,7 @@ export class Engine {
   private focused: ScreenHandle | null = null;
   private focusK = 0;
   /** On the way from one opened screen to the next: where it began, and how far along it is. */
-  private from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: undefined as number | undefined };
+  private from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: undefined as number | undefined, roll: 0 };
   private swap = 1;
   /** Looking aside while walking, in radians to the left: as it is, and as the finger wants it. */
   private pan = 0;
@@ -211,6 +214,7 @@ export class Engine {
   private ray = new THREE.Raycaster();
   private entered = 0;
   private walk = 0;
+  private mid = new THREE.Vector3();
   /** Projects already out of their hiding places. */
   readonly opened = new Set<string>();
 
@@ -239,6 +243,8 @@ export class Engine {
     if (!able) throw new Error("Journey: this chip cannot draw the walk");
     this.post = new Post(this.r, { ...q, samples: Math.min(q.samples, able[0] ?? 0) });
     if (q.lite) { this.gov.level = Governor.LEVELS; this.gov.scale = 0.8; this.post.effects = { ao: false, rays: false, bloom: false }; }
+    // Drawn once where nobody sees it: its programs are there when the first gate comes up.
+    { const s = new THREE.Scene(); s.add(this.star.group); this.post.warm(s, this.cam); s.remove(this.star.group); }
     this.cam.layers.enable(1);
     this.cam2.layers.enable(1);
     let s = 0;
@@ -660,7 +666,7 @@ export class Engine {
     // Also while the last one is still being left: from wherever the eyes are by now.
     if (this.focused !== s && (this.focused || this.focusK > 0.002)) {
       this.focused?.engage?.(false);
-      this.from = { pos: this.focusPose.pos.clone(), look: this.focusPose.look.clone(), fov: this.focusPose.fov };
+      this.from = this.view();
       this.swap = this.o.still ? 1 : 0;
     } else this.swap = 1;
     this.focused = s;
@@ -683,11 +689,12 @@ export class Engine {
     if (i === this.world && t > a + 0.01 && t < b - 0.04) return null;
     return (this.starts[i] + lerp(a, b, 0.5) * this.stops[i].length) / this.total;
   }
+  private view() { const { pos, look, fov, roll = 0 } = this.focusPose; return { pos: pos.clone(), look: look.clone(), fov, roll }; }
   /** Turn the open thing to its i-th sample. */
   show(i: number) {
     const s = this.focused;
     if (!s) return;
-    const from = { pos: this.focusPose.pos.clone(), look: this.focusPose.look.clone(), fov: this.focusPose.fov };
+    const from = this.view();
     s.show?.(i);
     // The next poster hangs beside this one: the eyes go over to it.
     s.focus(this.focusPose, this.cam.aspect);
@@ -697,7 +704,7 @@ export class Engine {
   close() {
     if (this.focused) cue("close");
     // Back on the way, still turned to what they were looking at.
-    if (this.focused && !this.roaming && !this.slots[this.world]?.world?.stroll) this.pan = this.panTo = clamp(this.bearing(this.focused), -ASIDE, ASIDE);
+    if (this.focused && !this.roaming && !this.slots[this.world]?.world?.stroll && !this.slots[this.world]?.world?.rolls) this.pan = this.panTo = clamp(this.bearing(this.focused), -ASIDE, ASIDE);
     this.focused?.engage?.(false);
     this.focused = null;
   }
@@ -770,14 +777,14 @@ export class Engine {
     // As far as the outermost site that can be opened from here, and a little beyond; where there is none, a glance.
     let left = 0, right = 0;
     const w = this.slots[this.world]?.world, t = this.local(this.world);
-    for (const s of w?.screens ?? []) if (t > s.window[0] && t < s.window[1]) { const a = this.bearing(s); left = Math.max(left, a + 0.08); right = Math.min(right, a - 0.08); }
+    if (!w?.rolls) for (const s of w?.screens ?? []) if (t > s.window[0] && t < s.window[1]) { const a = this.bearing(s); left = Math.max(left, a + 0.08); right = Math.min(right, a - 0.08); }
     if (!left && !right) { left = 0.4; right = -0.4; }
     this.panTo = clamp(this.panTo + (dx / Math.max(1, this.css.w)) * wide * 1.5, Math.max(-ASIDE, right), Math.min(ASIDE, left));
   }
   /** Turns to a screen that is out of the picture. */
   face(slug: string) {
     const s = this.handle(slug);
-    if (!s || this.roaming || this.focused) return;
+    if (!s || this.roaming || this.focused || this.slots[this.world]?.world?.rolls) return;
     this.panTo = clamp(this.bearing(s), -ASIDE, ASIDE);
   }
   /** How far aside of the way ahead a screen stands, radians to the left. */
@@ -923,7 +930,7 @@ export class Engine {
     if (i === 0 && !this.o.still) { pose.pos.z += (1 - ease) * 7; pose.pos.y += (1 - ease) * 3.2; }
     this.focusK = damp(this.focusK, this.focused ? 1 : 0, 3.4, dt);
     if (this.focused) {
-      this.focusPose.fov = undefined;
+      this.focusPose.fov = this.focusPose.roll = undefined;
       this.focused.focus(this.focusPose, this.cam.aspect);
       if (this.swap < 1) {
         // From one screen to the next: the farther, the longer, but never a wait.
@@ -933,6 +940,7 @@ export class Engine {
         pos.lerpVectors(this.from.pos, pos.clone(), e);
         look.lerpVectors(this.from.look, look.clone(), e);
         if (fov !== undefined && this.from.fov !== undefined) this.focusPose.fov = lerp(this.from.fov, fov, e);
+        this.focusPose.roll = lerp(this.from.roll, this.focusPose.roll ?? 0, e);
       }
     }
     // Walking on turns the eyes back to the way.
@@ -961,16 +969,19 @@ export class Engine {
     }
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(pose.look);
-    if (!w.stroll && !air?.up) this.cam.rotateOnWorldAxis(UP, this.pan * calm);
+    if (!w.stroll && !air?.up && !w.rolls) this.cam.rotateOnWorldAxis(UP, this.pan * calm);
     // It opens on the way in and closes on the way to the aeroplane; after a flash it is as it should be at once.
     const opened = !w.stroll || air?.on ? 0 : this.roaming ? 1 : smooth(0.05, 0.6, t);
     this.wide = this.o.still || this.post.flash > 0.9 ? opened : damp(this.wide, opened, 3, dt);
     const usual = lerp(lens(this.cam.aspect), roomLens(this.cam.aspect), this.wide), fov = lerp(usual, this.focusPose.fov ?? usual, k);
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     const sh = this.o.still ? 0 : (w.shake?.() ?? 0) * 0.014;
+    // Where the way turns over, everything aside is aside of the visitor, whichever way up they are.
+    const roll = lerp(pose.roll ?? 0, this.focusPose.roll ?? 0, k);
+    if (roll) this.cam.rotateZ(roll);
+    if (w.rolls) this.cam.rotateY(this.pan * calm);
     this.cam.rotateY(-this.look.x * 0.2 * lean - this.look.x * 0.03 * k + Math.sin(this.time * 61) * sh);
     this.cam.rotateX(this.look.y * 0.11 * lean + this.look.y * 0.02 * k + Math.cos(this.time * 53) * sh);
-    if (pose.roll) this.cam.rotateZ(pose.roll * free);
     if (head) { this.cam.rotateX(head.nod * free); this.cam.rotateZ(head.roll * free); }
     this.cam.updateMatrixWorld();
 
@@ -1007,8 +1018,10 @@ export class Engine {
     const p = w.portal;
     // The gate stays shut until there is something behind it, then swings open.
     this.gate = this.slots[i + 1]?.ready ? damp(this.gate, 1, 3.5, dt) : 0;
-    if (p) p.surface.material.uniforms.uOpen.value *= this.gate;
-    if (p && t > p.from && this.slots[i + 1]?.ready) {
+    let through: World | null = null;
+    if (p?.star && t > p.from && this.gate > 0.001) through = this.cross(w, this.slots[i + 1].world!, p, t, f);
+    if (p && !p.star) p.surface.material.uniforms.uOpen.value *= this.gate;
+    if (p && !p.star && t > p.from && this.slots[i + 1]?.ready) {
       const n = this.slots[i + 1].world!;
       const start = mkPose();
       n.pose(0, start);
@@ -1025,13 +1038,53 @@ export class Engine {
       u.uNext.value = next.texture;
       u.uRes.value.set((main.width * next.width) / part.w, (main.height * next.height) / part.h);
     }
+    this.post.flash = damp(this.post.flash, 0, 5, dt);
+    if (through) {
+      // The star has grown past the picture: only the next world is left, and is drawn as fine as any.
+      this.r.setRenderTarget(this.post.main);
+      this.r.render(through.scene, this.cam2);
+      this.post.render(this.cam2, this.blend(through.grade, dt), through.sun, this.time, dt);
+      return this.labels(w, t);
+    }
     this.cast(w);
     if (this.gov.level < 2) w.prepass?.(this.r, this.cam);
     this.r.setRenderTarget(this.post.main);
     this.r.render(w.scene, this.cam);
-    this.post.flash = damp(this.post.flash, 0, 5, dt);
+    w.scene.remove(this.star.group);
     this.post.render(this.cam, this.blend(w.grade, dt), w.sun, this.time, dt);
     this.labels(w, t);
+  }
+
+  /**
+   * The star in the gate, with the next world in it: that one is seen as from its first step, so that nothing jumps when
+   * the star has grown past the picture. Returns the next world from then on, when nothing else is left to be drawn.
+   */
+  private cross(w: JourneyWorld, n: JourneyWorld, p: PortalInfo, t: number, f: Frame): JourneyWorld | null {
+    const { aspect, fov } = this.cam, k = clamp((t - p.from) / (0.99 - p.from)) * this.gate, start = mkPose();
+    n.pose(0, start);
+    this.cam2.copy(this.cam, false);
+    this.cam2.position.copy(start.pos);
+    this.cam2.up.set(0, 1, 0);
+    this.cam2.lookAt(start.look);
+    this.cam2.fov = (Math.atan(Math.tan((fov * Math.PI) / 360) / zoom(k)) * 360) / Math.PI;
+    this.cam2.updateProjectionMatrix();
+    this.cam2.updateMatrixWorld();
+    n.update({ ...f, t: 0, camera: this.cam2, active: false });
+    this.cast(n);
+    // Where the gate is seen, and how large. Right in front of it that says nothing any more.
+    p.surface.getWorldPosition(this.mid);
+    const far = Math.max(0.5, this.mid.distanceTo(this.cam.position)), at = this.mid.project(this.cam), seen = far > 1 && at.z < 1;
+    const o: Opening = opening(k, { x: seen ? clamp(at.x, -1, 1) * aspect : 0, y: seen ? clamp(at.y, -1, 1) : 0, r: p.star! / far / Math.tan((fov * Math.PI) / 360) }, aspect);
+    if (o.full) return n;
+    this.star.set(o, aspect, !!this.o.still);
+    // Only the part of the picture the star covers is worth drawing.
+    this.clip(0.5 + (o.x - o.r) / aspect / 2, 0.5 + (o.y - o.r) / 2, 0.5 + (o.x + o.r) / aspect / 2, 0.5 + (o.y + o.r) / 2);
+    this.r.setRenderTarget(this.post.next);
+    this.r.render(n.scene, this.cam2);
+    const { next, main, part } = this.post;
+    this.star.picture(next.texture, (main.width * next.width) / part.w, (main.height * next.height) / part.h);
+    w.scene.add(this.star.group);
+    return null;
   }
 
   /** Colour eases from one world's grade to the next instead of snapping at the threshold. */
@@ -1045,8 +1098,6 @@ export class Engine {
   }
 
   private window(surface: THREE.Mesh) {
-    const { scissor, viewport } = this.post.next, { w: W, h: H } = this.post.part;
-    viewport.set(0, 0, W, H);
     surface.geometry.computeBoundingBox();
     const { min, max } = surface.geometry.boundingBox!;
     const v = new THREE.Vector4();
@@ -1057,7 +1108,12 @@ export class Engine {
       const sx = (v.x / v.w) * 0.5 + 0.5, sy = (v.y / v.w) * 0.5 + 0.5;
       x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
     }
-    // The margin covers the ripple in the veil.
+    this.clip(x0, y0, x1, y1);
+  }
+  /** Of the picture of the next world only this much is drawn; in shares of its width and height. */
+  private clip(x0: number, y0: number, x1: number, y1: number) {
+    const { scissor, viewport } = this.post.next, { w: W, h: H } = this.post.part;
+    viewport.set(0, 0, W, H);
     const l = Math.floor(clamp(x0 - 0.04) * W), b = Math.floor(clamp(y0 - 0.04) * H);
     scissor.set(l, b, Math.ceil(clamp(x1 + 0.04) * W) - l, Math.ceil(clamp(y1 + 0.04) * H) - b);
     this.post.next.scissorTest = true;
@@ -1079,7 +1135,7 @@ export class Engine {
         const close = s.near === undefined || hover || s.anchor.distanceTo(this.cam.position) < s.near;
         const show = !this.focused && !this.flight && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1 && t > from && t < to && close;
         // In reach, but out of the picture: which way to turn.
-        const aside = !this.focused && !this.flight && !show && v.z < 1 && t > from && t < to && Math.abs(v.x) >= 1.05 && Math.abs(v.x) < 9 ? Math.sign(v.x) : 0;
+        const aside = !w.rolls && !this.focused && !this.flight && !show && v.z < 1 && t > from && t < to && Math.abs(v.x) >= 1.05 && Math.abs(v.x) < 9 ? Math.sign(v.x) : 0;
         return { aside, slug: s.slug, x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, show, found: s.found, hover };
       }),
     );
@@ -1106,6 +1162,7 @@ export class Engine {
     this.queue.forEach((j) => j.i < 0 && drain(j.steps));
     this.queue = [];
     this.post.dispose();
+    this.star.dispose();
     this.r.dispose();
     // Browsers keep a dropped context alive until garbage collection; this frees it now.
     this.r.forceContextLoss();

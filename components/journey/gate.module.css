@@ -68,6 +68,9 @@
 .hint { margin: 0; min-height: 1.5em; font-size: 0.875rem; color: var(--dim); }
 .calm { display: none; margin: 1rem 0 0; max-width: 36rem; font-size: 0.875rem; line-height: 1.6; }
 
+/* Something else has the screen (intro/): it starts to print when that is over. */
+:global(html:not([data-skip])) .gate[data-wait] *, :global(html:not([data-skip])) .gate[data-wait] *::before, :global(html:not([data-skip])) .gate[data-wait] *::after { animation-play-state: paused; }
+
 /* --- in --- */
 .gate[data-state="opening"] { pointer-events: none; }
 .gate[data-state="opening"] .inside { opacity: 0; transform: scale(1.05); }

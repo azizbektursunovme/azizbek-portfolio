@@ -15,7 +15,7 @@ export interface CueOptions {
   /** Playback speed: below 1 deeper and longer. */
   rate?: number;
 }
-export type Place = "valley" | "city" | "signal" | "room" | "sky";
+export type Place = "valley" | "city" | "signal" | "corridor" | "room" | "sky";
 export interface Bank {
   play(name: Cue, o: CueOptions): void;
   /** The air of a place; null for silence. */

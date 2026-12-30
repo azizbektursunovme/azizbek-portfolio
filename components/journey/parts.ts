@@ -109,49 +109,38 @@ export function makeMotes(o: {
   return pts;
 }
 
-/**
- * The portal surface samples the next world, rendered with the same lens, in
- * screen space. That makes it a real window: step through and nothing jumps.
- */
+/** The outline of the lattices in the city, eight points; `r` to their tips. */
+export const starShape = (r: number) => new THREE.Shape(Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2, q = i % 2 ? r * 0.765 : r; return new THREE.Vector2(Math.cos(a) * q, Math.sin(a) * q); }));
+
+/** What fills a gate until the star opens in it (crossing.ts): 0 a slow whirl, 1 a set without a channel, 2 a light. */
 export function makePortalSurface(w: number, h: number, style: 0 | 1 | 2) {
   const m = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: {
-      uNext: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uOpen: { value: 0 },
-      uA: { value: new THREE.Color(style ? "#bfe6ff" : "#1fb8ac") }, uB: { value: new THREE.Color(style ? "#ffffff" : "#ffc46a") }, uStyle: { value: style },
-    },
+    uniforms: { uTime: { value: 0 }, uA: { value: new THREE.Color(style ? "#bfe6ff" : "#1fb8ac") }, uB: { value: new THREE.Color(style ? "#ffffff" : "#ffc46a") }, uStyle: { value: style } },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv; uniform sampler2D uNext; uniform vec2 uRes; uniform float uTime,uOpen,uStyle; uniform vec3 uA,uB;
+      varying vec2 vUv; uniform float uTime,uStyle; uniform vec3 uA,uB;
       // Without a sine: on phones with a coarse one the static would turn into stripes after a few minutes.
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       void main(){
-        vec2 c=vUv-.5; float edge=max(abs(c.x),abs(c.y))*2.;
-        // A lit star that clears from the middle.
-        if(uStyle>1.5){ float r=length(c)*2.; float k=smoothstep(r-.16,r+.02,uOpen*1.2); vec3 g=uA*(.4+1.1*(1.-r))+uB*pow(max(1.-r,0.),2.)*1.5; gl_FragColor=vec4(mix(g,texture2D(uNext,gl_FragCoord.xy/uRes).rgb,k)+uB*k*(1.-k)*2.6,1.); return; }
-        if(uStyle<.5){
+        vec2 c=vUv-.5; vec3 col;
+        if(uStyle>1.5){ float r=length(c)*2.; col=uA*(.4+1.1*(1.-r))+uB*pow(max(1.-r,0.),2.)*1.5; }
+        else if(uStyle<.5){
           vec2 g=floor(vUv*vec2(32.,40.))/vec2(32.,40.);
           float a=atan(g.y-.5,g.x-.5+1e-4), r=length((g-.5)*vec2(1.,1.15));
           float sw=n(vec2(a*2.6+r*9.-uTime*.9,r*6.+uTime*.5))*.6+n(g*9.+uTime*vec2(.3,-.7))*.4;
-          float veil=smoothstep(uOpen*.95,uOpen*.95+.22,r+sw*.3);
-          vec2 s=gl_FragCoord.xy/uRes+(sw-.5)*.05*(1.-uOpen);
-          vec3 nx=texture2D(uNext,s).rgb;
-          vec3 v=mix(uA*.35,uA*1.5,sw)+uB*pow(sw,4.)*2.2;
-          vec3 col=mix(nx,v,veil);
-          float rim=smoothstep(uOpen*.95-.03,uOpen*.95+.08,r+sw*.3)*(1.-veil);
-          col+=(uA+uB)*rim*2.4; gl_FragColor=vec4(col,1.);
+          col=mix(uA*.35,uA*1.5,sw)+uB*(pow(sw,4.)*2.2+exp(-r*9.)*.8);
         } else {
-          vec2 s=gl_FragCoord.xy/uRes; float ln=.5+.5*sin(vUv.y*520.); float tm=mod(uTime,25.), st=h(floor(vUv*vec2(200.,150.))+floor(tm*22.));
+          float edge=max(abs(c.x),abs(c.y))*2., ln=.5+.5*sin(vUv.y*520.), tm=mod(uTime,25.), st=h(floor(vUv*vec2(200.,150.))+floor(tm*22.));
           float roll=smoothstep(.0,.08,abs(fract(vUv.y+uTime*.12)-.5)-.02);
-          vec3 nx=texture2D(uNext,s+vec2((h(vec2(floor(vUv.y*60.),floor(tm*15.)))-.5)*.02*(1.-uOpen),0.)).rgb;
-          vec3 v=vec3(st)*uA*1.25; vec3 col=mix(v,nx,smoothstep(0.,1.,uOpen)); col*=mix(.7+.3*ln,1.,smoothstep(.75,1.,uOpen)); col*=mix(.8+.2*roll,1.,uOpen);
-          col*=1.-smoothstep(.86,1.02,edge)*.8*(1.-uOpen); gl_FragColor=vec4(col,1.);
+          col=vec3(st)*uA*1.25*(.7+.3*ln)*(.8+.2*roll)*(1.-smoothstep(.86,1.02,edge)*.8);
         }
+        gl_FragColor=vec4(col,1.);
       }`,
   });
   const mesh = new THREE.Mesh(style ? new THREE.PlaneGeometry(w, h) : new THREE.CircleGeometry(w / 2, 48), m);
-  // Drawn first: whatever the opening hides is then never shaded.
+  // Drawn first: whatever it hides is then never shaded.
   mesh.renderOrder = -20;
   return mesh as unknown as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 }

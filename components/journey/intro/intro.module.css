@@ -1,0 +1,26 @@
+/* Before the entrance. The pointer stands exactly where the canvas over it starts to draw the same one (START and unit() in spider.ts). */
+.intro { position: absolute; inset: 0; z-index: 5; overflow: hidden; container-type: size; background: radial-gradient(70% 90% at 50% 50%, #4a0c0a 0, #1f0706 42%, #0b0808 85%); color: #fff; cursor: var(--cur-link, pointer); touch-action: none; user-select: none; }
+.stage { --u: min(100cqw / 960, 100cqh / 540); --x: -250; --y: 12; position: absolute; left: 50%; top: 50%; }
+.pointer { position: absolute; left: calc((var(--x) - 45.2) * var(--u)); top: calc((var(--y) - 64.6) * var(--u)); width: calc(93.85 * var(--u)); height: calc(132.16 * var(--u)); overflow: visible; }
+.question { position: absolute; left: calc(-168 * var(--u)); top: calc(12 * var(--u)); margin: 0; font-size: calc(84 * var(--u)); font-weight: 900; line-height: 1; letter-spacing: -0.055em; white-space: nowrap; transform: translateY(-50%); }
+.canvas { position: absolute; inset: 0; }
+.canvas canvas { display: block; width: 100%; height: 100%; }
+.skip { position: absolute; right: clamp(1rem, 3.4vw, 3.5rem); bottom: 1.6rem; min-height: 2.75rem; padding: 0.6rem 1.1rem; border: 0; background: #ececea; color: #0d0c0b; font: inherit; font-size: 0.9375rem; font-weight: 700; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.7rem), calc(100% - 0.7rem) 100%, 0 100%); cursor: var(--cur-link, pointer); }
+.skip:hover { background: #dc2c27; color: #fff; }
+.skip:focus-visible { background: #fff; color: #bb211d; text-decoration: underline; text-underline-offset: 0.2em; }
+
+.intro[data-intro="on"] .pointer, .intro[data-intro="leaving"] .pointer { visibility: hidden; }
+/* As long as the pointer still is one. */
+.intro[data-intro="on"] .question { animation: asked 0.28s ease-in 0.95s both; }
+.intro[data-intro="leaving"] .question { opacity: 0; transition: opacity 0.2s; }
+@keyframes asked { to { opacity: 0; transform: translateY(-50%) translateX(0.35em); } }
+.intro[data-intro="leaving"] { pointer-events: none; animation: gone 0.4s ease-in 0.7s both; }
+@keyframes gone { to { opacity: 0; } }
+
+@container (max-aspect-ratio: 4/5) {
+  .stage { --u: min(100cqw / 440, 100cqh / 790); --x: -104; --y: -92; }
+  .question { left: calc(-152 * var(--u)); top: calc(44 * var(--u)); font-size: calc(76 * var(--u)); line-height: 0.92; white-space: normal; width: calc(330 * var(--u)); }
+}
+@media (prefers-reduced-motion: reduce) { .intro { display: none; } }
+/* Clicked away before the scripts were there (JourneySection.tsx). */
+:global(html[data-skip]) .intro { display: none; }

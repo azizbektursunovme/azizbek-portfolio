@@ -1,0 +1,27 @@
+import { Spider } from "./spider";
+
+/** In: the canvas and the pictures' addresses, then "leave" when somebody has seen enough. Out: "drawn", "leaving". */
+export type Start = { canvas: OffscreenCanvas; w: number; h: number; dpr: number; pictures: string[] };
+const me = self as unknown as { onmessage: (e: MessageEvent<Start | "leave">) => void; postMessage(m: "drawn" | "leaving"): void; requestAnimationFrame(f: (now: number) => void): number };
+
+let spider: Spider | undefined;
+me.onmessage = ({ data }) => {
+  if (data === "leave") return spider?.leave();
+  const { canvas, w, h, dpr, pictures } = data;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const it = (spider = new Spider(canvas.getContext("2d")!, w, h, dpr));
+  pictures.forEach(async (url, i) => {
+    try { it.picture(i, await createImageBitmap(await (await fetch(url)).blob())); } catch { /* An empty card hangs there instead. */ }
+  });
+  let last = 0, said = false;
+  const frame = (now: number) => {
+    // After a stall it goes on from where it was.
+    it.draw(last ? Math.min(0.05, (now - last) / 1000) : 0.001);
+    if (!last) me.postMessage("drawn");
+    last = now;
+    if (it.leaving && !said) { said = true; me.postMessage("leaving"); }
+    if (!it.over) me.requestAnimationFrame(frame);
+  };
+  me.requestAnimationFrame(frame);
+};

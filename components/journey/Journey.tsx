@@ -4,10 +4,12 @@ import { Children, Fragment, useCallback, useEffect, useLayoutEffect, useRef, us
 import Link from "next/link";
 import type { Engine, EngineEvents, Flown, LabelState } from "./engine";
 import type { journeyCopy } from "@/data/journey";
+import { corridor } from "@/data/corridor";
 import type { RoomData, RoomLink } from "@/data/room";
 import { cn } from "@/lib/cn";
 import { holdPage } from "@/lib/hold";
 import Gate, { type GateState } from "./Gate";
+import Intro from "./intro/Intro";
 import { classify, forced, pickTier, QUALITY, renderer, walks, type Tier } from "./quality";
 import { music } from "@/components/music";
 import { cue, sound, type Place } from "./sound";
@@ -37,14 +39,14 @@ interface Contact { email: string; links: { label: string; href: string }[] }
 type Phase = "idle" | "loading" | "ready" | "off";
 
 /** Each world's share of the scroll track. The sky is not on it. */
-const LENGTHS = [1, 1.15, 1.25, 0.35];
+const LENGTHS = [1, 1.15, 1.25, 0.25 + 0.3 * corridor.length, 0.35];
 const TOTAL = LENGTHS.reduce((a, b) => a + b, 0);
 /** Where each world begins on the track, 0..1. */
 const STARTS = LENGTHS.map((_, i) => LENGTHS.slice(0, i).reduce((a, b) => a + b, 0) / TOTAL);
 /** The world at such a share of the track. */
 const worldAt = (p: number) => STARTS.filter((s) => s <= Math.max(0, p)).length - 1;
 
-const PLACES: Place[] = ["valley", "city", "signal", "room", "sky"], ROOM = 3, SKY = 4;
+const PLACES: Place[] = ["valley", "city", "signal", "corridor", "room", "sky"], WIRE = 3, ROOM = 4, SKY = 5;
 
 /** Things in the workshop go by this name in the engine. */
 const inRoom = (slug: string) => slug.startsWith("room-");
@@ -89,8 +91,8 @@ let inside = false;
 /** Skipped on this visit: coming back from a case shows the light version again. A reload brings the walk back. */
 let skipped = false;
 
-/** Projects out of their hiding places on this visit; a phone that comes back from a case builds its worlds anew. */
-const out: string[] = [];
+/** Projects out of their hiding places on this visit; a phone that comes back from a case builds its worlds anew. In the corridor nothing hides them. */
+const out: string[] = corridor.map((p) => p.slug);
 
 const NOOP: EngineEvents = { onReady() {}, onBuilt() {}, onWorld() {}, onFound() {}, onTouch() {}, onOpen() {}, onProgress() {}, onLabels() {}, onRoam() {}, onSeat() {}, onFly() {}, onWait() {}, onSlow() {}, onLost() {}, onFail() {} };
 
@@ -136,6 +138,9 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   /** Counted up when the walk has to be built once more. */
   const [again, setAgain] = useState(0);
   const [gate, setGate] = useState<GateState>(() => (inside ? "open" : "shut"));
+  /** The spider in front of the entrance has the screen. */
+  const [intro, setIntro] = useState(!inside);
+  const introduced = useCallback(() => setIntro(false), []);
   const [tier, setTier] = useState<Tier | null>(null);
   const [world, setWorld] = useState(0);
   const [coda, setCoda] = useState(false);
@@ -212,9 +217,9 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     engine.current?.setProgress(p);
   }, []);
 
-  /** Out through the star door: back in front of the globe. */
+  /** Out through the star door: back to the far end of the corridor. */
   const leave = useCallback(() => {
-    put(STARTS[ROOM] - 0.11 / TOTAL);
+    put(STARTS[ROOM] - 0.14 / TOTAL);
     engine.current?.warp();
   }, [put]);
 
@@ -296,7 +301,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
         setPhase("ready");
         sound.prepare();
         // A few kilobytes each, but asked for late they would stand in line behind photographs.
-        for (const further of [() => import("./signalWorld"), () => import("./roomWorld"), () => import("./jetWorld")]) void further().catch(() => {});
+        for (const further of [() => import("./signalWorld"), () => import("./corridorWorld"), () => import("./roomWorld"), () => import("./jetWorld")]) void further().catch(() => {});
       },
       onWorld: (w) => {
         if (at.current >= 0 && at.current !== w && w !== SKY) cue("cross");
@@ -474,7 +479,15 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
               },
             },
             {
-              length: LENGTHS[3],
+              length: LENGTHS[WIRE],
+              build: function* () {
+                let m!: typeof import("./corridorWorld");
+                yield import("./corridorWorld").then((x) => (m = x));
+                return yield* m.createCorridorWorld(stops[WIRE].projects.map((p) => ({ slug: p.slug, image: p.image, small: p.small, glow: p.glow, aspect: 1.6 })), q, narrow(), still, true);
+              },
+            },
+            {
+              length: LENGTHS[ROOM],
               build: function* () {
                 let m!: typeof import("./roomWorld");
                 const fonts = { sans: getComputedStyle(document.body).fontFamily };
@@ -873,7 +886,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const fps = live && /[?&]fps\b/.test(window.location.search);
 
   return (
-    <section ref={root} tabIndex={-1} aria-label={copy.region} data-testid="journey" data-phase={phase} data-gate={gate} data-roam={roam || undefined} data-fly={flight === "no" ? undefined : flight} className={css.track}>
+    <section ref={root} tabIndex={-1} aria-label={copy.region} data-testid="journey" data-phase={phase} data-gate={gate} data-roam={roam || undefined} data-fly={flight === "no" ? undefined : flight} className={css.track} style={{ "--walk-long": TOTAL } as React.CSSProperties}>
       <h1 className="sr-only">{name}</h1>
       <div
         className={css.stage}
@@ -1053,9 +1066,11 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             found={`${stops.reduce((n, s) => n + s.projects.length, 0)} projects · ${room.items.length} things to open`}
             gpu={renderer}
             tier={tier}
+            wait={intro}
             onYes={yes}
           />
         )}
+        {intro && gate === "shut" ? <Intro copy={{ question: copy.introAsk, skip: copy.introSkip }} onEnd={introduced} /> : null}
 
         {/* Outside the overlay, so it can be used while the worlds are still loading. */}
         {flight === "gate" || flight === "up" ? <button type="button" className={css.skip} onClick={() => engine.current?.hurry()}>{copy.skipFlight}</button> : null}
