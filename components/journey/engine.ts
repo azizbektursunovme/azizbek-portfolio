@@ -24,6 +24,8 @@ export interface Stop {
   build(): Building<JourneyWorld>;
   /** Share of the scroll track; 0 for the one that is reached by aeroplane, after all others. */
   length: number;
+  /** Weighs next to nothing in memory, so it may be there besides the others (plan()). */
+  light?: boolean;
 }
 export type JourneyWorld = World & { portal?: PortalInfo; shake?: () => number; setHover?: (slug: string | null) => void; /** A world to walk about in once the scroll has brought the visitor inside. */ stroll?: Stroll };
 
@@ -397,7 +399,11 @@ export class Engine {
     return spent;
   }
 
-  /** Which worlds should be in memory. Phones hold two: this one and the one the visitor is heading for. */
+  /**
+   * Which worlds should be in memory. Phones hold two: this one and the one the visitor is heading for. One that weighs
+   * next to nothing comes on top of these, and the world behind it is built before the visitor sets foot in it, or it
+   * would be built under way, where every halt is seen.
+   */
   private plan(i: number, t: number) {
     // Somebody is waiting for this one: asked for again when its files got lost on the way.
     const due = this.hopTo ?? (this.flight && !this.flight.up ? this.sky : null);
@@ -405,17 +411,19 @@ export class Engine {
     if (i === this.sky) {
       // Up here only the way back is kept, and nothing is built before the flight is over.
       const back = this.indexAt(this.at);
-      if (this.q.worlds < this.track) this.slots.forEach((_, k) => k !== i && k !== back && this.drop(k));
+      if (!this.q.keepAll) this.slots.forEach((_, k) => k !== i && k !== back && this.drop(k));
       if (this.flight?.home || t >= 1) this.want(back, true);
       return;
     }
     const last = i === this.track - 1;
-    if (this.q.worlds < this.track) {
+    if (!this.q.keepAll) {
       if (t > 0.25) this.ahead = true;
       else if (t < 0.15) this.ahead = false;
-      const other = this.ahead && i + 1 < this.track ? i + 1 : i > 0 ? i - 1 : i + 1;
-      this.slots.forEach((_, k) => k !== i && k !== other && k !== this.hopTo && (k !== this.sky || (!last && !this.flight)) && this.drop(k));
-      this.want(other);
+      const way = this.ahead && i + 1 < this.track ? 1 : i > 0 ? -1 : 1, near = this.stops[i].light ? [i + 1, i - 1] : [i + way];
+      // Well inside the last one the aeroplane is next, which needs that room itself.
+      if (this.stops[i + way]?.light && !(last && this.ahead)) near.push(i + 2 * way);
+      this.slots.forEach((_, k) => k !== i && !near.includes(k) && k !== this.hopTo && (k !== this.sky || (!last && !this.flight)) && this.drop(k));
+      for (const k of near) if (k >= 0 && k < this.track) this.want(k);
     } else for (const k of [i + 1, i - 1, i + 2, i - 2]) if (k < this.track) this.want(k);
     // The aeroplane has one cut of its pictures for upright phones and one for all other windows.
     if (this.sky > 0 && this.cut !== this.upright && (!this.flight || (!this.flight.up && !this.slots[this.sky].ready))) this.drop(this.sky);

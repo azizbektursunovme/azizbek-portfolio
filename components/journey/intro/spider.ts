@@ -57,6 +57,9 @@ export class Spider {
   private x: number; private y: number; private h = POINTS; private sx = 0; private sy = 0;
   private feet: { x: number; y: number; k: number; fx: number; fy: number; tx: number; ty: number }[];
   private hit = new Set<Card>();
+  /** The finished web, drawn once and shown again for as long as it hangs still. */
+  private layer?: OffscreenCanvas;
+  private kept = false;
   private a = new Path2D(MARK.a); private f = new Path2D(MARK.t); private whole = new Path2D(MARK.whole);
 
   constructor(private g: Ink, private w: number, private hh: number, private dpr: number) {
@@ -87,6 +90,8 @@ export class Spider {
     this.cards[i].sprite = c;
     img.close();
   }
+  /** Fewer pixels, for a device that does not keep up. */
+  lighter(dpr: number) { this.dpr = dpr; this.kept = false; this.layer = undefined; }
   /** Enough: a pointer again, a click, and out. */
   leave() { if (this.left === Infinity) this.left = this.t; }
   /** It has begun to leave, on being asked or by itself. */
@@ -134,7 +139,7 @@ export class Spider {
       }
     });
     for (const c of cards) if (t > c.t + FLY && !this.hit.has(c)) { this.hit.add(c); const l = Math.hypot(c.from[0] - c.x, c.from[1] - c.y); this.push(c.x, c.y, ((c.x - c.from[0]) / l) * 620, ((c.y - c.from[1]) / l) * 620, 150); }
-    if (t > 1.9 && !out) this.push(this.x, this.y, 0, 14 * Math.min(1, speed / 300), 70);
+    if (t > 1.9 && !out && speed > 40) this.push(this.x, this.y, 0, 14 * Math.min(1, speed / 300), 70);
     if (t > 1.4 && t < 1.42) this.push(0, 0, 240, -200, 120);
     for (let i = 0; i < RAYS; i++) for (let j = 0; j < RINGS; j++) {
       const n = i * RINGS + j, a = ((i + 1) % RAYS) * RINGS + j, b = ((i + RAYS - 1) % RAYS) * RINGS + j, c = j ? n - 1 : n, d = j < RINGS - 1 ? n + 1 : n;
@@ -144,17 +149,37 @@ export class Spider {
     for (let n = 0; n < dx.length; n++) { dx[n] += vx[n] * dt; dy[n] += vy[n] * dt; }
   }
 
-  /** A thread: a wide faint line under a thin one. `hot`: just spun, nearly white. */
-  private thread(p: Path2D, a: number, hot = 0) {
+  /**
+   * A thread: a wide faint line under a thin one. `hot`: just spun, nearly white. While the whole web swings it goes
+   * without the wide one, which costs more than all the rest of the picture.
+   */
+  private thread(p: Path2D, a: number, hot = 0, wide = 1) {
     if (a <= 0) return;
     const { g } = this;
-    g.lineJoin = g.lineCap = "round";
-    g.strokeStyle = `rgba(229,50,45,${0.13 * a})`; g.lineWidth = 7; g.stroke(p);
+    if (wide > 0) { g.strokeStyle = `rgba(229,50,45,${0.13 * a * wide})`; g.lineWidth = 7; g.stroke(p); }
     g.strokeStyle = hot ? `rgba(255,${(120 + 110 * hot) | 0},${(110 + 110 * hot) | 0},${a})` : `rgba(236,66,58,${a})`; g.lineWidth = 1.3 + hot; g.stroke(p);
   }
   private line(...pts: Point[]) { const p = new Path2D(); pts.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); return p; }
 
+  /** Nothing in it moves any more, or too little to be seen. */
+  private get hangs() { return this.t > SPIN[1] + 1.2 && this.dx.every((d, i) => Math.abs(d) < 0.3 && Math.abs(this.dy[i]) < 0.3 && Math.abs(this.vx[i]) + Math.abs(this.vy[i]) < 4); }
   private web(t: number) {
+    const out = this.leaving;
+    if (!out && !this.hangs) { this.kept = false; return this.weave(t); }
+    const { w, hh, dpr } = this, s = unit(w, hh);
+    if (!this.kept) {
+      const g = this.g, c = (this.layer ??= new OffscreenCanvas(Math.round(w * dpr), Math.round(hh * dpr))), on = c.getContext("2d")!;
+      on.setTransform(1, 0, 0, 1, 0, 0);
+      on.clearRect(0, 0, c.width, c.height);
+      on.setTransform(s * dpr, 0, 0, s * dpr, c.width / 2, c.height / 2);
+      this.g = on;
+      this.weave(t);
+      this.g = g;
+      this.kept = true;
+    }
+    this.g.drawImage(this.layer!, -w / 2 / s, -hh / 2 / s, w / s, hh / s);
+  }
+  private weave(t: number) {
     const spun = this.spun(t), all = new Path2D();
     for (let i = 0; i < RAYS; i++) {
       const from = 1.38 + (((i * 7) % RAYS) / RAYS) * 0.42, k = 1 - Math.pow(1 - clamp((t - from) / 0.22), 3);
@@ -172,12 +197,14 @@ export class Spider {
       const to = hot > 0.05 ? new Path2D() : all;
       for (let j = 0; j < RINGS; j++) {
         const p = this.at(i, j), e = this.at(i + 1, j);
+        // One curve sagging towards the middle; as far along it as it is spun.
+        const mx = (p[0] + e[0]) * 0.37, my = (p[1] + e[1]) * 0.37, qx = lerp(p[0], mx, k), qy = lerp(p[1], my, k);
         to.moveTo(...p);
-        for (let n = 1; n <= 8; n++) { const s = (n / 8) * k, c = 1 - 0.52 * s * (1 - s); to.lineTo(lerp(p[0], e[0], s) * c, lerp(p[1], e[1], s) * c); }
+        to.quadraticCurveTo(qx, qy, lerp(qx, lerp(mx, e[0], k), k), lerp(qy, lerp(my, e[1], k), k));
       }
       if (to !== all) this.thread(to, 0.8, hot);
     }
-    this.thread(all, 0.82);
+    this.thread(all, 0.9, 0, 0);
   }
 
   private site(c: Card, t: number) {

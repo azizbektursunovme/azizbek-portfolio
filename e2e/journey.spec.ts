@@ -442,6 +442,8 @@ test("before the entrance the pointer grows legs, and leaves by itself or at any
   // Really drawn, by the worker.
   await expect(intro).toHaveAttribute("data-intro", "on", { timeout: 30_000 });
   await expect(intro.locator("canvas")).toHaveCount(1);
+  // The graphics chip is all its own: no world is built before it is over.
+  expect(await page.evaluate(() => performance.getEntriesByType("mark").filter((m) => m.name.startsWith("journey:")).length)).toBe(0);
   // What lies behind it cannot be reached.
   expect(await gate.evaluate((el: HTMLElement) => el.inert)).toBe(true);
   await expect(intro).toHaveCount(0, { timeout: 60_000 });
@@ -454,6 +456,19 @@ test("before the entrance the pointer grows legs, and leaves by itself or at any
   await expect(intro).toHaveCount(0, { timeout: 5_000 });
   await expect(stage(page)).toHaveAttribute("data-gate", "shut");
   expect(errors).toEqual([]);
+});
+
+test("a computer builds every world once, whichever way one walks", async ({ page }) => {
+  await page.goto("/en?3d=mid");
+  await enter(page);
+  const keys = page.getByRole("navigation", { name: "Worlds" }).getByRole("button");
+  for (const i of [1, 2, 3, 4, 2, 0]) {
+    await keys.nth(i).click();
+    await expect(keys.nth(i)).toHaveAttribute("aria-current", "step", { timeout: 100_000 });
+    await expect(keys.nth(i)).not.toHaveAttribute("aria-busy", { timeout: 100_000 });
+  }
+  const raised = await page.evaluate(() => performance.getEntriesByType("mark").map((m) => m.name).filter((n) => n.startsWith("journey:raise:")).sort());
+  expect(raised).toEqual([0, 1, 2, 3, 4].map((i) => `journey:raise:${i}`));
 });
 
 test("the sites in the corridor open at a tap, one after another", async ({ page }) => {

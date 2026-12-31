@@ -148,7 +148,8 @@ export function* createCorridorWorld(src: CorridorSource[], quality: Quality, na
     dispose() { this.screen.dispose(); }
     update(f: Frame, cz: number) {
       const z = zOf(this.i), d = cz - z, close = d < 30 && d > -6;
-      if (close || this.held) this.screen.load();
+      // Long before it is seen: the first of them while the visitor is still in the world before.
+      if ((d < 45 && d > -6) || this.held) this.screen.load();
       this.open.value = damp(this.open.value, this.held ? 1 : 0, 4.6, f.dt);
       if (!this.held && this.open.value < 0.002) this.open.value = 0;
       // Taken off the wall it is whole at once, however far away it hung.
@@ -189,9 +190,9 @@ export function* createCorridorWorld(src: CorridorSource[], quality: Quality, na
   const last = (n - 1) * turn, upright = Math.round(last / (2 * Math.PI)) * 2 * Math.PI;
   const zAt = (x: number) => {
     const i = Math.min(n, Math.floor(x)), f = x - i;
-    if (i < n) return lerp(i ? rest(i - 1) : 0, rest(i), 0.3 * f + 0.7 * inOut(0, 0.86, f));
+    if (i < n) return lerp(i ? rest(i - 1) : 0, rest(i), 0.55 * f + 0.45 * smooth(0, 1, f));
     const k = f / (UNITS - n);
-    return lerp(rest(n - 1), END, 0.28 * k + 0.72 * k * k);
+    return lerp(rest(n - 1), END, 0.45 * k + 0.55 * k * k);
   };
   const rollAt = (x: number) => {
     const i = Math.min(n, Math.floor(x)), f = x - i;

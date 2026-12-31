@@ -29,14 +29,14 @@ export interface Quality {
   mirror: number;
   /** Full-width project captures, or the 900 px ones. */
   fullScreens: boolean;
-  /** Worlds kept in memory at once. */
-  worlds: number;
+  /** Every world of the walk stays in memory once it is built, however many there are. Otherwise only the one the visitor is in and the one ahead. */
+  keepAll: boolean;
 }
 
-const LOW: Quality = { tier: "low", gap: 9.3, detail: 0.42, maxPixels: 1500 * 1000, minPixels: 460 * 780, dpr: 2, over: 1.4, samples: 2, shadow: 1024, ao: 0, rays: 0, bloomShift: 2, mirror: 0, fullScreens: false, worlds: 2 };
+const LOW: Quality = { tier: "low", gap: 9.3, detail: 0.42, maxPixels: 1500 * 1000, minPixels: 460 * 780, dpr: 2, over: 1.4, samples: 2, shadow: 1024, ao: 0, rays: 0, bloomShift: 2, mirror: 0, fullScreens: false, keepAll: false };
 export const QUALITY: Record<Tier, Quality> = {
-  high: { tier: "high", detail: 1, maxPixels: 3840 * 2160, minPixels: 1600 * 900, dpr: 2, over: 2, samples: 4, shadow: 4096, ao: 12, rays: 28, bloomShift: 1, mirror: 1024, fullScreens: true, worlds: 4 },
-  mid: { tier: "mid", detail: 0.6, maxPixels: 2560 * 1600, minPixels: 1180 * 664, dpr: 2, over: 1.8, samples: 4, shadow: 2048, ao: 8, rays: 14, bloomShift: 1, mirror: 512, fullScreens: false, worlds: 4 },
+  high: { tier: "high", detail: 1, maxPixels: 3840 * 2160, minPixels: 1600 * 900, dpr: 2, over: 2, samples: 4, shadow: 4096, ao: 12, rays: 28, bloomShift: 1, mirror: 1024, fullScreens: true, keepAll: true },
+  mid: { tier: "mid", detail: 0.6, maxPixels: 2560 * 1600, minPixels: 1180 * 664, dpr: 2, over: 1.8, samples: 4, shadow: 2048, ao: 8, rays: 14, bloomShift: 1, mirror: 512, fullScreens: false, keepAll: true },
   low: LOW,
   lite: { ...LOW, lite: true, detail: 0.24, maxPixels: 960 * 640, minPixels: 300 * 480, dpr: 1.5, over: 1, samples: 0, shadow: 512 },
 };

@@ -140,6 +140,10 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
   const [gate, setGate] = useState<GateState>(() => (inside ? "open" : "shut"));
   /** The spider in front of the entrance has the screen. */
   const [intro, setIntro] = useState(!inside);
+  /** Until then nothing is built: the graphics chip has one queue, and every program compiled for a world would hold the spider up. */
+  const quiet = useRef<{ over: Promise<void>; end: () => void }>(null);
+  if (!quiet.current) { let end = () => {}; const over = new Promise<void>((r) => (end = r)); quiet.current = { over, end }; if (inside) end(); }
+  useEffect(() => { if (!intro || gate !== "shut") quiet.current?.end(); }, [intro, gate]);
   const introduced = useCallback(() => setIntro(false), []);
   const [tier, setTier] = useState<Tier | null>(null);
   const [world, setWorld] = useState(0);
@@ -449,6 +453,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
     (async () => {
       try {
         const [{ Engine }, { createVoxelWorld }] = await piece(() => Promise.all([import("./engine"), import("./voxelWorld")]));
+        await quiet.current?.over;
         if (dead) return;
         type Three<T> = [T, T, T];
         const source = (i: number) => stops[i].projects.map((p) => ({ slug: p.slug, image: p.image, small: p.small, aspect: 1.6 })) as Three<{ slug: string; image: string; small: string; aspect: number }>;
@@ -480,6 +485,7 @@ export default function Journey({ copy, stops, room, tape, name, contact }: { co
             },
             {
               length: LENGTHS[WIRE],
+              light: true,
               build: function* () {
                 let m!: typeof import("./corridorWorld");
                 yield import("./corridorWorld").then((x) => (m = x));

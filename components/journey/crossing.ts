@@ -33,7 +33,7 @@ export class Crossing {
   };
   constructor() {
     const pane = new THREE.Mesh(new THREE.ShapeGeometry(starShape(1)), new THREE.ShaderMaterial({
-      uniforms: this.u, fog: false, side: THREE.DoubleSide, depthFunc: THREE.AlwaysDepth,
+      uniforms: this.u, fog: false, side: THREE.DoubleSide,
       vertexShader: "uniform vec2 uAt; uniform float uR,uA,uAspect; void main(){ float c=cos(uA),s=sin(uA); vec2 p=uAt+mat2(c,s,-s,c)*position.xy*uR; gl_Position=vec4(p.x/uAspect,p.y,-.9999,1.); }",
       fragmentShader: "uniform sampler2D uNext; uniform vec2 uRes; void main(){ gl_FragColor=vec4(texture2D(uNext,gl_FragCoord.xy/uRes).rgb,1.); }",
     }));
@@ -47,13 +47,13 @@ export class Crossing {
       fragmentShader: /* glsl */ `
         varying vec2 vP; uniform vec2 uAt; uniform float uR,uA,uK;
         // Distance to the outline of a star that reaches out to r; below zero inside.
-        float star(vec2 p,float r,float a){ float t=mod(atan(p.y,p.x)-a,.785398); t=min(t,.785398-t); return length(p)*cos(.785398-t)-r*.707107; }
+        float star(float l,float at,float r,float a){ float t=mod(at-a,.785398); t=min(t,.785398-t); return l*cos(.785398-t)-r*.707107; }
         void main(){
-          vec2 p=vP-uAt; float px=fwidth(vP.y), in_=smoothstep(0.,.12,uK), d=star(p,uR,uA);
+          vec2 p=vP-uAt; float px=fwidth(vP.y), in_=smoothstep(0.,.12,uK), l=length(p), at=atan(p.y,p.x), d=star(l,at,uR,uA);
           float w=.007+uR*.009, core=1.-smoothstep(w,w+px*1.5,abs(d));
           vec3 c=vec3(1.25,1.02,.96)*core+vec3(1.05,.06,.04)*exp(-abs(d)/(w*2.6));
           c+=vec3(.42,.02,.013)*exp(-max(d,0.)/(.04+uR*.14))*step(0.,d);
-          float d1=abs(star(p,uR*1.1+.025,uA)), d2=abs(star(p,uR*1.24+.05,-uA)), d3=abs(star(p,uR*1.42+.08,uA*1.6+.2));
+          float d1=abs(star(l,at,uR*1.1+.025,uA)), d2=abs(star(l,at,uR*1.24+.05,-uA)), d3=abs(star(l,at,uR*1.42+.08,uA*1.6+.2));
           c+=vec3(1.2,.1,.07)*(1.-smoothstep(.0035,.0035+px*1.5,d1))+vec3(.95,.14,.11)*(1.-smoothstep(.0022,.0022+px*1.5,d2))*.85+vec3(.9,.25,.2)*(1.-smoothstep(.0014,.0014+px*1.5,d3))*.6;
           gl_FragColor=vec4(c*in_,mix(1.,1.-.55*smoothstep(0.,.4,uK),step(0.,d))); }`,
     }));

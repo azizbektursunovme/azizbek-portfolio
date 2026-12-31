@@ -174,7 +174,8 @@ export class Post {
     }
     t.used = ++this.turn;
     this.t = t;
-    const k = this.q.tier === "low" ? 0.8 : 1;
+    // Seen through the gate, growing and moving, with two worlds to draw at once. Alone on the screen it has all its pixels.
+    const k = this.q.tier === "low" ? 0.7 : this.q.tier === "mid" ? 0.85 : 1;
     const nw = Math.ceil(w * k), nh = Math.ceil(h * k);
     this.part = { w: nw, h: nh };
     if (this.next.width < nw || this.next.height < nh || this.next.width > nw * 2.2) this.next.setSize(nw, nh);
